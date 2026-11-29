@@ -428,6 +428,8 @@ pub(crate) struct Session {
     /// When the character last saw a room it could see, for the party's left-behind check:
     /// a dark room tells nothing of where it is (C-127).
     room_seen_at: Option<Instant>,
+    /// When it last had a room screen, lit or too dark to see (C-137).
+    room_shown_at: Option<Instant>,
     /// The leader's room it could not walk to, why, and when (tried again after
     /// [`STUCK_RETRY`] or when the leader moves).
     party_stuck: Option<(Key, String, Instant)>,
@@ -606,6 +608,7 @@ impl Session {
             party_game: Default::default(),
             party_role: PartyRole::None,
             room_seen_at: None,
+            room_shown_at: None,
             party_stuck: None,
             party_command: None,
             party_commands: 0,
@@ -974,6 +977,10 @@ impl Session {
             // A room too dark to see tells the coordinator nothing of where it is (C-127).
             if seen.as_ref().is_some_and(|s| !s.dark) {
                 self.room_seen_at = Some(now);
+            }
+            // Lit or dark, a room screen says a crossing has landed (C-137).
+            if seen.is_some() {
+                self.room_shown_at = Some(now);
             }
             if let Some(seen) = seen {
                 self.executor
@@ -4012,6 +4019,7 @@ impl Session {
             guard: self.guard.clone(),
             passer: self.position.traveller.passer(),
             room_seen_at: self.room_seen_at,
+            room_shown_at: self.room_shown_at,
             command: self.party_command.clone(),
             buffs: self.bot.buffs_on().clone(),
         }

@@ -379,6 +379,9 @@ pub(crate) struct MemberInfo {
     /// When it last saw a room it could see (a move's, or a `look`'s): a dark room tells
     /// nothing of where it is (C-127).
     pub room_seen_at: Option<Instant>,
+    /// When it last had a room screen, lit or too dark to see: a crossing has landed once
+    /// one comes after the script's wait (C-137).
+    pub room_shown_at: Option<Instant>,
     /// As a leader: the phrase of a Text exit or a room command it typed (`go vortex`), the
     /// room it typed it in, its number and the script's wait (C-121).
     pub command: Option<LeaderCommand>,
@@ -1186,26 +1189,32 @@ impl Parties {
                     }
                 }
             }
-            // The followers crossing after the leader's phrase: until one has seen a room
-            // after the script's wait (its look after it, or any answered once the game lets
-            // it type again), or for the window after the wait, its belief and the game's
-            // party say nothing yet.
+            // The party crossing after the leader's phrase, the leader included (C-137): each
+            // member that went has landed once it has had a room screen after the script's
+            // wait (its look after it, or any answered once the game lets it type again; lit
+            // or too dark to see), or once the window after its wait is over. Until every one
+            // has landed, every follower that went is crossing: its belief, the leader's and
+            // the game's party say nothing yet, so nobody is walked back, formed up or left
+            // behind on them. Sasha's look went a second after Asa's, as she was fighting,
+            // and in that second Asa was walked back through the vortex to the room Sasha's
+            // belief still had (2026-11-29).
             let (crossing, crossing_phrase): (BTreeSet<String>, String) = self
                 .commanded
                 .get(&def.leader)
                 .map_or_else(Default::default, |c| {
-                    let still = c
-                        .sent
-                        .iter()
-                        .filter(|(f, at)| {
-                            let fired = **at + c.delay;
-                            now < fired + COMMAND_WINDOW
-                                && !m
-                                    .get(f.as_str())
-                                    .is_some_and(|i| i.room_seen_at.is_some_and(|t| t > fired))
-                        })
-                        .map(|(f, _)| f.clone())
-                        .collect();
+                    let landed = |who: &str, at: Instant| {
+                        let fired = at + c.delay;
+                        now >= fired + COMMAND_WINDOW
+                            || m.get(who)
+                                .is_some_and(|i| i.room_shown_at.is_some_and(|t| t > fired))
+                    };
+                    let all_landed =
+                        landed(&def.leader, c.since) && c.sent.iter().all(|(f, at)| landed(f, *at));
+                    let still = if all_landed {
+                        BTreeSet::new()
+                    } else {
+                        c.sent.keys().cloned().collect()
+                    };
                     (still, c.phrase.clone())
                 });
             // The followers walking back, by name, for the leader's hold.
@@ -1743,6 +1752,7 @@ mod tests {
             guard: crate::guard::Guard::default(),
             passer: wayfarer_world::Passer::default(),
             room_seen_at: None,
+            room_shown_at: None,
             buffs: BTreeSet::new(),
             command: None,
             lost: false,
@@ -2060,12 +2070,33 @@ mod tests {
             plan.lines
         );
         p.sent("lauren", "look", t6);
-        // Its answer shows the Wasteland: the crossing is over, and the two form up there, the
-        // leader still waiting.
+        // Its answer shows the Wasteland, but the leader has not looked since the wait (she
+        // was fighting, C-137): the party is still crossing. Lauren is not walked back to the
+        // room the leader's belief may still have, nor formed up.
         {
             let lauren = m.get_mut("lauren").unwrap();
             lauren.room = Some((3, 740));
             lauren.room_seen_at = Some(t6 + Duration::from_millis(500));
+            lauren.room_shown_at = lauren.room_seen_at;
+            m.get_mut("penny").unwrap().room = Some((1, 1));
+        }
+        let plan = p.plan(&m, now + Duration::from_millis(6600));
+        assert!(plan.roles["lauren"].rejoin().is_none(), "{:?}", plan.roles);
+        assert_eq!(
+            plan.roles["penny"].hold(),
+            Some("Waiting for Lauren to catch up")
+        );
+        assert!(
+            !lines(&plan).contains(&("lauren", "follow penny")),
+            "{:?}",
+            plan.lines
+        );
+        // The leader's look shows the Wasteland too: the crossing is over, and the two form
+        // up there, the leader still waiting.
+        {
+            let penny = m.get_mut("penny").unwrap();
+            penny.room = Some((3, 740));
+            penny.room_shown_at = Some(t6 + Duration::from_millis(700));
         }
         let t7 = now + Duration::from_secs(7);
         let plan = p.plan(&m, t7);
@@ -2094,7 +2125,12 @@ mod tests {
         let t6 = now + Duration::from_secs(6);
         assert!(lines(&p.plan(&m, t6)).contains(&("lauren", "look")));
         p.sent("lauren", "look", t6);
-        m.get_mut("lauren").unwrap().room_seen_at = Some(t6 + Duration::from_millis(500));
+        {
+            let lauren = m.get_mut("lauren").unwrap();
+            lauren.room_seen_at = Some(t6 + Duration::from_millis(500));
+            lauren.room_shown_at = lauren.room_seen_at;
+            m.get_mut("penny").unwrap().room_shown_at = Some(now + Duration::from_millis(5500));
+        }
         let plan = p.plan(&m, now + Duration::from_secs(7));
         assert_eq!(
             plan.roles["lauren"].rejoin(),
@@ -2127,6 +2163,48 @@ mod tests {
             "{:?}",
             plan.roles
         );
+    }
+
+    /// C-137: a member that lands in a room too dark to see has landed all the same; with the
+    /// leader's look in, the crossing is over before the window, and the follower is judged as
+    /// ever (its belief still on the near side here, so it walks back).
+    #[tokio::test]
+    async fn a_dark_landing_ends_the_crossing() {
+        let now = Instant::now();
+        let (mut p, mut m) = vortex_crossing(now);
+        let t6 = now + Duration::from_secs(6);
+        assert!(lines(&p.plan(&m, t6)).contains(&("lauren", "look")));
+        p.sent("lauren", "look", t6);
+        m.get_mut("lauren").unwrap().room_shown_at = Some(t6 + Duration::from_millis(500));
+        m.get_mut("penny").unwrap().room_shown_at = Some(now + Duration::from_millis(5500));
+        let plan = p.plan(&m, now + Duration::from_secs(7));
+        assert_ne!(
+            state(&plan, 1).1.as_deref(),
+            Some("going through `go vortex`"),
+            "{:?}",
+            plan.roles
+        );
+        assert_eq!(plan.roles["lauren"].rejoin(), Some((3, 740)));
+    }
+
+    /// C-137: the leader that never looks after its own phrase (typed by hand, no walk to
+    /// look for it) holds the crossing no longer than the window after its wait.
+    #[tokio::test]
+    async fn a_leader_that_never_looks_holds_the_crossing_for_the_window_only() {
+        let now = Instant::now();
+        let (mut p, mut m) = vortex_crossing(now);
+        let t6 = now + Duration::from_secs(6);
+        assert!(lines(&p.plan(&m, t6)).contains(&("lauren", "look")));
+        p.sent("lauren", "look", t6);
+        {
+            let lauren = m.get_mut("lauren").unwrap();
+            lauren.room_seen_at = Some(t6 + Duration::from_millis(500));
+            lauren.room_shown_at = lauren.room_seen_at;
+        }
+        let plan = p.plan(&m, now + Duration::from_secs(14));
+        assert!(plan.roles["lauren"].rejoin().is_none(), "{:?}", plan.roles);
+        let plan = p.plan(&m, now + Duration::from_secs(16));
+        assert_eq!(plan.roles["lauren"].rejoin(), Some((3, 740)));
     }
 
     #[tokio::test]

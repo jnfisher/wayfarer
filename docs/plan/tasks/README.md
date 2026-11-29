@@ -92,6 +92,7 @@ Cards don't repeat these:
 | 23 | Never stand still and die in the dark: in a globe of darkness the bot attacks what hits it by name instead of only looking, and when the attacker is out of reach (its name keeps coming back as speech) it runs; a monster's damaging spell makes its caster an attacker (C-133) | 2026-11-27, after Rocco and Sasha died to nanati shadows' darkness while a sorceress bolted them |
 | 24 | Sneaking is driven by the move, not the room: a sneaker whose position belief is unknown (terse corridors, a maze) keeps sneaking instead of believing itself sneaking for ever and walking plain (C-134); a walk that set off unsneaked stops in the first clear room to sneak, and a blessing's cast ends the sneak belief (C-135) | 2026-11-27, after Penny the Gypsy walked the sewers unsneaked while lost, and still 110 of 285 moves on the Salamander Tubes |
 | 25 | An attack names the monster it means: the word sent picks out the target from the others in the room; a monster the weapon cannot hurt is fought with the spell; a fight in the room holds off a rest and still gets the heals (C-136) | 2026-11-28, after four melee bots skipped every dragon in the Volcanic Chamber because `a dragon` always reached the adult, Rocco lay down to rest and Sasha stood by |
+| 26 | A crossing is the party's: after `go vortex` nobody is walked back, formed up or left behind until every member that went, the leader too, has seen where it landed (lit or dark), or the wait is over (C-137) | 2026-11-29, after Asa was walked back through the Black Wasteland's vortex in the second before Sasha's look |
 
 ## Index (wave 1, M0)
 
@@ -328,6 +329,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-134](C-134-sneak-when-lost.md) | Sneaking keys off the move, not a change of room, so a sneaker whose position is unknown keeps sneaking instead of walking plain | A | S | C-048, C-122 | |
 | [C-135](C-135-sneak-in-the-first-clear-room.md) | A walk that set off unsneaked stops in the first clear room to sneak; a cast that does no damage ends the sneak | A | S | C-048, C-134 | |
 | [C-136](C-136-attack-word-that-names-the-target.md) | An attack names the monster it means; a monster the weapon cannot hurt is fought with the spell; a fight in the room holds off a rest and still gets the heals | A | S | C-091, C-133 | |
+| [C-137](C-137-party-crossing.md) | A crossing is the party's: it ends for every member at once, once each that went, the leader too, has seen where it landed or the wait is over | A | S | C-121 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or

@@ -1982,6 +1982,14 @@ own, one at a time:
   phrase twice and came out alone in the Darkwood Forest (2026-11-25), and the leader, not
   held for a crossing follower, walked four rooms on alone and formed the party up again only
   when the followers caught up (2026-11-26).
+- **A crossing is the party's** (C-137). The crossing above ends for every member at once:
+  when every one that went, the leader too, has had a room screen after the script's wait
+  (lit or too dark to see), or ten seconds after its wait. Until then each follower that went
+  is "going through", whatever its own look showed: before this, a follower's crossing ended
+  on its own look, and Asa, across while Sasha's look waited on a fight, was walked back
+  through the vortex to the room Sasha's belief still had (2026-11-29). Fighting, casting
+  and healing go on meanwhile. Once every member has landed, one not where the leader is
+  walks back to her and she waits for it, as for any member the game dropped.
 - **Followers don't walk.** A follower's own `run_loop`, `walk_loop` and `walk_to` are refused
   with a warning ("following Penny: it goes where the party goes"). Its errands run: pick up all
   and equip all where it stands, in the party; one that walks (train, recover the pile, buy
