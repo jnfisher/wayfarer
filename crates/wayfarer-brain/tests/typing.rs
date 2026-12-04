@@ -342,6 +342,31 @@ async fn a_line_typed_after_a_stray_whole_line_goes_once_the_game_is_quiet() {
     assert_eq!(played, ["st", "look", "gossip hi"]);
 }
 
+/// C-138: the game answers a line with its prompt and, in the same chunk, a party member's
+/// `frontrank` after the prompt. The prompt answered the line though the chunk ends without
+/// one, so the next typed line goes once the game is quiet, not after [`TYPED_PATIENCE`].
+#[tokio::test(start_paused = true)]
+async fn a_line_typed_after_a_prompt_and_a_stray_line_in_one_chunk_goes_once_the_game_is_quiet() {
+    let (mut g, run) = in_arena(&[]).await;
+    start(&mut g, &[], 35).await;
+    g.narrated("Waiting here").await;
+    g.expect(
+        "gossip one",
+        format!(
+            "{}\x1b[79D\x1b[KRiley just moved to the front rank in your group.\r\n",
+            line("You gossip: one", 35)
+        ),
+    );
+    g.user_input("gossip one").await;
+    g.idle(Duration::from_millis(500)).await;
+    g.expect("gossip two", line("You gossip: two", 35));
+    g.user_input("gossip two").await;
+    g.idle(Duration::from_millis(500)).await;
+    g.freeze();
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "gossip one", "gossip two"]);
+}
+
 /// C-101: half a line with no prompt after it may be the game still printing: a typed line
 /// waits for the prompt (or [`TYPED_PATIENCE`]).
 #[tokio::test(start_paused = true)]

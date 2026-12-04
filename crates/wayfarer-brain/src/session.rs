@@ -1096,8 +1096,12 @@ impl Session {
             None if visible(&chunk.text) => self.at_prompt = false,
             None => {}
         }
-        if self.at_prompt {
+        // A prompt inside the chunk answered the last line sent too: the game prints a party
+        // member's rank change after our prompt, in the same chunk (C-138).
+        if events.iter().any(|ev| ev.name == "prompt") {
             self.prompted = true;
+        }
+        if self.at_prompt {
             self.stray_line = None;
         } else if visible(&chunk.text) || !events.is_empty() {
             self.stray_line = chunk.text.ends_with('\n').then_some(now);
