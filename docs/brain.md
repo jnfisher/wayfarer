@@ -1094,6 +1094,7 @@ against silvermere's oracle, `tests/fixtures/command-words/`) and sends it as it
   several typed lines go one per prompt, in order. When the game has answered the last line
   sent with a prompt and then shows whole lines with no prompt after them (a party member's
   `frontrank`, someone arriving), a typed line goes once it has been quiet 300 ms (C-101).
+  A prompt answers the line even when such lines follow it in the same chunk (C-138).
   Otherwise one that has waited 5 s for a prompt goes anyway (the game showed text, perhaps
   half a line, and no prompt after it). An attack of the bot's that the game takes for speech
   (`You say "bash wizard"`: the monster is not where the character can see it) is refused at
