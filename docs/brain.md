@@ -1105,11 +1105,15 @@ against silvermere's oracle, `tests/fixtures/command-words/`) and sends it as it
   command's line (its text after the prompt, then the newline of its Enter), a prompt answers
   the command in flight only after that echo; with no echo within a second
   (`executor::ECHO_WAIT`), the next prompt answers it as before.
-- **A line with no prompt after it** (C-140). An area spell's repeat that finds the room
-  empty prints `Your spell has no effect in this room!` and no prompt, and the game's next one
-  came only with its next tick, up to 10 s later. A running bot with nothing in flight, the
-  last line sent answered and not resting, sends an empty line once the game has been quiet a
-  second after such a line (`session::NUDGE_QUIET`), and decides at its prompt.
+- **A line with no prompt after it** (C-140, C-141). Some lines come with no prompt after
+  them: an area spell's repeat that finds the room empty (`Your spell has no effect in this
+  room!`), a party member's rank change (`Penny just moved to the front rank in your
+  group.`). The game's next prompt came only with its next tick, up to 10 s later, and
+  whatever waited for one waited too. Whenever something waits for a prompt (the bot is
+  running, an action is queued, such as the party's `par`, or a line was typed), nothing is in
+  flight and the last line sent was answered, the brain sends an empty line once the game
+  has been quiet half a second after such a line (`session::NUDGE_QUIET`). Resting or
+  meditating too: an empty line ends neither (`kb/recovery.md`).
 - **Stopped**, the brain arbitrates nothing (`arbitrate` off): the gateway sends lines straight
   to the game, and a typed line pauses nothing (it still stops a walk from the map). A line
   that reaches the brain after its bot stopped, or out of the realm, goes at once. While the

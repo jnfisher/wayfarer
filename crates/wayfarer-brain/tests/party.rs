@@ -576,12 +576,14 @@ impl Gateway {
                             "You have moved to the {word} ranks of your group."
                         )),
                     ),
+                    // The other sees the line with no prompt after it, as the live server
+                    // prints it (Lexi, 2026-12-05; C-141).
                     (
                         other.to_owned(),
-                        said(&format!(
-                            "{} just moved to the {others} in your group.",
+                        format!(
+                            "\x1b[79D\x1b[K\x1b[0;37m{} just moved to the {others} in your group.\r\n",
                             first(session)
-                        )),
+                        ),
                     ),
                 ]
             }
@@ -1018,6 +1020,27 @@ async fn ranked(g: &mut Gateway, session: &str, rank: PartyRank) {
         _ => None,
     })
     .await;
+}
+
+/// C-141, Lexi in the Orc Barracks: "Penny just moved to the front rank in your group." comes
+/// with no prompt after it, and the leader's next line (its `par`) waited for the game's next
+/// tick, 5 s. Half a second after such a line, with nothing in flight, the brain asks for a
+/// prompt with an empty line.
+#[tokio::test(start_paused = true)]
+async fn a_rank_line_with_no_prompt_after_it_is_answered_with_an_empty_line() {
+    let (mut g, _run) = Gateway::start(brain(None)).await;
+    formed(&mut g).await;
+    ranked(&mut g, FOLLOWER, PartyRank::Front).await;
+    g.play(1).await;
+    let moved = g
+        .lines
+        .iter()
+        .position(|(s, l)| s == FOLLOWER && l == "frontrank")
+        .expect("the follower moved to the front");
+    let asked = g.lines[moved..]
+        .iter()
+        .any(|(s, l)| s == LEADER && l.is_empty());
+    assert!(asked, "{:?}", &g.lines[moved..]);
 }
 
 #[tokio::test(start_paused = true)]
