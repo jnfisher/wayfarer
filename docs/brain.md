@@ -1843,7 +1843,11 @@ screen usually comes first). The data is `crates/wayfarer-world/data/quicksilver
   `kb/spells.md`: "The effects of bless wear off!"); the line its target sees ("You feel
   lucky!") turns it on too, whoever cast it; a death ends them all. A failed cast ("You
   attempt to cast bless, but fail.", or no mana) is tried again after a round; three in a row
-  hold the spell for five minutes, since one already on may not renew. A cast is done at the
+  hold the spell for five minutes, since one already on may not renew. One spell goes per
+  round, so a blessing waits a round after any cast of the character's, a heal of Recover's
+  or a fight's too, and "You have already cast a spell this round!" is no failure, only tried
+  again a round on (C-140: Lexi's `star` after each `mend` of a party rest was refused every
+  round, then held). A cast is done at the
   first prompt after it, and another player's line can bring one before the cast's own reply
   (Manuel, 2026-10-25): a failure line naming the spell that comes within the round after a
   cast taken as on still counts as its failure. Between fights, while a ticked spell is

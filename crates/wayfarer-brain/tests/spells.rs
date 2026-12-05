@@ -523,6 +523,48 @@ async fn a_blessing_goes_ahead_of_a_rest_over_the_rest_line() {
     );
 }
 
+/// C-140, Lexi's party rest in the Orc Barracks: a heal of Recover's took the round's spell,
+/// and the `star` sent after it each time was "You have already cast a spell this round!". A
+/// blessing waits a round after any cast: here the heal, the rest, and the blessing once the
+/// round is over.
+#[tokio::test(start_paused = true)]
+async fn a_blessing_waits_a_round_after_a_heal() {
+    let (mut g, run) = in_arena_with(&[], "[health]\nrest_quiet_room = false\n").await;
+    g.send(ToClient::BlessingsSave {
+        session: ID.into(),
+        spells: vec!["bles".into()],
+        on_others: Default::default(),
+    })
+    .await;
+    start_caster(&mut g, "Cleric", &BLESSER_SPELLS, &[], 20, 20).await;
+    g.expect(
+        "mihe",
+        format!(
+            "You cast minor healing on Aldric, regenerating 5 damage!\r\n{}",
+            prompt(25)
+        ),
+    );
+    g.expect("rest", format!("You are now resting.\r\n{}", resting(25)));
+    g.expect(
+        "bles",
+        format!(
+            "You cast bless on Aldric!\r\nYou feel lucky!\r\n{}",
+            prompt(25)
+        ),
+    );
+    g.expect("rest", format!("You are now resting.\r\n{}", resting(25)));
+    g.narrated("Recover: HP 57%, casting minor healing").await;
+    g.idle(Duration::from_secs(4)).await;
+    assert_eq!(g.played, ["st", "look", "spells", "mihe", "rest"]);
+    g.narrated("Blessing: casting bless").await;
+    g.idle(Duration::from_secs(1)).await;
+    let (_, played) = g.close(run).await;
+    assert_eq!(
+        played,
+        ["st", "look", "spells", "mihe", "rest", "bles", "rest"]
+    );
+}
+
 /// A blessing the game will not cast is tried again after a round, and left alone after three
 /// failures in a row.
 #[tokio::test(start_paused = true)]
