@@ -6,7 +6,7 @@
 //! outcome back. Every change of what it is doing is narrated. The monster rules (`rules.rs`)
 //! are a policy input the modes read from the [`View`], not a mode.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use tokio::time::Instant;
 use wayfarer_parse::helpers::NameColour;
@@ -366,6 +366,8 @@ pub(crate) struct View<'a> {
     /// The believed room, and whether the belief is sure of it.
     pub room: Option<Key>,
     pub certain: bool,
+    /// Every room the belief holds (one when it is sure).
+    pub rooms: &'a BTreeSet<Key>,
     /// Lost in the dark (C-128): a move was refused where it cannot see, the belief was given
     /// up, and no walk starts until the game shows a room.
     pub lost: bool,

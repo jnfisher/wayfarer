@@ -970,6 +970,30 @@ async fn an_area_spell_with_nothing_left_and_no_prompt_is_answered_with_an_empty
     assert_eq!(played, ["st", "look", "spells", "fbal", ""]);
 }
 
+/// C-142, Lexi after a reconnect in the Orc Barracks: her earthquake came back "To do this
+/// action, you must turn off your evil warnings." (it would hit a good monster). That is the
+/// room's answer, not the first monster's: no area spell in this room, and the first rat is
+/// still fought (it was skipped, and the party's ogre left to Penny).
+#[tokio::test(start_paused = true)]
+async fn an_area_cast_refused_for_evil_warnings_skips_no_monster() {
+    let (mut g, run) = in_arena(&RATS).await;
+    start_caster(&mut g, "Mage", &AREA_SPELLS, &RATS, 35, 20).await;
+    g.expect(
+        "fbal",
+        line(
+            "To do this action, you must turn off your evil warnings.",
+            35,
+        ),
+    );
+    g.expect("look", arena(&RATS, 35));
+    g.expect("mmis rat", line(ENGAGED, 35));
+    g.narrated("Fight: 3 monsters, casting fireball").await;
+    g.narrated("Fight: large giant rat with magic missile")
+        .await;
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "spells", "fbal", "look", "mmis rat"]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn fewer_monsters_than_the_least_are_fought_one_at_a_time() {
     let (mut g, run) = in_arena(&RATS[..2]).await;

@@ -3887,6 +3887,7 @@ impl Session {
             resting: c.resting == Some(true),
             room: self.position.best(),
             certain: self.position.belief.certain(),
+            rooms: self.position.belief.candidates(),
             lost: self.position.lost(),
             traveller: &self.position.traveller,
             doors: &self.position.traveller.doors,

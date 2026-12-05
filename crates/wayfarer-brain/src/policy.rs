@@ -404,6 +404,27 @@ pub fn flee_exits(
     ranked.into_iter().map(|(_, c)| c).collect()
 }
 
+/// The directions that are a way out ([`flee_exits`]) of every room in `rooms`: where a flee
+/// can go when the belief is not sure which of them this is (C-142). Empty when they share
+/// none, or `rooms` is empty.
+pub fn shared_flee_dirs(
+    atlas: &Atlas,
+    rooms: &BTreeSet<Key>,
+    blocked: &BTreeSet<(Key, u8)>,
+    doors: &BTreeMap<(Key, u8), LockState>,
+) -> BTreeSet<u8> {
+    rooms
+        .iter()
+        .map(|&k| {
+            flee_exits(atlas, Some(k), true, blocked, doors)
+                .iter()
+                .map(|c| c.dir)
+                .collect::<BTreeSet<u8>>()
+        })
+        .reduce(|a, b| a.intersection(&b).copied().collect())
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

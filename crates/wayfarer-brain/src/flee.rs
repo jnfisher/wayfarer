@@ -23,7 +23,12 @@ use wayfarer_world::{Key, LockState, mm};
 
 use crate::executor::{Action, Confirmed, Expect, Outcome, Refused};
 use crate::modes::{Mode, Step, View};
-use crate::policy::{Candidate, FLEE_BELOW, FLEE_WATCH, flee_exits, hostile, spawns_here};
+use crate::policy::{
+    Candidate, FLEE_BELOW, FLEE_WATCH, flee_exits, hostile, shared_flee_dirs, spawns_here,
+};
+
+/// The most rooms an unsure belief may hold for a flee to go by a way out they all share.
+const UNSURE_ROOMS: usize = 8;
 
 /// The long name of direction `d`: `north`, `up`.
 pub(crate) fn dir_name(d: u8) -> &'static str {
@@ -382,9 +387,6 @@ impl Mode for Flee {
         } else if self.hops >= max_hops {
             return self.corner(v, format!("attacked again after fleeing {max_hops} rooms"));
         }
-        let Some(from) = v.room.filter(|_| v.certain) else {
-            return self.corner(v, "cornered: not sure which room this is".to_owned());
-        };
         let blocked: BTreeSet<(Key, u8)> = v
             .traveller
             .blocked
@@ -393,8 +395,21 @@ impl Mode for Flee {
             .chain(&self.tried)
             .copied()
             .collect();
+        // Not sure which of a few rooms this is (two Orc Barracks alike after a reconnect,
+        // C-142): a way out that every one of them has goes, from the believed room.
+        let shared = (!v.certain && v.rooms.len() <= UNSURE_ROOMS)
+            .then(|| shared_flee_dirs(v.atlas, v.rooms, &blocked, v.doors));
+        let Some(from) = v
+            .room
+            .filter(|_| v.certain || shared.as_ref().is_some_and(|d| !d.is_empty()))
+        else {
+            return self.corner(v, "cornered: not sure which room this is".to_owned());
+        };
         self.trail.insert(from);
         let mut exits = flee_exits(v.atlas, Some(from), true, &blocked, v.doors);
+        if let Some(dirs) = &shared {
+            exits.retain(|c| dirs.contains(&c.dir));
+        }
         // Not into a dead end while there is a way on, and not back along this flee's trail
         // (toward what it ran from) while there is somewhere new: a monster that follows into
         // a dead end, or meets the character back where they fought, corners it (Lexi ran

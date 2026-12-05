@@ -97,6 +97,7 @@ Cards don't repeat these:
 | 27 | The bot's commands wait for their echo, so another player's prompt is not their answer; a character that meditated never rests instead; a leader's own rest is the party's (C-139) | 2026-12-04, after Penny meditated then rested at once, and stood while Lexi meditated |
 | 27 | A running bot asks for a prompt with an empty line when the game showed a line with none after it, so an area spell's "no effect" after the last kill does not hold the bot until the game's next tick; a blessing waits a round after any cast (C-140) | 2026-12-05, after Lexi stood 10 s in the Orc Barracks after each earthquake that cleared the room, and her starlight was refused after every mend |
 | 27 | Any line with no prompt after it gets an empty line half a second on whenever something waits for a prompt, a queued action too: a rank change no longer holds the party's `par` until the next tick (C-141) | 2026-12-05, after Lexi froze 5 s again when Penny moved to the front rank |
+| 27 | An area cast refused for evil warnings skips no monster, and a flee not sure of its room goes by a way out every room it may be has (C-142) | 2026-12-05, after Lexi left Penny to fight an ogre alone and stood cornered in one of two Orc Barracks alike |
 
 ## Index (wave 1, M0)
 
@@ -338,6 +339,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-139](C-139-echo-and-party-meditate.md) | A prompt answers the bot's command only after its echo, a character that meditated never falls back to rest, and a leader's own rest is the party's | B | M | C-045, C-067, C-138 | |
 | [C-140](C-140-nudge-for-a-prompt.md) | A running bot sends an empty line for a prompt the game did not show after its last line; a blessing waits a round after any cast | B | S | C-101, C-105 | |
 | [C-141](C-141-enter-for-any-missing-prompt.md) | Any line with no prompt after it is answered with an empty line when anything waits for a prompt | B | S | C-140 | |
+| [C-142](C-142-evil-warning-and-unsure-flee.md) | An area cast refused for evil warnings is the room's, not the first monster's; a flee not sure of its room goes by a shared way out | B | S | C-105, C-141 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or

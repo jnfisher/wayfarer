@@ -819,9 +819,11 @@ sent yet is dropped, and Flee acts at the next prompt.
   room within 5 steps if it must) to 85%, healing as it rests if it has a heal and the mana
   (`spells.heal_resting_below_hp`, "Spells"), then walks back home, and Fight carries on there.
   A monster that comes in and attacks while HP is still under the line sets off another flee,
-  with all its rooms again.
-- **Cornered**: with no exit to take (the position not sure of the room, every exit refused,
-  locked or gated), or still followed after the last hop, the character turns and fights what
+  with all its rooms again. Not sure which of up to 8 rooms it is in, it goes by a way out
+  every one of them has (C-142: after a reconnect Lexi was in one of two Orc Barracks alike,
+  south and east out of each, and stood cornered while Penny fell to 23%).
+- **Cornered**: with no exit to take (the position not sure of the room and the rooms it may
+  be sharing no way out, every exit refused, locked or gated), or still followed after the last hop, the character turns and fights what
   attacks it, healing in the fight as the settings allow (`spells.heal_in_combat_below_hp`), and
   the bot goes on, with a warning: "Flee: followed by large giant rat through 6 rooms; fighting
   back". Flee does not take control again in that room until HP is over the line. Only a
@@ -1807,7 +1809,11 @@ screen usually comes first). The data is `crates/wayfarer-world/data/quicksilver
   would not fight. A fight of one monster at a time whose room fills up changes to the area
   spell. In boss fight mode `spells.boss_area_max_casts` (10) holds in place of
   `spells.area_max_casts`, with no mana floor; a monster to attack first does not take the
-  fight off the area spell, which hits it too.
+  fight off the area spell, which hits it too. An area cast the game refuses ("To do this
+  action, you must turn off your evil warnings.": it would hit a good monster, the warnings
+  being on) is the room's answer, not the first monster's: no area spell while in that room,
+  and nothing is skipped for it (C-142: after a reconnect Lexi's earthquake was refused so,
+  the fierce ogre gladiator listed first was skipped, and she left Penny to fight it alone).
 - **Heals while recovering.** Recover casts the cheapest heal that covers the HP that are
   missing (else the strongest it can pay for) while HP is below `spells.heal_resting_below_hp`
   (60%; 0 turns it off), one per round (5 s), before it walks to a quiet room, and again while
