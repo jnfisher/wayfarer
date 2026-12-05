@@ -16,6 +16,9 @@ use wayfarer_world::Belief;
 /// How long an action waits for its answer. A direction command waits a tick before the game
 /// takes it (`kb/navigation.md`), well within this.
 pub const ACTION_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a command's prompt waits for the game's echo of its line on a connection that
+/// echoes (C-139); past it, the next prompt answers it as on one that does not.
+pub const ECHO_WAIT: Duration = Duration::from_secs(1);
 
 /// What confirms an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,6 +197,10 @@ struct Flight {
     /// The position belief as the room that answered it left it: with a move ahead, the
     /// belief may have moved on with that move's room before this one is handed on.
     belief: Option<Belief>,
+    /// When it went, for [`ECHO_WAIT`].
+    sent: Instant,
+    /// How far the game has echoed its line.
+    echo: Echo,
 }
 
 impl Flight {
@@ -203,8 +210,35 @@ impl Flight {
             action,
             answer: None,
             belief: None,
+            sent: now,
+            echo: Echo::Waiting,
         }
     }
+}
+
+/// The game's echo of a command's line: its text after the prompt, then the newline of its
+/// Enter. A line the game shows meanwhile (`Lexi kneels to meditate.`) comes before the
+/// Enter's newline with a prompt of its own, which is not the command's answer (C-139).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Echo {
+    Waiting,
+    Text,
+    Done,
+}
+
+/// Where `command`'s echo is in `text`, if it is there: at the start or right after a prompt
+/// (`]:`, `]: (Resting) `), then the end of the text or its Enter. Whether the Enter came too.
+fn echoed(text: &str, command: &str) -> Option<bool> {
+    if command.is_empty() {
+        return None;
+    }
+    text.match_indices(command).find_map(|(i, _)| {
+        let before = &text[..i];
+        let after = &text[i + command.len()..];
+        let at_prompt = before.is_empty() || before.ends_with(':') || before.ends_with(") ");
+        let line_ends = after.is_empty() || after.starts_with(['\r', '\n']);
+        (at_prompt && line_ends).then_some(!after.is_empty())
+    })
 }
 
 /// A move sent ahead of the move in flight.
@@ -227,6 +261,9 @@ pub struct Executor {
     ready_at: Option<Instant>,
     /// The belief the last finished action's room left ([`Executor::take_belief`]).
     finished_belief: Option<Belief>,
+    /// The game has echoed a command's line: from then on a prompt answers a command only
+    /// after the echo (C-139).
+    echoes: bool,
 }
 
 impl Default for Executor {
@@ -238,6 +275,7 @@ impl Default for Executor {
             relost: None,
             finished_belief: None,
             ready_at: None,
+            echoes: false,
         }
     }
 }
@@ -409,8 +447,35 @@ impl Executor {
     /// An event from the game: the answer to the action in flight, if it is one. The first
     /// answer counts; once it has one, the next is the answer of the move ahead.
     pub fn event(&mut self, ev: &GameEvent) {
+        let echoes = self.echoes;
         if let Some(f) = self.answering() {
+            // A prompt before the command's echo came after another line the game showed.
+            if matches!(ev, GameEvent::Prompt { .. }) && echoes && f.echo != Echo::Done {
+                return;
+            }
             f.answer = answer(f.action.expect, ev).or_else(|| said(&f.action, ev));
+        }
+    }
+
+    /// A chunk of the game's text, before its events: how far it echoes the line of the
+    /// action in flight. The first echo seen says the connection echoes.
+    pub fn chunk(&mut self, text: &str, now: Instant) {
+        let State::InFlight(f) = &mut self.state else {
+            return;
+        };
+        match f.echo {
+            Echo::Waiting => match echoed(text, &f.action.command) {
+                Some(enter) => {
+                    self.echoes = true;
+                    f.echo = if enter { Echo::Done } else { Echo::Text };
+                }
+                None if now >= f.sent + ECHO_WAIT => f.echo = Echo::Done,
+                None => {}
+            },
+            Echo::Text if text.starts_with(['\r', '\n']) || now >= f.sent + ECHO_WAIT => {
+                f.echo = Echo::Done;
+            }
+            _ => {}
         }
     }
 
@@ -524,6 +589,73 @@ mod tests {
         let mut ex = Executor::default();
         ex.submit(Action::new("look", Expect::RoomSeen)).unwrap();
         assert_eq!(ex.take_ready(t0), Some("look".to_owned()));
+    }
+
+    fn at_prompt() -> GameEvent {
+        GameEvent::Prompt {
+            hp: Some(35),
+            hp_max: None,
+            mana: None,
+            mana_max: None,
+            mana_kind: None,
+            resting: None,
+            form: wayfarer_parse::typed::PromptForm::Std,
+            exp: None,
+            wealth: None,
+        }
+    }
+
+    #[test]
+    fn the_echo_is_the_line_after_a_prompt_then_its_enter() {
+        assert_eq!(echoed("meditate", "meditate"), Some(false));
+        assert_eq!(echoed("\r\n", "meditate"), None);
+        assert_eq!(
+            echoed("[HP=5]: (Meditating) rest\r\nYou are", "rest"),
+            Some(true)
+        );
+        assert_eq!(echoed("[HP=5]:get 15 gold\r\n", "get 15 gold"), Some(true));
+        // Not the command's line: words inside the game's text.
+        assert_eq!(echoed("You rest here.\r\n", "rest"), None);
+        assert_eq!(echoed("Lexi kneels to meditate.\r\n", "meditate"), None);
+    }
+
+    #[test]
+    fn a_prompt_before_the_echo_does_not_answer_on_a_connection_that_echoes() {
+        // Penny (C-139): `Lexi kneels to meditate.` and its prompt came between her
+        // `meditate` and its echo.
+        let t0 = Instant::now();
+        let mut ex = Executor::default();
+        ex.submit(Action::new("look", Expect::Prompt)).unwrap();
+        ex.take_ready(t0);
+        ex.chunk("look\r\n", t0);
+        ex.event(&at_prompt());
+        assert!(ex.finished(true, t0).is_some());
+        ex.submit(Action::new("meditate", Expect::Prompt)).unwrap();
+        ex.take_ready(t0);
+        ex.chunk("\x1b[79D\x1b[KLexi kneels to meditate.\r\n[HP=35]:", t0);
+        ex.event(&at_prompt());
+        assert_eq!(ex.finished(true, t0), None, "the stray prompt");
+        ex.chunk("meditate", t0);
+        ex.chunk("\r\nYou are now meditating.\r\n[HP=35]:", t0);
+        ex.event(&at_prompt());
+        assert!(ex.finished(true, t0).is_some());
+        // No echo within ECHO_WAIT: the next prompt answers it.
+        ex.submit(Action::new("rest", Expect::Prompt)).unwrap();
+        ex.take_ready(t0);
+        ex.chunk("[HP=35]:", t0 + ECHO_WAIT);
+        ex.event(&at_prompt());
+        assert!(ex.finished(true, t0 + ECHO_WAIT).is_some());
+    }
+
+    #[test]
+    fn a_prompt_answers_at_once_on_a_connection_never_seen_to_echo() {
+        let t0 = Instant::now();
+        let mut ex = Executor::default();
+        ex.submit(Action::new("rest", Expect::Prompt)).unwrap();
+        ex.take_ready(t0);
+        ex.chunk("You are now resting.\r\n[HP=35]:", t0);
+        ex.event(&at_prompt());
+        assert!(ex.finished(true, t0).is_some());
     }
 
     #[test]

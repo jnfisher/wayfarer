@@ -1579,7 +1579,13 @@ impl Parties {
                     *m = mates;
                 }
             }
-            let any_low = together.iter().any(|(_, i)| i.health.low);
+            // Someone below its rest line, or the leader resting or meditating at all (its
+            // own rest picked up again after a fight, or the player's): the party rests with
+            // it rather than stand by (C-139).
+            let any_low = together.iter().any(|(_, i)| i.health.low)
+                || together
+                    .first()
+                    .is_some_and(|(id, i)| *id == &def.leader && i.health.resting);
             let unrested: Vec<(&String, &MemberInfo)> = together
                 .iter()
                 .filter(|(_, i)| !i.health.rested)
@@ -2815,6 +2821,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_leader_resting_above_its_rest_line_rests_the_party() {
+        // Lexi's rest picked up again after a fight (C-139): above her rest line, below her
+        // rest-until line. Penny stood by; she rests with her now.
+        let now = Instant::now();
+        let mut p = Parties::default();
+        let mut m = formed(&mut p, now);
+        hurt(m.get_mut("penny").unwrap(), 70, false, false);
+        let plan = p.plan(&m, now);
+        assert_eq!(plan.roles["lauren"].party_rest(), None, "not resting yet");
+        m.get_mut("penny").unwrap().health.resting = true;
+        let plan = p.plan(&m, now);
+        assert_eq!(
+            plan.roles["lauren"].party_rest(),
+            Some("Resting for Penny (70%)")
+        );
+        // A follower resting on its own does not rest the party.
+        let mut p = Parties::default();
+        let mut m = formed(&mut p, now);
+        hurt(m.get_mut("lauren").unwrap(), 70, false, false);
+        m.get_mut("lauren").unwrap().health.resting = true;
+        assert_eq!(p.plan(&m, now).roles["penny"].party_rest(), None);
+    }
+
+    #[tokio::test]
     async fn a_follower_out_of_the_room_does_not_rest_for_the_party() {
         let now = Instant::now();
         let mut p = Parties::default();
@@ -2952,17 +2982,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_healer_knows_a_member_resting_on_its_own() {
-        // Penny resting to 85% on her own, over her rest line: no party rest, and her healer
-        // knows she rests, to heal her up to her rest-until line.
+        // Lauren, a follower, resting to 85% on her own, over her rest line: no party rest
+        // (a leader's own rest is one, C-139), and her healer knows she rests, to heal her up
+        // to her rest-until line.
         let now = Instant::now();
         let mut p = Parties::default();
         let mut m = formed(&mut p, now);
-        hurt(m.get_mut("penny").unwrap(), 79, false, false);
-        m.get_mut("penny").unwrap().health.resting = true;
+        hurt(m.get_mut("lauren").unwrap(), 79, false, false);
+        m.get_mut("lauren").unwrap().health.resting = true;
         let plan = p.plan(&m, now);
-        assert_eq!(plan.roles["lauren"].party_rest(), None);
-        let penny = &plan.roles["lauren"].mates()[0];
-        assert!(penny.resting && penny.until == 85 && penny.short == 6);
+        assert_eq!(plan.roles["penny"].party_rest(), None);
+        let lauren = &plan.roles["penny"].mates()[0];
+        assert!(lauren.resting && lauren.until == 85 && lauren.short == 6);
     }
 
     #[test]

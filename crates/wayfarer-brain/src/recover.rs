@@ -388,8 +388,12 @@ impl Mode for Recover {
 
     fn outcome(&mut self, action: &Action, _outcome: Outcome) {
         // A `meditate` that came to its prompt with nothing said: a character without the
-        // ability gets no answer at all. It rests from now on.
-        if action.command == "meditate" && std::mem::take(&mut self.meditate_asked) {
+        // ability gets no answer at all. It rests from now on. One that has meditated has the
+        // ability: a prompt that seemed to answer it was a stray one (C-139).
+        if action.command == "meditate"
+            && std::mem::take(&mut self.meditate_asked)
+            && self.meditate.is_none()
+        {
             tracing::info!("no answer to meditate: the character rests instead");
             self.meditate = Some(false);
         }

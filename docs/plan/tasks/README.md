@@ -94,6 +94,7 @@ Cards don't repeat these:
 | 25 | An attack names the monster it means: the word sent picks out the target from the others in the room; a monster the weapon cannot hurt is fought with the spell; a fight in the room holds off a rest and still gets the heals (C-136) | 2026-11-28, after four melee bots skipped every dragon in the Volcanic Chamber because `a dragon` always reached the adult, Rocco lay down to rest and Sasha stood by |
 | 26 | A crossing is the party's: after `go vortex` nobody is walked back, formed up or left behind until every member that went, the leader too, has seen where it landed (lit or dark), or the wait is over (C-137) | 2026-11-29, after Asa was walked back through the Black Wasteland's vortex in the second before Sasha's look |
 | 27 | A typed line after a party member's rank change goes once the game is quiet even when our prompt and their line come in one chunk (C-138) | 2026-12-03, after Lexi's typed lines were held 5 s in the Temple while the party formed up |
+| 27 | The bot's commands wait for their echo, so another player's prompt is not their answer; a character that meditated never rests instead; a leader's own rest is the party's (C-139) | 2026-12-04, after Penny meditated then rested at once, and stood while Lexi meditated |
 
 ## Index (wave 1, M0)
 
@@ -332,6 +333,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-136](C-136-attack-word-that-names-the-target.md) | An attack names the monster it means; a monster the weapon cannot hurt is fought with the spell; a fight in the room holds off a rest and still gets the heals | A | S | C-091, C-133 | |
 | [C-137](C-137-party-crossing.md) | A crossing is the party's: it ends for every member at once, once each that went, the leader too, has seen where it landed or the wait is over | A | S | C-121 | |
 | [C-138](C-138-prompt-inside-the-chunk.md) | A prompt inside a chunk answers the last line sent: a typed line after a rank change in the same chunk goes once the game is quiet | B | S | C-101 | |
+| [C-139](C-139-echo-and-party-meditate.md) | A prompt answers the bot's command only after its echo, a character that meditated never falls back to rest, and a leader's own rest is the party's | B | M | C-045, C-067, C-138 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or

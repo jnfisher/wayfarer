@@ -1329,6 +1329,27 @@ async fn on_1_20_without_meditate_it_rests() {
     assert_eq!(played, ["st", "look", "u", "meditate", "rest"]);
 }
 
+/// Another player's line and its prompt between `meditate` going and its echo is not the
+/// answer: the bot does not take the character for one without Meditate and rest (C-139).
+#[tokio::test(start_paused = true)]
+async fn on_1_20_a_prompt_before_the_echo_does_not_answer_meditate() {
+    let (mut g, run) = in_arena(&[]).await;
+    g.output(&line(QS120_LINE, 35)).await;
+    start(&mut g, &[], 20).await;
+    g.expect("u", at_hp(&room(NARROW_ROAD), 20));
+    g.before_echo = Some(("meditate".into(), line("Lexi kneels to meditate.", 20)));
+    g.expect(
+        "meditate",
+        format!("You are now meditating.\r\n{}", meditating(20)),
+    );
+    g.narrated("Recover: meditating to 85% in Newhaven, Narrow Road")
+        .await;
+    g.output(&meditating(26)).await;
+    g.idle(Duration::from_secs(10)).await;
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "u", "meditate"]);
+}
+
 /// On 1.20 a rest that ends by itself at full HP (the prompt loses its mark, no line) is
 /// over, not interrupted: nothing is sent again. One that ends short of full is taken up again.
 #[tokio::test(start_paused = true)]
