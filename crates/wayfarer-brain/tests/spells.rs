@@ -523,6 +523,48 @@ async fn a_blessing_goes_ahead_of_a_rest_over_the_rest_line() {
     );
 }
 
+/// C-140, Lexi's party rest in the Orc Barracks: a heal of Recover's took the round's spell,
+/// and the `star` sent after it each time was "You have already cast a spell this round!". A
+/// blessing waits a round after any cast: here the heal, the rest, and the blessing once the
+/// round is over.
+#[tokio::test(start_paused = true)]
+async fn a_blessing_waits_a_round_after_a_heal() {
+    let (mut g, run) = in_arena_with(&[], "[health]\nrest_quiet_room = false\n").await;
+    g.send(ToClient::BlessingsSave {
+        session: ID.into(),
+        spells: vec!["bles".into()],
+        on_others: Default::default(),
+    })
+    .await;
+    start_caster(&mut g, "Cleric", &BLESSER_SPELLS, &[], 20, 20).await;
+    g.expect(
+        "mihe",
+        format!(
+            "You cast minor healing on Aldric, regenerating 5 damage!\r\n{}",
+            prompt(25)
+        ),
+    );
+    g.expect("rest", format!("You are now resting.\r\n{}", resting(25)));
+    g.expect(
+        "bles",
+        format!(
+            "You cast bless on Aldric!\r\nYou feel lucky!\r\n{}",
+            prompt(25)
+        ),
+    );
+    g.expect("rest", format!("You are now resting.\r\n{}", resting(25)));
+    g.narrated("Recover: HP 57%, casting minor healing").await;
+    g.idle(Duration::from_secs(4)).await;
+    assert_eq!(g.played, ["st", "look", "spells", "mihe", "rest"]);
+    g.narrated("Blessing: casting bless").await;
+    g.idle(Duration::from_secs(1)).await;
+    let (_, played) = g.close(run).await;
+    assert_eq!(
+        played,
+        ["st", "look", "spells", "mihe", "rest", "bles", "rest"]
+    );
+}
+
 /// A blessing the game will not cast is tried again after a round, and left alone after three
 /// failures in a row.
 #[tokio::test(start_paused = true)]
@@ -877,6 +919,8 @@ const AREA_SPELLS: [(i32, i32, &str, &str); 3] = [
 ];
 const RATS: [&str; 3] = ["large giant rat", "thin giant rat", "fat giant rat"];
 const FIREBALL: &str = "The fireball explodes, causing 40 damage!";
+/// The area spell's repeat with nothing left to hit: no prompt after it (C-140).
+const NO_EFFECT: &str = "Your spell has no effect in this room!\r\n";
 
 #[tokio::test(start_paused = true)]
 async fn a_room_of_enough_monsters_is_opened_on_with_the_strongest_area_spell() {
@@ -898,6 +942,32 @@ async fn a_room_of_enough_monsters_is_opened_on_with_the_strongest_area_spell() 
     assert_eq!(known, ["blad", "fbal"]);
     // Kept apart from the attack spells.
     assert_eq!(bot(&seen).attack_spells.len(), 1);
+}
+
+/// C-140, Lexi's earthquake in the Orc Barracks: the round that kills the last monster ends
+/// with the spell's repeat finding nothing, "Your spell has no effect in this room!", and no
+/// prompt after it. The bot asks for one with an empty line a second later, not waiting for
+/// the game's next tick, and looks for the next (here the kills already emptied the room).
+#[tokio::test(start_paused = true)]
+async fn an_area_spell_with_nothing_left_and_no_prompt_is_answered_with_an_empty_line() {
+    let (mut g, run) = in_arena(&RATS).await;
+    start_caster(&mut g, "Mage", &AREA_SPELLS, &RATS, 35, 20).await;
+    g.expect("fbal", line(ENGAGED, 35));
+    g.narrated("Fight: 3 monsters, casting fireball").await;
+    g.expect("", prompt(35));
+    g.output(&format!(
+        "{}{}{}{}{NO_EFFECT}",
+        line(FIREBALL, 35),
+        kill(35),
+        kill(35),
+        kill(35),
+    ))
+    .await;
+    g.idle(Duration::from_secs(5)).await;
+    g.output(NO_EFFECT).await;
+    g.narrated("Fight: looking for the next").await;
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "spells", "fbal", ""]);
 }
 
 #[tokio::test(start_paused = true)]

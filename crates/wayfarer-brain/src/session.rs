@@ -79,6 +79,12 @@ pub const TYPED_PATIENCE: Duration = Duration::from_secs(5);
 /// already answered the last line sent with a prompt: nothing is coming, the line can go
 /// (C-101).
 pub const TYPED_QUIET: Duration = Duration::from_millis(300);
+/// How long the game must be quiet after a whole line it showed with no prompt after it, the
+/// last line sent answered, before a running bot with nothing to send asks for a prompt with
+/// an empty line. An area spell's repeat that finds the room empty prints "Your spell has no
+/// effect in this room!" with no prompt, and the next one came only with the game's next tick,
+/// up to 10 s on (C-140).
+pub const NUDGE_QUIET: Duration = Duration::from_secs(1);
 /// Chunks asked for per `history_request`.
 pub const HISTORY_CHUNKS: u32 = 2000;
 /// The widest area a `loops_request` may ask for, in steps from the anchor.
@@ -2346,6 +2352,22 @@ impl Session {
         self.stray_line
             .filter(|_| self.prompted && !self.at_prompt)
             .map(|at| at + TYPED_QUIET)
+    }
+
+    /// When the bot asks for a prompt the game did not show (C-140): it is running with nothing
+    /// in flight or waiting, the last line sent was answered, and the game has shown a whole
+    /// line since with no prompt after it. Not while resting: the empty line is harmless then,
+    /// but there is nothing to decide.
+    fn nudge_at(&self) -> Option<Instant> {
+        let idle = self.bot.running()
+            && self.typed.is_empty()
+            && !self.executor.busy()
+            && !self.walker.walking()
+            && self.resync == Resync::Off
+            && self.character.state().resting != Some(true);
+        self.stray_line
+            .filter(|_| idle && self.prompted && !self.at_prompt)
+            .map(|at| at + NUDGE_QUIET)
     }
 
     /// The player moved the character by hand (a typed move, keys): the bot's walk stops after
@@ -5020,6 +5042,7 @@ impl Session {
             .chain(bot)
             .chain(engaged)
             .chain(typed)
+            .chain(self.nudge_at().filter(|&t| t > now))
             .chain(self.ledger.deadline())
             // An unanswered `help 1.20`, the next try, or the quiet it waits for.
             .chain(self.detect.deadline().filter(|&t| t > now))
@@ -5074,6 +5097,10 @@ impl Session {
             };
         }
         self.drive(now, out);
+        if self.nudge_at().is_some_and(|at| now >= at) {
+            tracing::debug!(session = %self.id, "no prompt after the game's last line; asking");
+            self.send_own("", now, out);
+        }
         self.flush_views(out);
         if self.executor.busy() {
             // One line in flight: the re-sync waits for the executor.

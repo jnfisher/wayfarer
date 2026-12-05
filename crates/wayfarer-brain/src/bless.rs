@@ -66,8 +66,10 @@ impl Target {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CastResult {
     Pending,
-    /// "You attempt to cast speed, but fail.", no mana, or one already this round.
+    /// "You attempt to cast speed, but fail.", or no mana.
     Failed,
+    /// "You have already cast a spell this round!": not a failure, tried again next round.
+    Busy,
     /// "You do not see riley here!": the member was not there after all.
     Missing,
     /// "You may not cast that spell on a user!": the spell cannot go on a player.
@@ -133,6 +135,10 @@ pub(crate) struct Bless {
     kept: Vec<Kept>,
     /// The cast in flight: the spell, whom it is for, when it went and what the game said.
     casting: Option<Casting>,
+    /// When the character last cast a spell, any spell (a heal of Recover's too): one goes per
+    /// round, so nothing is cast before a round has passed since (C-140: Lexi's `star` after
+    /// each `mend` of the party rest was "already cast a spell this round").
+    spell_at: Option<Instant>,
     /// The last cast taken as on (its spell, target and when it went), for a failure line that
     /// comes after the prompt that ended it.
     settled: Option<(String, Target, Instant)>,
@@ -242,6 +248,9 @@ impl Bless {
     /// The first spell to cast now, if any: off, not held, and paid for without taking the
     /// mana under the blessing's line (`spells.bless_mana_above`).
     fn due<'a>(&'a self, v: &View) -> Option<&'a Kept> {
+        if self.spell_at.is_some_and(|t| v.now < t + ROUND) {
+            return None;
+        }
         let (mana, max) = v.mana?;
         let line = max * i64::from(v.bless_mana_above()) / 100;
         let fighting = fighting(v);
@@ -289,7 +298,7 @@ impl Bless {
         self.kept
             .iter()
             .flat_map(|k| [k.on_until, k.retry_at])
-            .chain([self.check_at(now)])
+            .chain([self.check_at(now), self.spell_at.map(|t| t + ROUND)])
             .flatten()
             .filter(|&t| t > now)
             .min()
@@ -359,8 +368,9 @@ impl Bless {
         }
     }
 
-    /// The member was not there for the cast that went at `at` (C-131): not a failure, looked
-    /// at again after a round, by which time the mates list has caught up.
+    /// The member was not there for the cast that went at `at` (C-131), or a spell had gone
+    /// that round already (C-140): not a failure, looked at again after a round, by which time
+    /// the mates list has caught up.
     fn away(&mut self, short: &str, target: &Target, at: Instant) {
         if let Some(k) = self.find(short, target) {
             k.on_until = None;
@@ -646,6 +656,16 @@ impl Mode for Bless {
     }
 
     fn on_event(&mut self, ev: &GameEvent, now: Instant) {
+        // The round's spell went, this mode's or another's; a failed cast takes the round too.
+        if matches!(
+            ev,
+            GameEvent::SpellCast { .. }
+                | GameEvent::YouCast { .. }
+                | GameEvent::CastFailed { .. }
+                | GameEvent::CastResisted
+        ) {
+            self.spell_at = Some(now);
+        }
         if let Some(swap) = &mut self.swap {
             match ev {
                 GameEvent::WearFailed
@@ -683,9 +703,14 @@ impl Mode for Bless {
                     }
                 }
             }
-            GameEvent::CastFailed { .. } | GameEvent::NoMana | GameEvent::AlreadyCast => {
+            GameEvent::CastFailed { .. } | GameEvent::NoMana => {
                 if let Some(c) = &mut self.casting {
                     c.result = CastResult::Failed;
+                }
+            }
+            GameEvent::AlreadyCast => {
+                if let Some(c) = &mut self.casting {
+                    c.result = CastResult::Busy;
                 }
             }
             // The member the cast was for is not here (C-131).
@@ -817,7 +842,7 @@ impl Mode for Bless {
                 k.on_until = None;
                 k.retry_at = None;
             }
-        } else if result == CastResult::Missing {
+        } else if matches!(result, CastResult::Missing | CastResult::Busy) {
             self.away(&short, &target, at);
         } else if result == CastResult::NotOnPlayer {
             self.not_on_players(&short);
