@@ -154,6 +154,10 @@ pub(crate) struct Fight {
     area_casts: u32,
     /// This fight has had its area casts: one monster at a time until it ends.
     area_spent: bool,
+    /// The game refused an area cast in this room ("To do this action, you must turn off your
+    /// evil warnings.": it would hit a good monster): no area spell here, and no monster is
+    /// skipped for it (C-142).
+    area_refused: bool,
     /// Afraid ("You are too afraid!"): no attack or cast before then (C-108).
     afraid_until: Option<Instant>,
     /// A party member's engage line (`Riley moves to attack orc`, `Asa moves to cast meteor
@@ -597,6 +601,19 @@ impl Mode for Fight {
                 self.healed = false;
                 self.switched = false;
             }
+            // An area cast names no monster: its refusal is the room's, not the target's.
+            (Expect::Engaged, Outcome::Refused(Refused::Target))
+                if self
+                    .area
+                    .as_ref()
+                    .is_some_and(|a| a.short == action.command) =>
+            {
+                tracing::info!(spell = %action.command, "area cast refused: none in this room");
+                self.area = None;
+                self.area_refused = true;
+                self.sent = None;
+                self.look = true;
+            }
             (Expect::Engaged, Outcome::Refused(Refused::Target)) => self.refused(false),
             (Expect::Engaged, Outcome::Refused(Refused::Spell)) => {
                 self.spell_refused = true;
@@ -846,6 +863,7 @@ impl Fight {
     /// area casts not spent, no backstab opening and no hold after a refused spell.
     fn area_open(&self, v: &View) -> Option<(SpellDef, usize)> {
         if self.area_spent
+            || self.area_refused
             || (self.backstab && self.sneaking)
             || self.spell_hold.is_some_and(|t| v.now < t)
         {
@@ -1017,6 +1035,7 @@ impl Fight {
             self.timeouts.clear();
             self.blind_said.clear();
             self.cornered_told = false;
+            self.area_refused = false;
             self.skip_room = room;
         }
     }

@@ -809,3 +809,25 @@ async fn the_hangup_can_be_turned_off_and_has_its_own_line() {
     let (seen, _) = g.close(run).await;
     assert_eq!(hangups(&seen), 0);
 }
+
+/// C-142: not sure which of a few rooms this is, a flee goes by a way out every one of them
+/// has (Lexi, after a reconnect, was in one of two Orc Barracks alike and stood cornered).
+#[test]
+fn an_unsure_flee_goes_by_a_way_out_every_room_has() {
+    let a = atlas();
+    let none = BTreeMap::new();
+    let shared = |rooms: &[Key]| {
+        policy::shared_flee_dirs(
+            &a,
+            &rooms.iter().copied().collect(),
+            &BTreeSet::new(),
+            &none,
+        )
+    };
+    // The Narrow Road (north, east, down) and the Narrow Path (east, west, north, south).
+    assert_eq!(shared(&[NARROW_ROAD, NARROW_PATH]), BTreeSet::from([N, E]));
+    // Beyond the Arena (south, north) and the Small Cavern (south).
+    assert_eq!(shared(&[BEYOND_ARENA, SMALL_CAVERN]), BTreeSet::from([S]));
+    // The Arena (up) and the Small Cavern (south): none, so it is cornered as before.
+    assert!(shared(&[ARENA, SMALL_CAVERN]).is_empty());
+}
