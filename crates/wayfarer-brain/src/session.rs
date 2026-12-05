@@ -80,11 +80,13 @@ pub const TYPED_PATIENCE: Duration = Duration::from_secs(5);
 /// (C-101).
 pub const TYPED_QUIET: Duration = Duration::from_millis(300);
 /// How long the game must be quiet after a whole line it showed with no prompt after it, the
-/// last line sent answered, before a running bot with nothing to send asks for a prompt with
-/// an empty line. An area spell's repeat that finds the room empty prints "Your spell has no
-/// effect in this room!" with no prompt, and the next one came only with the game's next tick,
-/// up to 10 s on (C-140).
-pub const NUDGE_QUIET: Duration = Duration::from_secs(1);
+/// last line sent answered, before the brain asks for a prompt with an empty line, when it
+/// has anything waiting for one: the bot's next decision, a queued action (the party's `par`
+/// after a member's "just moved to the front rank"), a typed line. An area spell's repeat
+/// that finds the room empty prints "Your spell has no effect in this room!" with no prompt,
+/// and a rank change prints its line so too; the next prompt came only with the game's next
+/// tick, up to 10 s on (C-140, C-141).
+pub const NUDGE_QUIET: Duration = Duration::from_millis(500);
 /// Chunks asked for per `history_request`.
 pub const HISTORY_CHUNKS: u32 = 2000;
 /// The widest area a `loops_request` may ask for, in steps from the anchor.
@@ -2354,19 +2356,19 @@ impl Session {
             .map(|at| at + TYPED_QUIET)
     }
 
-    /// When the bot asks for a prompt the game did not show (C-140): it is running with nothing
-    /// in flight or waiting, the last line sent was answered, and the game has shown a whole
-    /// line since with no prompt after it. Not while resting: the empty line is harmless then,
-    /// but there is nothing to decide.
+    /// When the brain asks for a prompt the game did not show (C-140, C-141): something waits
+    /// for one (the bot is running, an action is queued, or a line was typed), nothing is in
+    /// flight, the last line sent was answered, and the game has shown a whole line since with
+    /// no prompt after it. Resting or meditating too: an empty line ends neither
+    /// (`kb/recovery.md`).
     fn nudge_at(&self) -> Option<Instant> {
-        let idle = self.bot.running()
-            && self.typed.is_empty()
-            && !self.executor.busy()
-            && !self.walker.walking()
-            && self.resync == Resync::Off
-            && self.character.state().resting != Some(true);
+        let waiting = self.bot.running() || self.executor.busy() || !self.typed.is_empty();
+        let free = waiting
+            && !self.leaving
+            && self.executor.in_flight().is_none()
+            && !matches!(self.resync, Resync::Waiting { .. });
         self.stray_line
-            .filter(|_| idle && self.prompted && !self.at_prompt)
+            .filter(|_| free && self.prompted && !self.at_prompt)
             .map(|at| at + NUDGE_QUIET)
     }
 
