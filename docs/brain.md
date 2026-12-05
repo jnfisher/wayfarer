@@ -757,7 +757,7 @@ It needs a world pack (who is worth fighting, which rooms spawn) and the realm.
   line, the prompt just loses `(Resting)`; Meditate with `You awake from deep meditation feeling
   stronger!`). So Recover sends `meditate` where it would send `rest`, whatever is missing; a
   character without the ability gets no answer at all, and it rests from then on (for the
-  session). With HP and mana full it starts neither (a party's rest is waited out: "Recover:
+  session). One that has meditated once is never taken for one without it (C-139). With HP and mana full it starts neither (a party's rest is waited out: "Recover:
   full; waiting"). A rest that ended at full HP is over, not interrupted, and is not sent again;
   one that ended short of the line is taken up again, as on 1.11p. The party's rest estimates
   count the mana as 1.20 gives it: three times the standing rate resting, five meditating, the
@@ -1099,6 +1099,12 @@ against silvermere's oracle, `tests/fixtures/command-words/`) and sends it as it
   half a line, and no prompt after it). An attack of the bot's that the game takes for speech
   (`You say "bash wizard"`: the monster is not where the character can see it) is refused at
   once, like `You do not see wizard here!`, so the typed lines behind it are not held (C-103).
+- **The bot's own commands wait for their echo** (C-139). Another player's line comes with a
+  prompt of its own (`Lexi kneels to meditate.`); one that lands after the bot's command went
+  but before the game echoed it is not that command's answer. Once the connection has echoed a
+  command's line (its text after the prompt, then the newline of its Enter), a prompt answers
+  the command in flight only after that echo; with no echo within a second
+  (`executor::ECHO_WAIT`), the next prompt answers it as before.
 - **Stopped**, the brain arbitrates nothing (`arbitrate` off): the gateway sends lines straight
   to the game, and a typed line pauses nothing (it still stops a walk from the map). A line
   that reaches the brain after its bot stopped, or out of the realm, goes at once. While the
@@ -2066,7 +2072,9 @@ own, one at a time:
   stand where they are.
 - **Party rests.** The leader and the followers with it (joined, in its room, bots running)
   rest together: when any of them falls below its own rest line (`health.rest_below_hp`, or
-  `health.rest_mana_below` for a character that casts and has one set), the party rests until
+  `health.rest_mana_below` for a character that casts and has one set), or the leader rests or
+  meditates at all (its own rest taken up again after a fight, or the player's; C-139), the
+  party rests until
   every one of them is back to its own rest-until lines (the mana's only with a mana line). The leader's loop holds; its Recover rests too,
   walking the party to a quiet room first when the room spawns and `health.rest_quiet_room` is
   on (the game's follow brings the

@@ -910,6 +910,7 @@ impl Session {
         let silent = chunk.seq <= self.silent_until;
         let events = self.parser.feed_at(chunk.seq, &chunk.text);
         let now = self.clock.instant();
+        self.executor.chunk(&chunk.text, now);
         let mut changed = false;
         let mut combat = false;
         for ev in &events {

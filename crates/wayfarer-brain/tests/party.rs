@@ -1217,6 +1217,7 @@ fn heals(g: &Gateway) -> usize {
 /// rest: she was over her rest line), and Lauren, a Cleric with her, never healed her: out of
 /// a party rest a member was healed only below the heal-a-member line (60%). A member resting
 /// on its own is healed up to its rest-until line, as in a party rest; one standing is not.
+/// A leader's own rest is the party's since C-139: the heal is the party rest's.
 #[tokio::test(start_paused = true)]
 async fn a_healer_heals_a_member_resting_on_its_own_up_to_its_rest_until_line() {
     let (mut g, _run) = Gateway::start(brain(None)).await;
@@ -1244,7 +1245,7 @@ async fn a_healer_heals_a_member_resting_on_its_own_up_to_its_rest_until_line() 
         g.seen
             .iter()
             .any(|m| matches!(m, ToGateway::Notice { session: Some(s), text }
-            if s == FOLLOWER && text == "Recover: casting minor healing on penny (resting)")),
+            if s == FOLLOWER && text == "Recover: casting minor healing on penny (party rest)")),
         "{:?}",
         g.seen
     );

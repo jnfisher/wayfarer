@@ -168,6 +168,9 @@ pub struct Game {
     pub after_next: Option<ToClient>,
     /// The same, after the brain's command `.0` (the first one to go).
     pub after_cmd: Option<(String, ToClient)>,
+    /// Text the game shows after the brain's command `.0` goes and before its echo: another
+    /// player's line with its prompt (`Lexi kneels to meditate.`).
+    pub before_echo: Option<(String, String)>,
     /// The brain's messages read while a command was in flight, still to be acted on.
     pub pending: VecDeque<ToGateway>,
     pub state: SessionState,
@@ -266,6 +269,7 @@ impl Game {
             script: VecDeque::new(),
             after_next: None,
             after_cmd: None,
+            before_echo: None,
             pending: VecDeque::new(),
             state,
             played: Vec::new(),
@@ -406,6 +410,9 @@ impl Game {
                         self.state = state;
                     }
                     self.send(msg).await;
+                }
+                if let Some((_, stray)) = self.before_echo.take_if(|(cmd, _)| cmd == text) {
+                    self.output(&stray).await;
                 }
                 // Let the brain do all it would before the answer: a second line now would be
                 // two in flight.
