@@ -99,6 +99,7 @@ Cards don't repeat these:
 | 27 | Any line with no prompt after it gets an empty line half a second on whenever something waits for a prompt, a queued action too: a rank change no longer holds the party's `par` until the next tick (C-141) | 2026-12-05, after Lexi froze 5 s again when Penny moved to the front rank |
 | 27 | An area cast refused for evil warnings skips no monster, and a flee not sure of its room goes by a way out every room it may be has (C-142) | 2026-12-05, after Lexi left Penny to fight an ogre alone and stood cornered in one of two Orc Barracks alike |
 | 27 | A flee switch on the tile: on with Start, a loop or a Go to, off at every entry into the realm and in boss fight mode, the player's to turn; and a room that only spawns is nothing to run from (C-143) | 2026-12-06, after Penny, back from a hang-up, fled an empty Orc Barracks room into an orc captain and hung up again, twice |
+| 27 | A guard's party row with the first name alone (`Riley guards Asa`) is that member's (C-144) | 2026-12-06, after Asa invited Riley every 10 s while Riley followed and guarded her |
 
 ## Index (wave 1, M0)
 
@@ -342,6 +343,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-141](C-141-enter-for-any-missing-prompt.md) | Any line with no prompt after it is answered with an empty line when anything waits for a prompt | B | S | C-140 | |
 | [C-142](C-142-evil-warning-and-unsure-flee.md) | An area cast refused for evil warnings is the room's, not the first monster's; a flee not sure of its room goes by a shared way out | B | S | C-105, C-141 | |
 | [C-143](C-143-flee-switch.md) | A flee switch: on with Start, a loop or a Go to, off at every entry into the realm; off, it never moves the character to get away; a room that only spawns is nothing to run from | B | M | C-054, C-100, C-142 | |
+| [C-144](C-144-guard-row-first-name.md) | A guard's party row with the first name alone is that member's | B | S | C-131 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or

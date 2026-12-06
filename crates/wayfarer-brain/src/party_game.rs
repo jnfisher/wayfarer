@@ -23,6 +23,18 @@ pub(crate) struct ParMember {
     pub guards: Option<String>,
 }
 
+impl ParMember {
+    /// The row is `full`'s (`Riley Quillfen`): by the full name, or by the first name alone on
+    /// a guard's row, which gives only that when the full form does not fit its 30 columns
+    /// (`Riley guards Asa`, `kb/quicksilver-1.20.md`; C-144).
+    pub fn is(&self, full: &str) -> bool {
+        self.name == full
+            || (self.guards.is_some()
+                && !self.name.contains(' ')
+                && full.split_whitespace().next() == Some(self.name.as_str()))
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct GameParty {
     /// The leader followed, by the name the game's lines give (the first name).
@@ -150,14 +162,14 @@ impl GameParty {
     /// Whether the last whole `par` screen listed `name` (a full name) as following, not
     /// only invited.
     pub fn lists(&self, name: &str) -> bool {
-        self.members.iter().any(|m| m.name == name && !m.invited)
+        self.members.iter().any(|m| m.is(name) && !m.invited)
     }
 
     /// The rank the last whole `par` screen showed for `name` (a full name), following.
     pub fn rank_of(&self, name: &str) -> Option<Rank> {
         self.members
             .iter()
-            .find(|m| m.name == name && !m.invited)
+            .find(|m| m.is(name) && !m.invited)
             .and_then(|m| m.rank)
     }
 
@@ -167,7 +179,7 @@ impl GameParty {
             return;
         };
         let whole = match (s.members.last(), me) {
-            (Some(last), Some(me)) => last.name == me,
+            (Some(last), Some(me)) => last.is(me),
             (Some(_), None) => true,
             (None, _) => false,
         };
@@ -202,6 +214,55 @@ mod tests {
     }
 
     const ME: Option<&str> = Some("Lauren Phillips");
+
+    fn guard_row(name: &str, ward: &str) -> GameEvent {
+        GameEvent::ParRow {
+            name: name.into(),
+            class: Some("Paladin".into()),
+            mana: Some(100),
+            hp: Some(97),
+            resting: false,
+            rank: Some(Rank::Front),
+            invited: false,
+            guards: Some(ward.into()),
+        }
+    }
+
+    /// C-144 (Asa and Riley, 2026-12-06): a guard's row with the first name alone
+    /// (`Riley guards Asa`) is that member's, and the character's own such row ends a whole
+    /// screen; Asa had invited Riley every 10 s while the screen listed him.
+    #[tokio::test]
+    async fn a_guards_row_with_the_first_name_alone_is_that_members() {
+        let now = Instant::now();
+        let mut p = GameParty::default();
+        for ev in [
+            GameEvent::ParHeader,
+            guard_row("Riley", "Asa"),
+            guard_row("Lauren", "Riley"),
+            prompt(),
+        ] {
+            p.event(&ev, ME, now);
+        }
+        assert_eq!(
+            p.as_of,
+            Some(now),
+            "the own row, short, ends a whole screen"
+        );
+        assert!(p.lists("Riley Quillfen"));
+        assert_eq!(p.rank_of("Riley Quillfen"), Some(Rank::Front));
+        assert!(!p.lists("Rileyx Quillfen"));
+        // A plain row still needs the full name.
+        let mut q = GameParty::default();
+        for ev in [
+            GameEvent::ParHeader,
+            row("Riley"),
+            row("Lauren Phillips"),
+            prompt(),
+        ] {
+            q.event(&ev, ME, now);
+        }
+        assert!(!q.lists("Riley Quillfen"));
+    }
 
     #[tokio::test]
     async fn a_par_screen_fills_the_party() {
