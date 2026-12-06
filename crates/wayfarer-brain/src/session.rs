@@ -815,6 +815,7 @@ impl Session {
                 ..back
             });
             self.put_back("back in the realm", out);
+            self.no_flee_on_entry(out);
             self.publish_patch(out);
             return;
         }
@@ -829,6 +830,7 @@ impl Session {
             out.push(self.notice("Entered the realm: starting the bot"));
             let now = self.clock.instant();
             self.bot_control(BotAction::Start, now, out);
+            self.no_flee_on_entry(out);
         }
     }
 
@@ -1278,6 +1280,28 @@ impl Session {
         self.flush_views(out);
     }
 
+    /// `set_flee` (C-143): whether the bot may flee. Off ends a flee under way where the move in
+    /// flight takes it.
+    pub fn set_flee(&mut self, on: bool, now: Instant, out: &mut Vec<ToGateway>) {
+        if on == self.bot.flee_on() {
+            return;
+        }
+        let says = self.bot.set_flee(on);
+        self.say(says, out);
+        self.drive(now, out);
+        self.flush_views(out);
+    }
+
+    /// Entered the realm with the bot on (C-143): it does not flee until the player says so; a
+    /// character back from a hang-up is hurt, and every way out may lead past what hurt it.
+    fn no_flee_on_entry(&mut self, out: &mut Vec<ToGateway>) {
+        if self.bot.flee_on() && !self.bot.stopped() {
+            self.bot.entered_realm();
+            out.push(self.notice("Entered the realm: fleeing is off until you turn it on"));
+            self.publish_patch(out);
+        }
+    }
+
     /// `set_attack_spell` (C-099): fight with the attack spell `short` (one the character
     /// knows), or the strongest it can pay for (None). A spell it does not know is refused.
     pub fn set_attack_spell(
@@ -1491,6 +1515,7 @@ impl Session {
                 out.push(self.notice("Entered the realm: starting the bot"));
                 let now = self.clock.instant();
                 self.bot_control(BotAction::Start, now, out);
+                self.no_flee_on_entry(out);
             }
             return;
         }
@@ -1500,6 +1525,7 @@ impl Session {
         if entered && self.state == SessionState::Realm {
             out.push(self.notice("Entered the realm: putting the bot back as it was"));
             self.put_back("back in the realm", out);
+            self.no_flee_on_entry(out);
             self.publish_patch(out);
             return;
         }

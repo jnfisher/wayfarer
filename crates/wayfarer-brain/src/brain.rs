@@ -756,6 +756,10 @@ impl Brain {
                 Some(s) => s.set_boss_mode(on, now, out),
                 None => out.push(no_session("set_boss_mode", &session)),
             },
+            ToClient::SetFlee { session, on } => match self.sessions.get_mut(&session) {
+                Some(s) => s.set_flee(on, now, out),
+                None => out.push(no_session("set_flee", &session)),
+            },
             ToClient::SetCollectItems { session, items } => match self.sessions.get_mut(&session) {
                 Some(s) => s.set_collect_items(&items, now, out),
                 None => out.push(no_session("set_collect_items", &session)),

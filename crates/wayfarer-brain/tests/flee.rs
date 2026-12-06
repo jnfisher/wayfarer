@@ -784,6 +784,98 @@ async fn back_in_the_realm_after_a_hangup_a_new_blow_hangs_up_again() {
     assert_eq!(hangups(&seen), 2, "{:?}", notices(&seen));
 }
 
+/// C-143 (Penny, 2026-12-06): hung up at 9%, and at every reconnect the bot started on entry,
+/// left the room she was in (the fight there won, nothing in it) because it spawns, and ran into
+/// an orc captain. Back in the realm the bot starts with fleeing off: under the line it neither
+/// runs nor opens a fight with the rat that is not attacking; it rests.
+#[tokio::test(start_paused = true)]
+async fn back_in_the_realm_the_bot_starts_with_fleeing_off() {
+    let (mut g, run) =
+        fighting_with("[bot]\nstart_on_logon = true\n[health]\nrest_quiet_room = false\n").await;
+    g.round("The large giant rat lunges at you!", 3).await;
+    hang_up_and_come_back(&mut g).await;
+    g.expect("st", status(3));
+    g.expect("look", arena(&[RAT], 3));
+    g.expect("rest", format!("You are now resting.\r\n{}", resting(3)));
+    g.narrated("Recover: resting to 85% in Newhaven, Arena")
+        .await;
+    g.idle(Duration::from_secs(5)).await;
+    g.freeze();
+    let (seen, played) = g.close(run).await;
+    let said = notices(&seen);
+    assert!(
+        said.iter()
+            .any(|n| n == "Entered the realm: fleeing is off until you turn it on"),
+        "{said:?}"
+    );
+    assert_eq!(hangups(&seen), 1, "{said:?}");
+    let back = played.iter().rposition(|c| c == "look").unwrap();
+    assert!(
+        !played[back..].iter().any(|c| c == "u" || c == "a rat"),
+        "{played:?}"
+    );
+    assert!(!bot(&seen).flee_on);
+}
+
+/// C-143: the player turns fleeing off mid-fight: under the line it stays and fights what
+/// attacks it; turned on again, it runs.
+#[tokio::test(start_paused = true)]
+async fn with_fleeing_off_under_the_line_it_stays_until_it_is_turned_on() {
+    let (mut g, run) = fighting().await;
+    // The rat attacks it: it fights back.
+    g.expect("a rat", line(ENGAGED, 20));
+    g.send(ToClient::SetFlee {
+        session: ID.into(),
+        on: false,
+    })
+    .await;
+    g.narrated("Fleeing off: below the flee line it stays, fights what attacks it and rests here")
+        .await;
+    g.output(&lunge(8)).await;
+    g.idle(Duration::from_secs(10)).await;
+    g.output(&lunge(8)).await;
+    g.expect(
+        "u",
+        format!("{}{}", at_hp(&room(NARROW_ROAD), 8), follows(8)),
+    );
+    g.expect("e", at_hp(&room(NARROW_PATH), 8));
+    g.send(ToClient::SetFlee {
+        session: ID.into(),
+        on: true,
+    })
+    .await;
+    g.narrated("Fleeing: HP 22%: up to Newhaven, Narrow Road")
+        .await;
+    g.narrated("Followed by large giant rat: east to Newhaven, Narrow Path")
+        .await;
+    g.idle(Duration::from_secs(1)).await;
+    g.freeze();
+    let (seen, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "a rat", "a rat", "u", "e"]);
+    assert!(bot(&seen).flee_on);
+}
+
+/// C-143: under the line in a room that spawns but has nothing in it, there is nothing to run
+/// from: it rests there.
+#[tokio::test(start_paused = true)]
+async fn under_the_line_in_an_empty_room_that_spawns_it_rests_there() {
+    let settings = test_settings("[health]\nrest_quiet_room = false\n");
+    let clock = Arc::new(FixedClock(UNIX_EPOCH + Duration::from_secs(T0)));
+    let brain = Brain::new(world(), clock, None).with_settings(settings);
+    let (mut g, run) = Game::start_brain(SessionState::Realm, arena(&[], 8), brain).await;
+    g.until(|m| matches!(m, ToGateway::MapView { .. }).then_some(()))
+        .await;
+    g.idle(Duration::from_secs(20)).await;
+    start(&mut g, &[], 8).await;
+    g.expect("rest", format!("You are now resting.\r\n{}", resting(8)));
+    g.narrated("Recover: resting to 85% in Newhaven, Arena")
+        .await;
+    g.idle(Duration::from_secs(5)).await;
+    g.freeze();
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "rest"]);
+}
+
 /// The line dropped: the logon menus, then into the realm again with the rat still there,
 /// not attacking.
 async fn hang_up_and_come_back(g: &mut Game) {

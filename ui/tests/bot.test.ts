@@ -148,6 +148,26 @@ describe("the tile", () => {
     expect(setBossMode).toHaveBeenLastCalledWith("a", false);
   });
 
+  it("shows the flee switch lit when on, turns it over, and holds it off in boss fight mode (C-143)", async () => {
+    const setFlee = vi.fn();
+    const fleeClient = { sendLine: vi.fn(), sendKeys: vi.fn(), botControl, setFlee } as never;
+    const props = { info, number: 1, focused: false, zoom: 0, offline: null, client: fleeClient, sinks, onfocus() {}, onhelp() {} };
+    const r = render(Tile, { ...props, character: { bot: running } });
+    const off = screen.getByRole("button", { name: "Fleeing" });
+    expect(off.getAttribute("aria-pressed")).toBe("false");
+    await fireEvent.click(off);
+    expect(setFlee).toHaveBeenLastCalledWith("a", true);
+    await r.rerender({ ...props, character: { bot: { ...running, flee_on: true } } });
+    const on = screen.getByRole("button", { name: "Fleeing" });
+    expect(on.getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(on);
+    expect(setFlee).toHaveBeenLastCalledWith("a", false);
+    await r.rerender({ ...props, character: { bot: { ...running, flee_on: true, boss_mode: true } } });
+    const boss = screen.getByRole("button", { name: "Fleeing" }) as HTMLButtonElement;
+    expect(boss.getAttribute("aria-pressed")).toBe("false");
+    expect(boss.disabled).toBe(true);
+  });
+
   it("sends a sysop goto from the errand menu's towns (C-080)", async () => {
     const sysGoto = vi.fn();
     const gotoClient = { sendLine: vi.fn(), sendKeys: vi.fn(), botControl, sysGoto } as never;
@@ -262,7 +282,7 @@ describe("the tile", () => {
   it("shows the narration under the header while running, with pause and stop", async () => {
     const el = tile({ bot: going });
     expect(el.querySelector(".controls + .narration")?.textContent).toBe("Fight: large giant rat");
-    expect([...el.querySelectorAll(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss)")].map((b) => b.textContent)).toEqual(["[║]", "[■]"]);
+    expect([...el.querySelectorAll(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss):not(.flee)")].map((b) => b.textContent)).toEqual(["[║]", "[■]"]);
     await fireEvent.click(screen.getByRole("button", { name: "pause the bot" }));
     await fireEvent.click(screen.getByRole("button", { name: "stop the bot" }));
     expect(botControl.mock.calls).toEqual([
@@ -281,7 +301,7 @@ describe("the tile", () => {
   it("has no controls without a bot (no world pack, or no brain)", () => {
     for (const character of [{}, null]) {
       const el = tile(character);
-      expect(el.querySelector(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss)")).toBeNull();
+      expect(el.querySelector(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss):not(.flee)")).toBeNull();
       cleanup();
     }
   });

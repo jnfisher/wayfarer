@@ -148,6 +148,9 @@ pub(crate) struct Fight {
     bs_struck: bool,
     /// On a passive Go to: nothing is fought, not even what attacks the character.
     passive: bool,
+    /// Under the flee line with fleeing off (C-143): it fights what attacks it and opens no
+    /// fight of its own.
+    defend_only: bool,
     /// The area spell auto-combat is casting at the room (C-105).
     area: Option<SpellDef>,
     /// The area casts in this fight, hit or failed: they count until the fight ends.
@@ -281,7 +284,8 @@ impl Mode for Fight {
         if self.look {
             return Some("looking for the next".to_owned());
         }
-        if let Some(t) = self.choose(v) {
+        let opens = !self.defend_only || !v.presence.attackers.is_empty();
+        if opens && let Some(t) = self.choose(v) {
             return Some(format!("{t} is here"));
         }
         // Nothing here it can hurt, but the party is fighting here: its heals are still the
@@ -1043,6 +1047,11 @@ impl Fight {
     /// On a passive Go to (`true`): fight nothing, not even what attacks the character.
     pub fn set_passive(&mut self, passive: bool) {
         self.passive = passive;
+    }
+
+    /// Under the flee line with fleeing off (`true`, C-143): fight only what attacks it.
+    pub fn set_defend_only(&mut self, defend_only: bool) {
+        self.defend_only = defend_only;
     }
 
     /// The monster it fights or last went for.

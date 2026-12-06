@@ -53,6 +53,12 @@ attack_spell?: string,
  */
 boss_mode?: boolean, 
 /**
+ * Whether the bot may flee (`set_flee`, C-143): on with Start, a loop or a Go to, off on
+ * entering the realm, the player's to turn either way. Boss fight mode never flees,
+ * whatever this is. Left out when off.
+ */
+flee_on?: boolean, 
+/**
  * The items it picks up and how many of each it keeps carried (`set_collect_items`,
  * C-102). Left out when none.
  */

@@ -655,9 +655,9 @@ doesn't make sense"):
 
 - **Entering the realm starts it** (C-054, `bot.start_on_logon`, on by default): a session
   that goes into the realm (logged on, or back after a dropped connection) gets `start`, "Entered
-  the realm: starting the bot", so it fights back, heals, rests and flees at once. A bot a
-  brain before this one left is resumed instead, as it was: one stopped by hand stays stopped
-  across a brain restart.
+  the realm: starting the bot", so it fights back, heals and rests at once. It does not flee:
+  every entry turns the flee switch off ("Flee", C-143). A bot a brain before this one left is
+  resumed instead, as it was: one stopped by hand stays stopped across a brain restart.
 - **Back in the realm, the bot goes back on as it was** (C-107): a bot running or paused when
   the session left the realm (a dropped connection, the server restarting) or the gateway
   logged it off (an update) is kept, its home, loop and stop with it, in the store too
@@ -665,7 +665,8 @@ doesn't make sense"):
   the bot back as it was", then "Resumed: running loop Orc Barracks at stop 53/104 (back in
   the realm)"), the re-sync first, in place of a fresh start; with `bot.start_on_logon` off
   it stays off. One stopped before it left (by hand, a death, a hang-up) stays stopped, and
-  ■ while out of the realm forgets it. An entry while a new brain still reads the session's
+  ■ while out of the realm forgets it. Put back at an entry, it does not flee either until the
+  player turns the flee switch on (C-143). An entry while a new brain still reads the session's
   old output (its catch-up) puts the bot back, or starts it, when the catch-up ends, the old
   output's fights forgotten; the hang-up line is never checked on that old output (C-112:
   after the 2026-11-17 update a fight in it hung Penny up at "2%" with 311/357 HP).
@@ -791,6 +792,22 @@ hardest hit this fight" on 2026-10-19) the bot leaves the fight. Every HP value 
 whatever is in flight: a walk of the bot's stops after the move in flight, an action of its not
 sent yet is dropped, and Flee acts at the next prompt.
 
+- **The flee switch** (C-143; John, 2026-12-06: "once I reconnect I never want the brain moving
+  the character for me in a flee mode"): `set_flee {session, on}`, the `[»]` beside the skull
+  on the tile, lit while on; `bot.flee_on` in the snapshot. Start, a loop and a Go to turn it
+  on; entering the realm, a logon or a reconnect, turns it off ("Entered the realm: fleeing is
+  off until you turn it on"), whatever start or put-back came with the entry; the player turns
+  it either way at any time. Not stored: a brain restart puts a bot back with it on, as a
+  start does. Boss fight mode never flees, whatever the switch says, and the tile shows it off
+  there. Off, the bot never moves the character to get away: no flee under the line, for a
+  stalemate, blind, or with the party (a leader with it off does not run for a member); under
+  the line it fights only what attacks it (Fight opens no fight of its own) and rests where it
+  is; the hang-up line is still the way out. Turned off mid-flee, the flee ends where the move
+  in flight takes it. A log-off under attack does not flee first either.
+- **Something to run from**: a monster attacking it, a fight it is in, or a hostile monster in
+  the room. A room that only spawns is not one (C-143: Penny, back from a hang-up at 11% in an
+  Orc Barracks room whose fight Lexi had won, fled it because it spawns, ran into an orc
+  captain and hung up again at 7%, twice): with nothing here it rests where it is.
 - **The exit**, from the room the position is sure of, best first: plain exits that lead on,
   then plain exits into a dead end, then doors and gates in the same order. An exit leads on
   when at least 3 other rooms are within 3 steps of the room it goes to, by exits Flee could

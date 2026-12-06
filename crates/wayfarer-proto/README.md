@@ -92,6 +92,7 @@ Client → gateway:
 {"type":"set_attack_spell","session":"kasimir","spell":"mmis"}
 {"type":"set_area_spell","session":"kasimir","spell":"fbal"}
 {"type":"set_boss_mode","session":"kasimir","on":true}
+{"type":"set_flee","session":"kasimir","on":false}
 {"type":"set_collect_items","session":"kasimir","items":[{"name":"darkwood ring","count":4}]}
 {"type":"parties_request"}
 {"type":"party_save","party":{"id":"","leader":"kasimir","followers":["isolde","brynja"]}}
