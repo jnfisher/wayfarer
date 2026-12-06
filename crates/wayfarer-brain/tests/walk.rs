@@ -878,6 +878,52 @@ async fn a_hidden_exit_listed_as_a_blank_slot_shows_and_is_walked() {
     assert_eq!(played, ["look", "e"]);
 }
 
+/// C-145 (Asa, 2026-12-06: "no way there from Dirt Path"): the Crumbling Ruin's entrance
+/// (9:1012) opens north at `clear rubble`, a room command that tests strength. Failed, it is
+/// typed again; open, the exits line names it `cleared rubble north` and the walk goes in.
+#[tokio::test(start_paused = true)]
+async fn a_room_command_that_rolls_to_open_a_hidden_exit_is_typed_again() {
+    let (entrance, beyond) = ((9, 1012), (9, 1013));
+    let shut = room(entrance);
+    assert!(shut.contains("Obvious exits: south"), "{shut}");
+    let open = shut.replace(
+        "Obvious exits: south",
+        "Obvious exits: cleared rubble north, south",
+    );
+    let (mut g, run) = Game::start(SessionState::Realm, entrance).await;
+    g.expect(
+        "clear rubble",
+        says("After much sweat and trouble, you fail to unblock the entrance."),
+    );
+    g.expect("look", shut);
+    g.expect(
+        "clear rubble",
+        says("After much sweat and trouble, you manage to clear the rubble."),
+    );
+    g.expect("look", open);
+    g.expect("n", room(beyond));
+    g.walk_to_short(beyond, Some(false)).await;
+    let mut said = Vec::new();
+    let end = loop {
+        let n = g.walk_narration().await;
+        said.push(n.clone());
+        if n.starts_with("Arrived") || n.starts_with("Stopped") || n.starts_with("Not ") {
+            break n;
+        }
+    };
+    assert!(end.starts_with("Arrived: "), "{said:?}");
+    assert!(
+        said.iter()
+            .any(|s| s == "Opening the hidden exit north: clear rubble"),
+        "{said:?}"
+    );
+    let (_, played) = g.close(run).await;
+    assert_eq!(
+        played,
+        ["clear rubble", "look", "clear rubble", "look", "n"]
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_hidden_exit_its_phrase_did_not_open_is_walked_round() {
     // Someone else's puzzle half done, or the pack wrong: the look shows no exit west, and

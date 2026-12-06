@@ -348,6 +348,8 @@ pub struct Step {
     pub door: Option<LockState>,
     /// A blocked Hidden exit: the phrases that open it, typed in its room ([`Edge::unblock`]).
     pub unblock: Vec<String>,
+    /// Its phrases roll for it: typed again when the exit stays shut ([`Edge::unblock_retry`]).
+    pub unblock_retry: bool,
     /// A Hidden exit walked without a search: `Edge::passable`, or a sealed exit a path
     /// window has opened.
     pub passable: bool,
@@ -377,6 +379,7 @@ impl Step {
             exit_type: e.kind,
             door: t.lock_state(e),
             unblock: e.unblock.clone(),
+            unblock_retry: e.unblock_retry,
             passable: e.passable() || e.sealed(),
             lever: e.lever.iter().map(|s| Step::through(s, t)).collect(),
             disarm: t.disarms(e),
@@ -399,6 +402,7 @@ impl Step {
             exit_type: ExitType::RemoteAction,
             door: None,
             unblock: Vec::new(),
+            unblock_retry: false,
             passable: false,
             lever: Vec::new(),
             levered: false,

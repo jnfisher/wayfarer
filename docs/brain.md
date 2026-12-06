@@ -309,6 +309,16 @@ progress (after the move in flight).
   the message's three texts that the game does not read as one of its commands: the game parses
   a line as a command before it hears the room's exits, so `use fork east` is the USE command
   and does nothing, and the brain types `aim fork east` (`RoomGraph::load_with`).
+- **Room commands that open an exit** (C-145; Asa, 2026-12-06, "no way there from Dirt Path"):
+  a room's command line that runs `remoteaction` is a lever in that room, as a Remote Action
+  exit is: the Crumbling Ruin's entrance (9:1012) opens north at `clear rubble`. Only lines with
+  nothing else but `message`, `text`, `testskill` and `nomonsters`: one that needs or spends an
+  item, checks a quest ability or acts after a delay is left to the player (`kb/navigation.md`
+  "Text blocks"). A line that tests a skill (`testskill`: the rubble is a test of strength) is
+  typed again when the look shows the exit still shut, up to 5 rounds (`UNBLOCK_TRIES`), then
+  the walk plans round it as for any phrase that did not open; a phrase that does not roll is
+  typed once. The doors and gates such a line opens get it as their lever (the Royal Throne
+  Room's `push button`, the Ornate Tomb's `sit throne`, the Golden Spire library's `turn stand`).
 - **Items whose script teleports** (`ExitType::ItemCommand`): an item used (`ABL_ONETIMECAST`)
   that casts a spell that runs a text block (`ABL_TEXTBLOCK`) whose script is `roomitem
   <fixture> <msg>` and `teleport <room> <map>` is a way through from every room holding the
