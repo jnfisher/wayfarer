@@ -311,8 +311,15 @@ impl Mode for Flee {
         // An ignored monster's blows count here: under the line it is run from too.
         let attacked = !v.presence.attackers.is_empty() || !v.presence.ignored.is_empty();
         // Fled already: Recover rests, unless a monster attacks again. Nothing to run from
-        // in a quiet room either (HP lost to poison, say).
-        let threat = v.engaged || attacked || spawns_here(v.atlas, v.room, v.certain);
+        // in a room with no monster to fight either (HP lost to poison, say, or back from a
+        // hang-up after the fight was won), even one that spawns: every way out of a lair may
+        // lead past what hurt it (C-143).
+        let hostile_here = v
+            .presence
+            .here
+            .iter()
+            .any(|n| hostile(&v.atlas.monsters, n, v.presence.hint(n)));
+        let threat = v.engaged || attacked || hostile_here;
         if (self.spent && !attacked) || !threat {
             return None;
         }

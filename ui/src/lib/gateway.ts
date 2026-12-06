@@ -302,6 +302,12 @@ export class GatewayClient {
     return this.send({ type: "set_boss_mode", session, on });
   }
 
+  /** Whether the bot may flee (C-143); the bot's `flee_on` shows it. False when not
+   * connected. */
+  setFlee(session: string, on: boolean): boolean {
+    return this.send({ type: "set_flee", session, on });
+  }
+
   /** The items the bot collects off the floor and how many of each, the whole list: C-102.
    * False when not connected. */
   setCollectItems(session: string, items: CollectItem[]): boolean {

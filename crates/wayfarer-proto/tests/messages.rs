@@ -124,6 +124,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                         }],
                         attack_spell: Some("mmis".into()),
                         boss_mode: true,
+                        flee_on: false,
                         collect_items: vec![CollectItem {
                             name: "darkwood ring".into(),
                             count: 4,
@@ -937,6 +938,13 @@ fn control_messages() -> Vec<(ToGateway, &'static str)> {
             r#"{"type":"set_boss_mode","session":"kasimir","on":true}"#,
         ),
         (
+            ToGateway::SetFlee {
+                session: "kasimir".into(),
+                on: false,
+            },
+            r#"{"type":"set_flee","session":"kasimir","on":false}"#,
+        ),
+        (
             ToGateway::SetCollectItems {
                 session: "kasimir".into(),
                 items: vec![CollectItem {
@@ -1544,6 +1552,7 @@ fn families_say_who_may_send_what() {
             | "set_attack_spell"
             | "set_area_spell"
             | "set_boss_mode"
+            | "set_flee"
             | "set_collect_items"
             | "parties_request"
             | "party_save"

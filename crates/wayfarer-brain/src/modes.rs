@@ -994,6 +994,10 @@ pub(crate) struct Bot {
     /// Boss fight mode (C-100): it fights where it stands, never flees or walks, casts no
     /// blessings.
     boss: bool,
+    /// The flee switch (C-143): Start, a loop and a Go to turn it on, entering the realm turns
+    /// it off, and the player turns it either way. Off, it never moves the character to get
+    /// away: it fights what attacks it and rests where it is.
+    flee_on: bool,
     /// Lost in the dark (C-128): when it last looked for a room it can see.
     lost_look: Option<Instant>,
 }
@@ -1052,6 +1056,7 @@ impl Bot {
             area_spells: Vec::new(),
             area_spell: None,
             boss_mode: self.boss,
+            flee_on: self.flee_on,
             collect_items: Vec::new(),
         }
     }
@@ -1080,6 +1085,7 @@ impl Bot {
         self.pausing = None;
         self.leaving = false;
         self.flee.restart();
+        self.flee_on = true;
         self.fight = Fight::default();
         self.recover = Recover::new(home);
         self.task = None;
@@ -1098,6 +1104,7 @@ impl Bot {
         self.pausing = None;
         self.leaving = false;
         self.flee.restart();
+        self.flee_on = true;
         self.fight = Fight::default();
         self.recover = Recover::new(Some(task.home()));
         self.task = Some(task);
@@ -1128,6 +1135,7 @@ impl Bot {
             self.recover.set_home(journey.to());
         }
         self.pausing = None;
+        self.flee_on = true;
         self.task = None;
         self.journey = Some(journey);
         let text = if resync {
@@ -1319,6 +1327,42 @@ impl Bot {
         self.boss
     }
 
+    /// The flee switch is on (C-143), whatever boss fight mode says.
+    pub fn flee_on(&self) -> bool {
+        self.flee_on
+    }
+
+    /// It may flee now: the switch is on and it is not in boss fight mode.
+    fn may_flee(&self) -> bool {
+        self.flee_on && !self.boss
+    }
+
+    /// Into the realm (C-143): the flee switch goes off, unsaid (the session says it).
+    pub fn entered_realm(&mut self) {
+        if self.flee_on {
+            self.flee_on = false;
+            self.flee.restart();
+        }
+    }
+
+    /// The flee switch on or off (C-143). Off ends a flee under way: the character stays
+    /// where the move in flight takes it. Said only when it changes.
+    pub fn set_flee(&mut self, on: bool) -> Vec<Say> {
+        let mut says = Vec::new();
+        if on == self.flee_on {
+            return says;
+        }
+        self.flee_on = on;
+        self.flee.restart();
+        let text = if on {
+            "Fleeing on: below the flee line it runs"
+        } else {
+            "Fleeing off: below the flee line it stays, fights what attacks it and rests here"
+        };
+        self.narrate(text.to_owned(), &mut says);
+        says
+    }
+
     /// Boss fight mode on or off (C-100). On drops the loop or walk it was on, and it plays
     /// where it stands; off plays on there without them. Said only when it changes.
     pub fn set_boss(&mut self, on: bool, here: Option<Key>) -> Vec<Say> {
@@ -1349,7 +1393,7 @@ impl Bot {
     /// The party's leader is to run now, for a member under its flee line (C-042). Not in
     /// boss fight mode.
     pub fn party_flee(&mut self, why: &str) {
-        if self.boss {
+        if !self.may_flee() {
             return;
         }
         self.flee.run_from(format!("Fleeing with the party: {why}"));
@@ -1486,7 +1530,7 @@ impl Bot {
     /// A stalemate wants out, and Flee would take control now: what the bot has in flight
     /// gives way, as for the flee line.
     pub fn flee_urgent(&self) -> bool {
-        !self.boss
+        self.may_flee()
             && self.active()
             && self.acting != Some(BotMode::Flee)
             && self.flee.forced_waiting()
@@ -1518,6 +1562,11 @@ impl Bot {
                 ),
                 says,
             );
+        } else if !self.flee_on {
+            self.narrate(
+                format!("Stalemate: my swings do nothing to {name}; ignoring it (fleeing is off)"),
+                says,
+            );
         } else {
             self.narrate(
                 format!("Stalemate: my swings do nothing to {name}; leaving"),
@@ -1543,6 +1592,11 @@ impl Bot {
         } else if self.in_party {
             self.narrate(
                 format!("Blind: {name} hits me and I cannot reach it; staying with the party"),
+                says,
+            );
+        } else if !self.flee_on {
+            self.narrate(
+                format!("Blind: {name} hits me and I cannot reach it (fleeing is off)"),
                 says,
             );
         } else {
@@ -1605,6 +1659,8 @@ impl Bot {
         self.pausing = None;
         self.leaving = false;
         self.flee.restart();
+        // Not stored: on, as a start is; the session turns it off when this is an entry.
+        self.flee_on = true;
         self.fight = Fight::default();
         self.recover = Recover::new(task.as_ref().map(Task::home).or(rec.home));
         self.task = task;
@@ -1743,7 +1799,10 @@ impl Bot {
     /// way (its walk stops after the move in flight; an action not sent yet is dropped).
     pub fn hp(&mut self, hp: Option<i32>) -> bool {
         self.flee.hp(hp);
-        !self.boss && self.active() && self.acting != Some(BotMode::Flee) && self.flee.urgent(hp)
+        self.may_flee()
+            && self.active()
+            && self.acting != Some(BotMode::Flee)
+            && self.flee.urgent(hp)
     }
 
     /// The outcome of the bot's action: to the mode that asked for it. A pause asked for
@@ -1958,6 +2017,9 @@ impl Bot {
             }
         }
         self.fight.set_passive(self.passive());
+        let low = v.hp.is_some_and(|hp| hp < self.flee.below());
+        self.fight
+            .set_defend_only(low && !self.flee_on && !self.boss);
         if !self.leaving
             && let Some(home) = self.recover.find_home(v)
         {
@@ -1968,7 +2030,8 @@ impl Bot {
         // stack is asked again, once.
         let fighting = v.engaged || !v.presence.attackers.is_empty();
         for _ in 0..2 {
-            let (mut mode, reason) = if let Some(r) = self.flee.wants(v).filter(|_| !self.boss) {
+            let (mut mode, reason) = if let Some(r) = self.flee.wants(v).filter(|_| self.may_flee())
+            {
                 (BotMode::Flee, r)
             } else if self.leaving {
                 says.extend(self.stop("the gateway is logging off", false));

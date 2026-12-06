@@ -628,6 +628,12 @@ pub struct Bot {
     #[serde(default, skip_serializing_if = "is_false")]
     #[ts(as = "Option<bool>", optional)]
     pub boss_mode: bool,
+    /// Whether the bot may flee (`set_flee`, C-143): on with Start, a loop or a Go to, off on
+    /// entering the realm, the player's to turn either way. Boss fight mode never flees,
+    /// whatever this is. Left out when off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub flee_on: bool,
     /// The items it picks up and how many of each it keeps carried (`set_collect_items`,
     /// C-102). Left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2050,6 +2056,10 @@ pub enum ToClient {
         session: SessionId,
         on: bool,
     },
+    SetFlee {
+        session: SessionId,
+        on: bool,
+    },
     SetCollectItems {
         session: SessionId,
         items: Vec<CollectItem>,
@@ -2396,6 +2406,13 @@ pub enum ToGateway {
         session: SessionId,
         on: bool,
     },
+    /// UI → brain: whether the bot may flee (C-143). Start, a loop and a Go to turn it on,
+    /// entering the realm turns it off; in boss fight mode it never flees. The bot's `flee_on`
+    /// shows it.
+    SetFlee {
+        session: SessionId,
+        on: bool,
+    },
     /// UI → brain: the items the bot picks up off the floor and how many of each it keeps
     /// carried, the whole list (empty: none) (C-102). A name that is no item a character can
     /// pick up is refused with a warning; the rest are kept. Stored with the bot's record; the
@@ -2688,6 +2705,7 @@ impl ToClient {
         "set_attack_spell",
         "set_area_spell",
         "set_boss_mode",
+        "set_flee",
         "set_collect_items",
         "parties_request",
         "party_save",
@@ -2762,6 +2780,7 @@ impl ToClient {
             Self::SetAttackSpell { .. } => "set_attack_spell",
             Self::SetAreaSpell { .. } => "set_area_spell",
             Self::SetBossMode { .. } => "set_boss_mode",
+            Self::SetFlee { .. } => "set_flee",
             Self::SetCollectItems { .. } => "set_collect_items",
             Self::PartiesRequest => "parties_request",
             Self::PartySave { .. } => "party_save",
@@ -2803,6 +2822,7 @@ impl ToClient {
             | Self::SetAttackSpell { session, .. }
             | Self::SetAreaSpell { session, .. }
             | Self::SetBossMode { session, .. }
+            | Self::SetFlee { session, .. }
             | Self::SetCollectItems { session, .. }
             | Self::PartyLeave { session }
             | Self::PartyJoin { session, .. }
@@ -2904,6 +2924,7 @@ impl ToGateway {
         "set_attack_spell",
         "set_area_spell",
         "set_boss_mode",
+        "set_flee",
         "set_collect_items",
         "parties_request",
         "party_save",
@@ -2973,6 +2994,7 @@ impl ToGateway {
             Self::SetAttackSpell { .. } => "set_attack_spell",
             Self::SetAreaSpell { .. } => "set_area_spell",
             Self::SetBossMode { .. } => "set_boss_mode",
+            Self::SetFlee { .. } => "set_flee",
             Self::SetCollectItems { .. } => "set_collect_items",
             Self::PartiesRequest => "parties_request",
             Self::PartySave { .. } => "party_save",
@@ -3043,6 +3065,7 @@ impl ToGateway {
             | Self::SetAttackSpell { .. }
             | Self::SetAreaSpell { .. }
             | Self::SetBossMode { .. }
+            | Self::SetFlee { .. }
             | Self::SetCollectItems { .. }
             | Self::PartiesRequest
             | Self::PartySave { .. }
@@ -3169,6 +3192,7 @@ impl ToGateway {
             Self::SetAttackSpell { session, spell } => ToClient::SetAttackSpell { session, spell },
             Self::SetAreaSpell { session, spell } => ToClient::SetAreaSpell { session, spell },
             Self::SetBossMode { session, on } => ToClient::SetBossMode { session, on },
+            Self::SetFlee { session, on } => ToClient::SetFlee { session, on },
             Self::SetCollectItems { session, items } => {
                 ToClient::SetCollectItems { session, items }
             }

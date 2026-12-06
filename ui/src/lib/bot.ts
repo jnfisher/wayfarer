@@ -151,6 +151,16 @@ export function bossTitle(on: boolean, party = false): string {
 }
 
 /**
+ * The flee switch's title (C-143): on, off, or off for boss fight mode, which never flees.
+ */
+export function fleeTitle(on: boolean, boss: boolean): string {
+  if (boss) return "Fleeing: never in boss fight mode. Turn boss fight mode off to choose.";
+  return on
+    ? "Fleeing is on: below the flee line it runs from what attacks it. Click to turn it off: it stays, fights what attacks it and rests where it is."
+    : "Fleeing is off: below the flee line it stays, fights what attacks it and rests where it is. Click to turn it on. Start, a loop and a Go to turn it on; entering the realm (a reconnect too) turns it off.";
+}
+
+/**
  * The entries of a tile's errand menu: pick up all, equip all, train and recover the death pile
  * (not while an errand is on), and cancel while one is. With the bot running they go too (C-079):
  * its loop or Go to stops, and it keeps running beside the errand, fighting what comes.
