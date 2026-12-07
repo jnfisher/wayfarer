@@ -74,6 +74,9 @@ pub const MAX_SEARCHES: u32 = 300;
 /// After the first empty search, and after every this many more, the walker sends `look`: an
 /// exit found lately by someone else shows and finds nothing to search.
 pub const RECHECK_EVERY: u32 = 5;
+/// Rounds of a blocked hidden exit's phrases when they roll for it (`clear rubble`, a test of
+/// strength, C-145) before the walker gives the exit up for the walk.
+pub const UNBLOCK_TRIES: u32 = 5;
 /// The walker says it is still searching after this many empty searches, and each this many.
 pub const NARRATE_EVERY: u32 = 10;
 /// "No exit" answers in one walk, or from one believed room across walks begun again from it
@@ -168,6 +171,8 @@ struct Walk {
     searched: bool,
     /// The phrases of the step in progress's blocked hidden exit typed so far.
     typed: usize,
+    /// Rounds of those phrases that left the exit shut ([`UNBLOCK_TRIES`]).
+    unblock_tries: u32,
     /// `disarm trap` commands at the step in progress, and whether its trap is done with:
     /// disarmed, or given up on after [`DISARM_TRIES`] (C-117).
     disarm_tries: u32,
@@ -586,6 +591,7 @@ impl Walker {
             disarmed: false,
             searched: false,
             typed: 0,
+            unblock_tries: 0,
             relocations: 0,
             replans: 0,
             drifts: 0,
@@ -986,6 +992,17 @@ impl Walker {
                     Ok(Doing::Recheck)
                 }
             }
+            // A blocked exit its phrases left shut, when they roll for it: typed again, a few
+            // rounds (C-145).
+            (Doing::Recheck, Outcome::Confirmed(Confirmed::Room))
+                if step.unblock_retry
+                    && !pos.showing(step.from, step.dir)
+                    && w.unblock_tries + 1 < UNBLOCK_TRIES =>
+            {
+                w.unblock_tries += 1;
+                w.typed = 0;
+                Ok(Doing::Unblock)
+            }
             // A blocked exit its phrases left shut: not tried again this walk.
             (Doing::Recheck, Outcome::Confirmed(Confirmed::Room))
                 if !step.unblock.is_empty() && !pos.showing(step.from, step.dir) =>
@@ -1086,6 +1103,7 @@ impl Walk {
         self.searches = 0;
         self.searched = false;
         self.typed = 0;
+        self.unblock_tries = 0;
         self.disarm_tries = 0;
         self.disarmed = false;
     }
@@ -1276,6 +1294,7 @@ impl Walk {
         self.searches = 0;
         self.searched = false;
         self.typed = 0;
+        self.unblock_tries = 0;
         next.route_changed = true;
         if !r.is_empty() {
             next.notice(format!(

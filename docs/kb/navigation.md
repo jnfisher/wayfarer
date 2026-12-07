@@ -125,6 +125,19 @@ scripts (`LJNSPEC.C`). A client meets them as typed phrases that do something in
   WCCMSG 233/1093/3383/3384 from the stock export; `LJNSPEC.C:937-1004, 1233-1262, 1575-1635`;
   `LJNUTIL.C:8863-8971`]. (The crypt's `sit throne` at 6:994, text 985, is a different script: with the room
   clear it runs `remoteaction 994 1538 0 8`, which opens that room's exit 8.)
+- **Room commands that open an exit** [C data, C live 2026-12-06] (wayfarer C-145): 28 rooms' command
+  lines run `remoteaction <room> <msg> <action> <exit>`, a lever typed in that room. Eight have no
+  clause beside it but `message`, `text`, `testskill` or `nomonsters`: the Crumbling Ruin's entrance
+  (9:1012, north into the ruin) at `clear rubble`, `move rock`, `push mound` and the like, a
+  `testskill strength 0` that fails as "After much sweat and trouble, you fail to unblock the
+  entrance." and succeeds as "... you manage to clear the rubble.", then "The mound of rubble is
+  cleared, opening a passage to the north." and the exits line `cleared rubble north` (Asa, live);
+  the Dragon's Teeth portcullis (8:909 west, `lift portcullis`, also a test); the Ancient
+  Stronghold's puzzle door (8:951 west, `solve puzzle`); the Dark-Elf Castle gatehouse's `turn
+  wheel` (8:560); `push button` in the Royal Throne Room (8:705) and the Royal Larder (6:1398);
+  `sit throne` in the Ornate Tomb (6:994); `turn stand` in the Golden Spire library (12:2247). The
+  rest need or take an item (`put diamond in hole` spends it), check a quest ability, or act
+  after a `delay`/`adddelay` (the winches, the Burning Valley's boulders).
 - **For routes** (wayfarer C-052, from the stock data, 2026-10-24): 140 rooms have command lines
   that `teleport`, 552 lines. 120 of them only show messages, wait (`adddelay`), check the level
   (`minlevel`, `maxlevel`) or an empty room (`nomonsters`) before one `teleport <room> <map>`:

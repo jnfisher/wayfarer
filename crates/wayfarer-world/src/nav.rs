@@ -305,6 +305,10 @@ pub struct Edge {
     /// A room command that needs the room clear of monsters (`nomonsters`, C-119): the
     /// Dark Chamber's `push panel`.
     pub needs_empty: bool,
+    /// A blocked Hidden exit some of whose `unblock` phrases roll for it (C-145: `clear
+    /// rubble` is a test of strength), and the Remote Action of such a phrase: typed again when
+    /// the exit stays shut. False for any other.
+    pub unblock_retry: bool,
     pub(crate) to_ix: u32,
 }
 
@@ -553,6 +557,8 @@ struct AskLever {
     to: Key,
     params: [i64; 4],
     phrase: String,
+    /// The script rolls for it (`testskill`, C-145): typed again when it fails.
+    chance: bool,
 }
 
 /// A `remoteaction <room> <msg> <action> <exit>` clause: the room it acts on, its message, the
@@ -596,6 +602,71 @@ fn ask_script(script: &str) -> (Vec<Opener>, Option<Key>) {
         }
     }
     (openers, teleport.filter(|_| plain))
+}
+
+/// The clauses a room command's lever may have beside its `remoteaction` ([`room_openers`]).
+const OPENER_CLAUSES: [&str; 4] = ["message", "text", "testskill", "nomonsters"];
+
+/// The levers a room's command text holds (C-145): for each line that is the first with its
+/// pattern, a plain pattern (no wildcard), its `remoteaction <room> <msg> <action> <exit>`
+/// clauses, with every pattern that runs the same opener, in text order, and whether a line of
+/// it rolls (`testskill`). Only lines whose other
+/// clauses are [`OPENER_CLAUSES`]: the game judges a `testskill` (the Crumbling Ruin's `clear
+/// rubble` is a test of strength, typed again when it fails) and `nomonsters`; a line that
+/// needs or takes an item or a quest ability (`put diamond in hole` spends the diamond), or acts
+/// after a delay (a lever typed again then would swap a gate back), is left to the player.
+fn room_openers(text: &str) -> Vec<(Opener, Vec<String>, bool)> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out: Vec<(Opener, Vec<String>, bool)> = Vec::new();
+    for line in text.lines() {
+        let mut clauses = line.split(':');
+        let pattern = clauses.next().unwrap_or("").trim().to_lowercase();
+        if pattern.is_empty() || seen.contains(&pattern) {
+            continue;
+        }
+        seen.push(pattern.clone());
+        if pattern.contains(['*', '?']) {
+            continue;
+        }
+        let clauses: Vec<&str> = clauses.collect();
+        let plain = clauses.iter().all(|c| {
+            c.split_whitespace().next().is_none_or(|k| {
+                k.eq_ignore_ascii_case("remoteaction")
+                    || OPENER_CLAUSES.iter().any(|o| k.eq_ignore_ascii_case(o))
+            })
+        });
+        if !plain {
+            continue;
+        }
+        let chance = clauses.iter().any(|c| {
+            c.split_whitespace()
+                .next()
+                .is_some_and(|k| k.eq_ignore_ascii_case("testskill"))
+        });
+        for clause in clauses {
+            let mut words = clause.split_whitespace();
+            if !words
+                .next()
+                .is_some_and(|k| k.eq_ignore_ascii_case("remoteaction"))
+            {
+                continue;
+            }
+            let mut num = || words.next().and_then(|w| w.parse::<i64>().ok());
+            if let (Some(room), Some(msg), Some(action), Some(exit)) = (num(), num(), num(), num())
+                && (0..10).contains(&exit)
+            {
+                let opener = (room, msg, action, exit);
+                match out.iter_mut().find(|(o, ..)| *o == opener) {
+                    Some((_, phrases, c)) => {
+                        phrases.push(pattern.clone());
+                        *c |= chance;
+                    }
+                    None => out.push((opener, vec![pattern.clone()], chance)),
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Among a Remote Action's texts, the first `usable` one moved to the front; the rest keep their
@@ -801,6 +872,7 @@ impl RoomGraph {
                             to: (home.0, room),
                             params: [msg, action * 10 + exit, 0, 0],
                             phrase: phrase.clone(),
+                            chance: false,
                         });
                     }
                     if let Some(to) = teleport {
@@ -813,6 +885,19 @@ impl RoomGraph {
                         ));
                     }
                 }
+            }
+        }
+        // A room command that opens an exit (C-145): a lever in that room, as a monster's answer
+        // is (the Crumbling Ruin's entrance, 9/1012, opens north at `clear rubble`).
+        for (&home, text) in &commands {
+            for ((room, msg, action, exit), phrases, chance) in room_openers(text) {
+                let phrases = prefer(phrases, usable);
+                ask_levers.entry(home).or_default().push(AskLever {
+                    to: (home.0, room),
+                    params: [msg, action * 10 + exit, 0, 0],
+                    phrase: phrases[0].clone(),
+                    chance,
+                });
             }
         }
         let mut edges = Vec::with_capacity(exits.len());
@@ -935,6 +1020,7 @@ impl RoomGraph {
                     levers: Vec::new(),
                     levers_any_order: false,
                     needs_empty: false,
+                    unblock_retry: false,
                     to_ix,
                 });
             }
@@ -982,6 +1068,7 @@ impl RoomGraph {
                     levers: Vec::new(),
                     levers_any_order: false,
                     needs_empty: false,
+                    unblock_retry: l.chance,
                     to_ix,
                 });
                 next_dir += 1;
@@ -1010,6 +1097,7 @@ impl RoomGraph {
                     levers: Vec::new(),
                     levers_any_order: false,
                     needs_empty: empty,
+                    unblock_retry: false,
                     to_ix,
                 });
             }
@@ -1025,13 +1113,14 @@ impl RoomGraph {
         // items those ask for (`exitpar4`: the Catacombs' titanium fork).
         for node in &nodes {
             let here = &edges[node.edges.start as usize..node.edges.end as usize];
-            let mut found: Vec<(usize, Vec<String>, Vec<i64>)> = Vec::new();
+            let mut found: Vec<(usize, Vec<String>, Vec<i64>, bool)> = Vec::new();
             for (i, e) in here.iter().enumerate() {
                 if e.kind != ExitType::Hidden {
                     continue;
                 }
                 let mut phrases: Vec<(i64, String)> = Vec::new();
                 let mut needs: Vec<i64> = Vec::new();
+                let mut retry = false;
                 for r in here.iter().filter(|r| {
                     r.kind == ExitType::RemoteAction
                         && r.to == r.from
@@ -1039,6 +1128,7 @@ impl RoomGraph {
                         && r.params[1] % 10 == i64::from(e.dir)
                 }) {
                     if let Some(p) = r.phrases.first() {
+                        retry |= r.unblock_retry;
                         phrases.push((r.params[1] / 10, p.clone()));
                         if r.params[3] != 0 && !needs.contains(&r.params[3]) {
                             needs.push(r.params[3]);
@@ -1047,12 +1137,13 @@ impl RoomGraph {
                 }
                 let unblock = unblocking(e.params, &phrases);
                 if !unblock.is_empty() {
-                    found.push((node.edges.start as usize + i, unblock, needs));
+                    found.push((node.edges.start as usize + i, unblock, needs, retry));
                 }
             }
-            for (i, unblock, needs) in found {
+            for (i, unblock, needs, retry) in found {
                 edges[i].unblock = unblock;
                 edges[i].needs = needs;
+                edges[i].unblock_retry = retry;
             }
         }
         let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
@@ -1123,6 +1214,7 @@ impl RoomGraph {
                 levers: Vec::new(),
                 levers_any_order: false,
                 needs_empty: false,
+                unblock_retry: false,
                 to_ix: lever_ix,
             };
             let lever: Vec<Edge> = there
@@ -1395,6 +1487,7 @@ impl RoomGraph {
                 levers: Vec::new(),
                 levers_any_order: false,
                 needs_empty: false,
+                unblock_retry: false,
                 to_ix,
             });
         }
@@ -1442,6 +1535,7 @@ impl RoomGraph {
                 levers: Vec::new(),
                 levers_any_order: false,
                 needs_empty: false,
+                unblock_retry: false,
                 to_ix,
             });
         }

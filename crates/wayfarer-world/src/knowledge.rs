@@ -309,6 +309,7 @@ fn step_edge(graph: &RoomGraph, at: Key, to: Key, base: &str) -> Option<Edge> {
             levers: Vec::new(),
             levers_any_order: false,
             needs_empty: false,
+            unblock_retry: false,
             to_ix: graph.ix(at)?,
         });
     }

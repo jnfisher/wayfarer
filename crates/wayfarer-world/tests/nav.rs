@@ -51,8 +51,10 @@ fn graph_loads_every_room_and_exit() {
     // way an item's script gives, the potion of levitation's at Mossy Cave, Waterfall; and what
     // the monsters answer: 5 Remote Actions (the shadow guards' door, the sphinxes' ways up) and
     // 6 teleports; and 3 room commands behind a quest ability check (the Ancient Darkwood Tree's
-    // two portals, and the Ancient Fortress jail cell's `shakabuku`, level 65).
-    assert_eq!(g.edge_count(), 62_412);
+    // two portals, and the Ancient Fortress jail cell's `shakabuku`, level 65); and 8 room
+    // commands that open an exit, as Remote Actions (C-145: the Crumbling Ruin's `clear rubble`
+    // and seven doors' and gates' levers).
+    assert_eq!(g.edge_count(), 62_420);
     // Into players' houses, which have no name: there, but never taken (C-053).
     assert_eq!(g.into_unnamed, 34);
     assert_eq!(g.dangling, 0);
@@ -817,10 +819,14 @@ fn a_locked_door_a_lever_opens_carries_the_lever() {
             .collect();
         eprintln!("lever elsewhere: {:?} {} {:?}", e.from, e.dir, way);
     }
-    // 18 levers in the door's own room (one of them a monster's answer: the shadow guards'
-    // door to Morukai, 9:1423); four in another, two of them (C-120) reached through a hidden
-    // exit: the Grand Stair's gate (7:150) from its Guard Room, and one more.
-    assert_eq!((levers.len(), own), (22, 18));
+    // 24 levers in the door's own room (one of them a monster's answer: the shadow guards'
+    // door to Morukai, 9:1423; six room commands, C-145: the Dragon's Teeth portcullis's `lift
+    // portcullis`, the Royal Throne Room's and the Royal Larder's `push button`, the Ancient
+    // Stronghold's `solve puzzle`, the Ornate Tomb's `sit throne`, the Golden Spire library's
+    // `turn stand`); four in another, two of them (C-120) reached through a hidden exit: the
+    // Grand Stair's gate (7:150) from its Guard Room, and one more. The Dark-Elf Castle
+    // gatehouse's `turn wheel` was a lever already, as a Remote Action exit.
+    assert_eq!((levers.len(), own), (28, 24));
     assert!(
         levers
             .iter()
@@ -1087,6 +1093,25 @@ fn a_go_to_searches_for_a_hidden_exit_when_that_is_the_short_way() {
         commands(&route_or_search(&g, temple, chamber, &unseen).unwrap()),
         commands(&go)
     );
+}
+
+#[test]
+fn a_room_command_that_opens_a_blocked_exit_is_its_lever() {
+    let (_, g) = graph();
+    // C-145 (Asa, 2026-12-06: "no way there from Dirt Path"): the Crumbling Ruin's entrance
+    // (9:1012) is blocked north by rubble, which no Remote Action exit opens; the room's
+    // command text does, `clear rubble` (or `move rock`, ...: a test of strength, then
+    // `remoteaction 1012 1840 0 0`).
+    let north = g.edge((9, 1012), 0).unwrap();
+    assert_eq!(north.kind, ExitType::Hidden);
+    assert_eq!(north.unblock, ["clear rubble"]);
+    assert!(!north.sealed());
+    // It rolls, so the walker types it again; the Slimy Tunnel's switch does not.
+    assert!(north.unblock_retry);
+    assert!(!g.edge((1, 619), 3).unwrap().unblock_retry);
+    let r = route_or_search(&g, (9, 1011), (9, 1013), &Traveller::default()).unwrap();
+    assert_eq!(commands(&r), ["n", "n"]);
+    assert_eq!(r[1].unblock, ["clear rubble"]);
 }
 
 #[test]
