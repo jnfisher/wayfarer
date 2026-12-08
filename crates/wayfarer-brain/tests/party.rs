@@ -1133,6 +1133,30 @@ async fn a_follower_between_its_lines_rests_with_the_party() {
     );
 }
 
+/// A follower over its own lines but not full rests with the party too (C-146): at 33 of 35
+/// (94%, over its rest-until line of 85) it rests for the leader at 40% rather than stand by.
+/// John on the live realm (2026-12-07): Penny, full HP and her mana over her line, stood while
+/// Lexi meditated.
+#[tokio::test(start_paused = true)]
+async fn a_follower_over_its_lines_but_not_full_rests_with_the_party() {
+    let (mut g, _run) = Gateway::start(brain(None)).await;
+    formed(&mut g).await;
+    for (s, hp) in [(LEADER, 14), (FOLLOWER, 33)] {
+        g.world.hp.insert(s.to_owned(), hp);
+        g.output(
+            s,
+            said(&format!("Health:    {hp}/35    [{}%]", hp * 100 / 35))
+                .replace("[HP=35", &format!("[HP={hp}")),
+        )
+        .await;
+    }
+    g.until(|m| match m {
+        ToGateway::InputLine { session, text } if session == FOLLOWER && text == "rest" => Some(()),
+        _ => None,
+    })
+    .await;
+}
+
 /// A follower with Sneak on sneaks (C-048), and once sneaking does not again; the leader,
 /// standing in the Arena, does not: it sneaks only before it moves.
 #[tokio::test(start_paused = true)]

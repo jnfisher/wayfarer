@@ -207,7 +207,14 @@ impl Mode for Recover {
         }
         self.active = true;
         let here = v.room_name(v.room);
-        if Self::rested(v) {
+        // Over its own lines in a party rest but not full, it rests or meditates with the party
+        // rather than stand by (C-146; Penny stood at 145 mana while Lexi meditated): the rest
+        // below sends it. Full, resting already, or with a fight here, it waits.
+        let top_up = v.party.party_rest().is_some()
+            && !v.resting
+            && !Self::full(v)
+            && v.presence.fight_here().is_none();
+        if Self::rested(v) && !top_up {
             // Rested itself, the leader holds the party where the quiet-room rule allows until
             // everyone is (the coordinator lifts it); then it walks back home as after any rest.
             if let Some(why) = v.party.party_rest() {
