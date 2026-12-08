@@ -2127,7 +2127,9 @@ own, one at a time:
   others), and waits there, narrated "Recover: Resting for Lauren (62%)", while it is rested
   itself. Every follower with the leader that is below its own rest-until lines rests where
   it stands too ("Recover: resting with the party"), not only those below their rest lines:
-  standing, a character gets its HP back several times more slowly than resting (C-045). A
+  standing, a character gets its HP back several times more slowly than resting (C-045). One
+  over its rest-until lines but not full rests (or meditates) with the party too; only one
+  that is full, already resting, or with a fight in the room waits it out (C-146). A
   monster that comes is fought,
   then the rest goes on. After `party.wait_rest_minutes` (Party, 10 by default) the leader's
   loop, or Go to, stops with a warning naming who has not recovered. Afterwards the leader walks back to

@@ -101,6 +101,7 @@ Cards don't repeat these:
 | 27 | A flee switch on the tile: on with Start, a loop or a Go to, off at every entry into the realm and in boss fight mode, the player's to turn; and a room that only spawns is nothing to run from (C-143) | 2026-12-06, after Penny, back from a hang-up, fled an empty Orc Barracks room into an orc captain and hung up again, twice |
 | 27 | A guard's party row with the first name alone (`Riley guards Asa`) is that member's (C-144) | 2026-12-06, after Asa invited Riley every 10 s while Riley followed and guarded her |
 | 27 | A room command that opens an exit (`clear rubble`) is a lever in its room, typed again when it tests a skill (C-145) | 2026-12-06, after Asa's Go to into the Crumbling Ruin found no way past the rubble |
+| 27 | A party member over its own rest lines but not full rests or meditates with the party, waiting only when full (C-146) | 2026-12-07, after Penny stood by at 145 mana while Lexi meditated |
 
 ## Index (wave 1, M0)
 
@@ -346,6 +347,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-143](C-143-flee-switch.md) | A flee switch: on with Start, a loop or a Go to, off at every entry into the realm; off, it never moves the character to get away; a room that only spawns is nothing to run from | B | M | C-054, C-100, C-142 | |
 | [C-144](C-144-guard-row-first-name.md) | A guard's party row with the first name alone is that member's | B | S | C-131 | |
 | [C-145](C-145-room-command-levers.md) | A room command that opens an exit is a lever in its room, typed again when it rolls | B | S | C-052, C-077, C-118 | |
+| [C-146](C-146-party-rest-tops-up.md) | A party member over its own rest lines but not full rests with the party | B | S | C-045, C-139 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or
