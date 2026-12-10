@@ -902,3 +902,91 @@ async fn a_bot_logged_off_for_an_update_goes_back_on_when_the_new_brain_finds_it
     assert_eq!(bot.task.map(|t| t.stop), Some(1));
     g.close(run).await;
 }
+
+/// The loop a bot kept for the next entry was running, by an id no test runs by hand.
+const KEPT_LOOP: &str = "1:2140:8:nodoors:0";
+
+/// A brain attached in the Arena on a store that keeps a bot for the next entry (a loop at its
+/// second stop, running when it was logged off) and does not put it back: `bot.start_on_logon`
+/// is off here (before C-148 no brain that attached with the session in the realm did).
+async fn a_kept_bot_not_put_back(path: &Path) -> (Game, Run) {
+    let mut kept = loop_at_stop_2();
+    kept.loop_id = Some(KEPT_LOOP.into());
+    kept.state = wayfarer_store::BotState::Stopped;
+    kept.on_entry = Some(wayfarer_store::BotState::Running);
+    store_at(path).save_bot(ID, &kept, T0 as i64).unwrap();
+    let (g, run) = arena_brain(brain_on(path).with_settings(test_settings("")), &[]).await;
+    assert_eq!(bot(&g.seen).state, BotState::Stopped);
+    (g, run)
+}
+
+/// An update: the gateway logs the character off. The bot as the store keeps it then.
+async fn logged_off_for_an_update(mut g: Game, run: Run, path: &Path) -> BotRecord {
+    g.send(ToClient::LoggingOff { session: ID.into() }).await;
+    g.narrated("Stopped: the gateway is logging off").await;
+    g.close(run).await;
+    store_at(path).bot(ID).unwrap().unwrap()
+}
+
+/// What the player turns the bot on with by hand replaces a bot kept for the next entry
+/// (C-150). Seen on the live realm (2026-12-09, two updates forty minutes apart): the brain of
+/// the first update never put Rocco's bot back, John ran another loop by hand, and the second
+/// update kept the first loop again: the next brain put him back on it, a loop worth half the
+/// exp, for ten hours.
+#[tokio::test(start_paused = true)]
+async fn a_loop_run_by_hand_replaces_the_bot_kept_for_the_next_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    let (mut g, run) = a_kept_bot_not_put_back(&path).await;
+    // Only what the store keeps is looked at: the game answers nothing from here.
+    g.freeze();
+    g.send(ToClient::RunLoop {
+        session: ID.into(),
+        id: "1:2140:8:doors:0".into(),
+        skip: None,
+    })
+    .await;
+    g.narrated("Running loop Newhaven: re-syncing").await;
+    let saved = logged_off_for_an_update(g, run, &path).await;
+    assert_eq!(saved.state, wayfarer_store::BotState::Stopped);
+    assert_eq!(saved.on_entry, Some(wayfarer_store::BotState::Running));
+    assert_eq!(saved.loop_id.as_deref(), Some("1:2140:8:doors:0"));
+    assert_eq!(saved.loop_stops.len(), 3);
+}
+
+/// The same for Start: the next brain puts back the bot that fought in the Arena, not the loop
+/// kept before it.
+#[tokio::test(start_paused = true)]
+async fn a_bot_started_by_hand_replaces_the_bot_kept_for_the_next_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    let (mut g, run) = a_kept_bot_not_put_back(&path).await;
+    start(&mut g, &[], 35).await;
+    g.narrated("Waiting here").await;
+    let saved = logged_off_for_an_update(g, run, &path).await;
+    assert_eq!(saved.on_entry, Some(wayfarer_store::BotState::Running));
+    assert_eq!(saved.loop_id, None);
+    assert_eq!(saved.home, Some(ARENA));
+
+    let (g, run) = Game::start_brain(SessionState::Realm, arena(&[], 35), brain_on(&path)).await;
+    assert_said(
+        &g,
+        "Resumed: fighting in Newhaven, Arena (back in the realm)",
+    );
+    g.close(run).await;
+}
+
+/// And for a Go to.
+#[tokio::test(start_paused = true)]
+async fn a_go_to_by_hand_replaces_the_bot_kept_for_the_next_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    let (mut g, run) = a_kept_bot_not_put_back(&path).await;
+    g.freeze();
+    g.walk_to(NARROW_ROAD).await;
+    g.narrated("Going to Newhaven, Narrow Road: re-syncing")
+        .await;
+    let saved = logged_off_for_an_update(g, run, &path).await;
+    assert_eq!(saved.on_entry, Some(wayfarer_store::BotState::Running));
+    assert_eq!(saved.loop_id, None);
+}
