@@ -679,7 +679,10 @@ doesn't make sense"):
   player turns the flee switch on (C-143). An entry while a new brain still reads the session's
   old output (its catch-up) puts the bot back, or starts it, when the catch-up ends, the old
   output's fights forgotten; the hang-up line is never checked on that old output (C-112:
-  after the 2026-11-17 update a fight in it hung Penny up at "2%" with 311/357 HP).
+  after the 2026-11-17 update a fight in it hung Penny up at "2%" with 311/357 HP). The gateway
+  often has the character back in the realm before the new brain attaches, so no entry is seen:
+  a bot kept for the next entry is put back when that catch-up ends all the same (C-148; after
+  the 2026-12-09 update every bot but Penny's stayed off).
 - **A Go to or a loop** (`walk_to`, `walk_loop`, `run_loop`) gives the bot that route and turns
   it on, from any state.
 - **A Go to arriving** ends the journey: the bot stays on and plays there, that room its home.

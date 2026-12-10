@@ -1498,6 +1498,30 @@ impl Session {
             self.presence.left_the_realm();
             self.character.combat_lapsed();
         }
+        // A bot logged off for an update, the session already back in the realm when this brain
+        // attached: no entry is seen, so it goes back on here, as at one (C-148; every bot but
+        // Penny's stayed off after an update).
+        if !entered
+            && self.state == SessionState::Realm
+            && self.restore.is_none()
+            && self.settings.bool("bot.start_on_logon")
+            && self.errand.is_none()
+            && !self.bot.running()
+            && let Some(back) = self.come_back.take()
+        {
+            self.restore = Some(BotRecord {
+                state: back.on_entry.unwrap_or(BotState::Running),
+                on_entry: None,
+                ..back
+            });
+            if self.atlas.is_some() {
+                out.push(self.notice("Entered the realm: putting the bot back as it was"));
+                self.put_back("back in the realm", out);
+                self.no_flee_on_entry(out);
+                self.publish_patch(out);
+                return;
+            }
+        }
         if self.restore.is_none() && entered && self.state == SessionState::Realm {
             // Entered during the catch-up with nothing to put back: started as at an entry.
             if self.settings.bool("bot.start_on_logon")

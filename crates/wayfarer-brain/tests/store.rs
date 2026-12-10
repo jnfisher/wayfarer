@@ -876,3 +876,29 @@ async fn the_last_hour_is_the_numbers_now_less_those_kept_an_hour_ago() {
     assert_eq!(day.unwrap().attacks[0].tries, 3);
     g.close(run).await;
 }
+
+/// An update logs every character off, and the gateway has them back in the realm before the
+/// new brain attaches: no entry is seen, and the bot goes back on all the same (C-148; John on
+/// the live realm, 2026-12-09: every bot but Penny's came back off).
+#[tokio::test(start_paused = true)]
+async fn a_bot_logged_off_for_an_update_goes_back_on_when_the_new_brain_finds_it_in_the_realm() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    let mut logged_off = loop_at_stop_2();
+    logged_off.state = wayfarer_store::BotState::Stopped;
+    logged_off.on_entry = Some(wayfarer_store::BotState::Running);
+    store_at(&path)
+        .save_bot(ID, &logged_off, T0 as i64)
+        .unwrap();
+    let (mut g, run) =
+        Game::start_brain(SessionState::Realm, arena(&[], 35), brain_on(&path)).await;
+    assert_said(
+        &g,
+        "Resumed: running loop 1:2140:8:doors:0 at stop 2/2 (back in the realm)",
+    );
+    g.idle(Duration::from_secs(1)).await;
+    let bot = as_ui_sees(&g.seen).bot.unwrap();
+    assert_eq!(bot.state, BotState::Running);
+    assert_eq!(bot.task.map(|t| t.stop), Some(1));
+    g.close(run).await;
+}
