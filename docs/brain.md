@@ -1963,7 +1963,10 @@ here.`, `<Name> is not in your party.`, `You cannot guard while resting or medit
 three in a row hold it for five minutes and its tile is told once. A pair the player takes
 away (or a member leaving the party, or the party deleted) sends a plain `guard` once to stop;
 a `guard` the player typed with no pair is left alone. Each member's status carries what it
-guards and who guards it, as the game said.
+guards and who guards it, as the game said. On 1.20.7 the PARTY screen names each guard's ward;
+once a screen since the login has shown one, a member's row without a ward means it guards no
+one, so a guard the game dropped without a word to the guard (training stats) is sent again
+after the next `par` (C-147).
 
 **Attacking last** (C-132). A party definition may name one member that attacks last
 (`attack_last`, a session id; the Parties panel's "attacks last" pick). The game runs a round's

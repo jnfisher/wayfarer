@@ -172,6 +172,10 @@ where each file comes from).
   form does not fit; the other columns stay where they are, and the first word is still the first
   name. A client need not re-issue `guard` after a move or a rest; wayfarer reads who guards whom
   from the screen [C quicksilver-dev #62, 1.20.7].
+- **Training stats ends it, silently for the guard**: `train stats` takes the character out of
+  the realm (others see `<Name> just left the Realm.`), the ward gets `<Name> stops guarding
+  you.`, and the guard's own screen shows no stop line; back in, its PARTY row has no ward
+  [C live, 2026-12-08, 1.20.7].
 
 ## Corpses and LOOT (1.20.7)
 

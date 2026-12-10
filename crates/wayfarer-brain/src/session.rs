@@ -1050,23 +1050,16 @@ impl Session {
             }
             let me = self.character.state().name.clone();
             self.party_game.event(&typed, me.as_deref(), now);
-            // The PARTY screen says who guards whom (1.20.7): the character's own row names
-            // its ward, and another's row naming this character makes that one its guard. A row
-            // with no ward says nothing (a 1.20.0 screen shows none): the stop lines end a guard.
+            // The PARTY screen says who guards whom (1.20.7; `Guard::row`).
             if let GameEvent::ParRow {
                 name,
-                guards: Some(ward),
+                guards,
                 invited: false,
                 ..
             } = &typed
                 && let Some(me) = me.as_deref()
             {
-                let first = |n: &str| n.split_whitespace().next().unwrap_or(n).to_owned();
-                if first(name).eq_ignore_ascii_case(&first(me)) {
-                    self.guard.guarding = Some(ward.clone());
-                } else if first(ward).eq_ignore_ascii_case(&first(me)) {
-                    self.guard.guarded_by = Some(first(name));
-                }
+                self.guard.row(me, name, guards.as_deref());
             }
             if let Some(atlas) = self.atlas.clone() {
                 self.presence.event(&atlas, &typed);
