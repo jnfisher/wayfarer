@@ -368,10 +368,11 @@ pub(crate) struct MemberInfo {
     pub stashed: u64,
     /// The rank it should have in its party (`party.rank`).
     pub rank: Option<Rank>,
-    /// Resting or fighting: a rank command would end the rest, so it waits.
+    /// Resting or fighting: a follower left behind stays put while it is.
     pub busy: bool,
-    /// Fighting: in combat, or its bot fighting or fleeing. A `guard` waits for the fight to
-    /// end; a rest does not hold it up (C-149).
+    /// Fighting: in combat, or its bot fighting or fleeing. A fight holds no party command
+    /// up: the game's `guard` and rank commands leave it as it is, and a party on a loop of
+    /// fights and walks has no other moment for them (C-151).
     pub fighting: bool,
     /// The rules its server plays: `guard` exists on Quicksilver 1.20 only.
     pub rules: wayfarer_world::RuleSet,
@@ -391,6 +392,14 @@ pub(crate) struct MemberInfo {
     /// The lasting spells (short names) it believes on itself, from its own lines and status
     /// screen (C-131), for the members that keep a blessing on it.
     pub buffs: BTreeSet<String>,
+}
+
+impl MemberInfo {
+    /// Resting or meditating, and not in a fight: a rank command would end the rest, so it
+    /// and a guard's stop wait for it. A fight holds neither up (C-151).
+    fn at_rest(&self) -> bool {
+        self.busy && !self.fighting
+    }
 }
 
 /// One tick's plan: the lines to send, each session's role, and the parties for the UIs when
@@ -591,7 +600,7 @@ impl Ranks {
                 (want != *now_at
                     && i.realm
                     && i.running
-                    && !i.busy
+                    && !i.at_rest()
                     && self.refused.get(s) != Some(&want))
                 .then(|| (s.clone(), *now_at, want))
             })
@@ -642,9 +651,10 @@ impl Ranks {
 /// The first word of a name: what the game's party lines and commands use.
 impl Parties {
     /// `guard <ward>` for each of the player's pairs (1.20, C-068): both joined, in one room,
-    /// the guard's bot running and not resting or fighting, its server known to play 1.20,
-    /// and it not guarding the ward already; at most every [`ASK_EVERY`], and never while its
-    /// refusals hold it (its tile is told once). Each member's status shows its guarding.
+    /// the guard's bot running, its server known to play 1.20, and it not guarding the ward
+    /// already; at most every [`ASK_EVERY`], and never while its refusals hold it (its tile is
+    /// told once). Neither a rest nor a fight holds it up. Each member's status shows its
+    /// guarding.
     #[allow(clippy::too_many_arguments)]
     fn plan_guards(
         def: &PartyDef,
@@ -686,10 +696,12 @@ impl Parties {
             };
             // A rest or a meditation holds nothing up: since 1.20.7 `guard` leaves them be and
             // the guard covers its ward while resting (C-149; Lexi, resting or fighting nearly
-            // all the time, never found a moment to guard Penny). A fight still comes first.
+            // all the time, never found a moment to guard Penny). Nor does a fight: `guard`
+            // leaves it as it is, and a guard that goes from each fight into the next walk
+            // takes a party line only while it fights (C-151; Riley, ten minutes after a relog
+            // with Asa unguarded).
             let ready = g.realm
                 && g.running
-                && !g.fighting
                 && joined(&p.guard)
                 && joined(&p.ward)
                 && same_room(g, w)
@@ -1667,7 +1679,7 @@ impl Parties {
         for g in &self.unguard {
             if let Some(i) = m.get(g)
                 && i.realm
-                && !i.busy
+                && !i.at_rest()
                 && i.guard.guarding.is_some()
                 && ago(self.guard_asked.get(g), ASK_EVERY)
                 && let Some(line) = crate::detect::guard_line(i.rules, None)
@@ -2775,6 +2787,17 @@ mod tests {
         assert_eq!(rank_lines(&p.plan(&m, t)), [("lauren", "backrank")]);
     }
 
+    #[tokio::test]
+    async fn a_rank_change_goes_during_a_fight() {
+        // Only a rest holds a rank command (it would end the rest); a fight does not (C-151).
+        let now = Instant::now();
+        let mut p = Parties::default();
+        let mut m = three(&mut p, now, [Front, Mid, Front], [Front, Back, Front]);
+        let lauren = m.get_mut("lauren").unwrap();
+        (lauren.busy, lauren.fighting) = (true, true);
+        assert_eq!(rank_lines(&p.plan(&m, now)), [("lauren", "backrank")]);
+    }
+
     fn hurt(i: &mut MemberInfo, hp: i32, low: bool, flee: bool) {
         i.health = Health {
             hp: Some(hp),
@@ -3083,7 +3106,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn no_guard_apart_or_fighting_but_one_while_resting() {
+    async fn no_guard_apart_or_unjoined_but_one_while_fighting_or_resting() {
         use wayfarer_world::RuleSet;
         let now = Instant::now();
         let mut p = Parties::default();
@@ -3091,11 +3114,16 @@ mod tests {
         let mut apart = m.clone();
         apart.get_mut("lauren").unwrap().room = Some((1, 2));
         assert!(guard_lines(&p.plan(&apart, now)).is_empty());
+        // Fighting: the guard goes (C-151; a guard on a loop of fights and walks had no
+        // other moment for it, and the game's `guard` leaves a fight as it is).
         let mut fighting = m.clone();
         let penny = fighting.get_mut("penny").unwrap();
         (penny.busy, penny.fighting) = (true, true);
-        assert!(guard_lines(&p.plan(&fighting, now)).is_empty());
-        // Resting or meditating (busy for a rank, not fighting): the guard goes (C-149).
+        assert_eq!(
+            guard_lines(&p.plan(&fighting, now)),
+            [("penny", "guard Lauren")]
+        );
+        // Resting or meditating: the guard goes (C-149).
         let mut resting = m.clone();
         let penny = resting.get_mut("penny").unwrap();
         (penny.busy, penny.health.resting) = (true, true);
@@ -3148,6 +3176,22 @@ mod tests {
         }
         m.get_mut("penny").unwrap().guard.guarding = Some("Lauren".into());
         assert!(guard_lines(&p.plan(&m, now)).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pair_taken_away_stops_its_guard_during_a_fight() {
+        use wayfarer_world::RuleSet;
+        let now = Instant::now();
+        let mut p = Parties::default();
+        let mut m = guarded(&mut p, now, RuleSet::Qs120);
+        let penny = m.get_mut("penny").unwrap();
+        penny.guard.guarding = Some("Lauren".into());
+        (penny.busy, penny.fighting) = (true, true);
+        let id = p.defs()[0].id.clone();
+        let mut d = def("penny", &["lauren"]);
+        d.id = id;
+        p.save(d, &known()).unwrap();
+        assert_eq!(guard_lines(&p.plan(&m, now)), [("penny", "guard")]);
     }
 
     #[test]

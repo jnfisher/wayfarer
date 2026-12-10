@@ -1959,9 +1959,10 @@ moves it.
 **Guarding** (Quicksilver 1.20, C-068; `docs/kb/quicksilver-1.20.md` "GUARD"). A party
 definition may say who guards whom (`guards`, `[{guard, ward}]`, two members, one ward a
 guard): the player's choice, nothing is picked for them. The coordinator then has the guard
-send `guard <ward's first name>` once both are joined and in one room, the guard's bot running
-and it not fighting (resting or meditating holds nothing up: on 1.20.7 `guard` leaves a rest be,
-C-149), and only when its session is known to play 1.20 ("Rule
+send `guard <ward's first name>` once both are joined and in one room and the guard's bot is
+running, resting, meditating or fighting as it may be (on 1.20.7 `guard` leaves a rest be, C-149,
+and a fight too: a guard that goes from each fight into the next walk takes a party line only
+while it fights, C-151), and only when its session is known to play 1.20 ("Rule
 sets"; on 1.11p `guard` is said aloud, so it is never sent). The game ends a guard by itself
 with its stop lines when the two part, either rests, meditates, leaves the party, logs off or
 dies, and nothing survives a reconnect: so after a move or a rest the guard is sent again, at
@@ -2079,7 +2080,8 @@ own, one at a time:
   (`kb/grouping.md`). MegaMud's default is Mid; wayfarer's is Front, since it beats Mid. Once a
   follower has joined, and whenever the leader's `par` shows a member in another rank than its
   own setting, that member sends `frontrank`, `midrank` or `backrank`, never while it rests
-  (a rank command ends a rest) or fights. The game's rules decide the order: everyone going to
+  (a rank command ends a rest); a fight does not hold it up (C-151). The game's rules decide
+  the order: everyone going to
   the front moves first, together; then one member at a time to the middle and then to the
   back, each after a `par` that shows the last. A rank the game forbids is not asked for (the
   leader never goes back, someone stays in front, the back never outnumbers the front), and a

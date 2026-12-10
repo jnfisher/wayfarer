@@ -306,6 +306,9 @@ placements (see corpus `bosses.md`), not pool members.
   only when he is held, stunned, too heavy, or knocked down by a free attack (LJNUTIL.C:2795, :2803, :2849, :3762),
   or when the leader leaves, dies, uninvites him or disbands. A client must treat a missing ` -- Following your
   Party leader` line as a drop.
+- **A rank change does nothing to a fight** on quicksilver: the dispatcher ends a rest or a meditation, then
+  `change_user_rank` sets the rank and tells the party; neither looks at combat [C quicksilver-dev
+  `commands/dispatch.rs`, `party.rs` `change_user_rank`, 1.20.7].
 - **A rank change is announced to every member.** `change_user_rank` sends `X just moved to the … rank in your
   group.` with `tell_user` per member; `tell_user` sends `prfbuf` and only rewinds `prfptr` (LJNTELL.C:695), so the
   text stays and every party member reads the same bytes: the dispatcher's pending colour reset (ANSI_NORMAL,
