@@ -29,6 +29,9 @@ pub(crate) struct Guard {
     pub refused: Option<&'static str>,
     /// No `guard` before this: refused too often.
     pub held_until: Option<Instant>,
+    /// A PARTY screen since the login has named a ward: the server writes guards there
+    /// (1.20.7), so a row without one is a member guarding no one (C-147).
+    pub screen_shows: bool,
 }
 
 impl Guard {
@@ -96,6 +99,39 @@ impl Guard {
     }
 
     /// Whether a `guard` may go now (not held).
+    /// A row of a PARTY screen, `me` the character's own name (C-068, C-147): the character's
+    /// own row names its ward, and another's row naming this character makes that one its
+    /// guard. A row with no ward ends a guard once a screen has shown one; before that it says
+    /// nothing (a 1.20.0 screen shows none). The game ends a guard without a word to the guard
+    /// when it trains stats: Rocco's `train stats` dropped his guard of Sasha, and only her
+    /// screen said so.
+    pub fn row(&mut self, me: &str, name: &str, ward: Option<&str>) {
+        let first = |n: &str| n.split_whitespace().next().unwrap_or(n).to_owned();
+        let mine = first(name).eq_ignore_ascii_case(&first(me));
+        match ward {
+            Some(ward) => {
+                self.screen_shows = true;
+                if mine {
+                    self.guarding = Some(ward.to_owned());
+                } else if first(ward).eq_ignore_ascii_case(&first(me)) {
+                    self.guarded_by = Some(first(name));
+                }
+            }
+            None if self.screen_shows => {
+                if mine {
+                    self.guarding = None;
+                } else if self
+                    .guarded_by
+                    .as_deref()
+                    .is_some_and(|g| g.eq_ignore_ascii_case(&first(name)))
+                {
+                    self.guarded_by = None;
+                }
+            }
+            None => {}
+        }
+    }
+
     pub fn may_ask(&self, now: Instant) -> bool {
         self.held_until.is_none_or(|t| now >= t)
     }
@@ -160,6 +196,37 @@ mod tests {
             now,
         );
         assert_eq!((g.guarding.as_deref(), g.refusals), (None, 0));
+    }
+
+    #[test]
+    fn a_party_screen_row_without_a_ward_ends_a_guard_once_screens_show_them() {
+        let mut g = Guard {
+            guarding: Some("Sasha".into()),
+            guarded_by: Some("Riley".into()),
+            ..Guard::default()
+        };
+        // No screen has shown a ward yet (1.20.0 shows none): a bare row says nothing.
+        g.row("Rocco Ashvale", "Rocco Ashvale", None);
+        g.row("Rocco Ashvale", "Riley Quillfen", None);
+        assert_eq!(g.guarding.as_deref(), Some("Sasha"));
+        assert_eq!(g.guarded_by.as_deref(), Some("Riley"));
+        // The short guard row names the ward.
+        g.row("Rocco Ashvale", "Rocco", Some("Sasha"));
+        assert!(g.guards("Sasha") && g.screen_shows);
+        // Rocco trained stats and the game dropped the guard without a word to him: his next
+        // screen's row has no ward.
+        g.row("Rocco Ashvale", "Sasha Thornwick", None);
+        assert!(g.guards("Sasha"));
+        g.row("Rocco Ashvale", "Rocco Ashvale", None);
+        assert_eq!(g.guarding, None);
+        g.row("Rocco Ashvale", "Riley Quillfen", None);
+        assert_eq!(g.guarded_by, None);
+        // Another's row naming this character is its guard.
+        g.row("Rocco Ashvale", "Riley", Some("Rocco"));
+        assert_eq!(g.guarded_by.as_deref(), Some("Riley"));
+        // A login forgets what the screens showed.
+        g.reset();
+        assert!(!g.screen_shows);
     }
 
     #[tokio::test(start_paused = true)]

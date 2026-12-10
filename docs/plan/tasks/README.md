@@ -102,6 +102,7 @@ Cards don't repeat these:
 | 27 | A guard's party row with the first name alone (`Riley guards Asa`) is that member's (C-144) | 2026-12-06, after Asa invited Riley every 10 s while Riley followed and guarded her |
 | 27 | A room command that opens an exit (`clear rubble`) is a lever in its room, typed again when it tests a skill (C-145) | 2026-12-06, after Asa's Go to into the Crumbling Ruin found no way past the rubble |
 | 27 | A party member over its own rest lines but not full rests or meditates with the party, waiting only when full (C-146) | 2026-12-07, after Penny stood by at 145 mana while Lexi meditated |
+| 27 | A PARTY row without a ward ends a guard once screens show wards, so a guard the game dropped silently is sent again (C-147) | 2026-12-09, after Rocco went a day not guarding Sasha since he trained stats |
 
 ## Index (wave 1, M0)
 
@@ -348,6 +349,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-144](C-144-guard-row-first-name.md) | A guard's party row with the first name alone is that member's | B | S | C-131 | |
 | [C-145](C-145-room-command-levers.md) | A room command that opens an exit is a lever in its room, typed again when it rolls | B | S | C-052, C-077, C-118 | |
 | [C-146](C-146-party-rest-tops-up.md) | A party member over its own rest lines but not full rests with the party | B | S | C-045, C-139 | |
+| [C-147](C-147-guard-from-party-screen.md) | A PARTY row without a ward ends a guard once a screen has shown one | B | S | C-068, C-144 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or
