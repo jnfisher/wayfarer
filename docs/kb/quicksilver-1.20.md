@@ -172,6 +172,9 @@ where each file comes from).
   form does not fit; the other columns stay where they are, and the first word is still the first
   name. A client need not re-issue `guard` after a move or a rest; wayfarer reads who guards whom
   from the screen [C quicksilver-dev #62, 1.20.7].
+- **`guard` leaves a rest or a meditation be** on 1.20.7: the command neither stands the
+  character up nor stops the meditation, unlike FOLLOW, SHARE, a move or a rank change
+  [C quicksilver-dev `commands/misc.rs` `cmd_guard`, `party.rs` `start_guard`].
 - **Training stats ends it, silently for the guard**: `train stats` takes the character out of
   the realm (others see `<Name> just left the Realm.`), the ward gets `<Name> stops guarding
   you.`, and the guard's own screen shows no stop line; back in, its PARTY row has no ward

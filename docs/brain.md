@@ -1954,7 +1954,8 @@ moves it.
 definition may say who guards whom (`guards`, `[{guard, ward}]`, two members, one ward a
 guard): the player's choice, nothing is picked for them. The coordinator then has the guard
 send `guard <ward's first name>` once both are joined and in one room, the guard's bot running
-and it neither resting nor fighting, and only when its session is known to play 1.20 ("Rule
+and it not fighting (resting or meditating holds nothing up: on 1.20.7 `guard` leaves a rest be,
+C-149), and only when its session is known to play 1.20 ("Rule
 sets"; on 1.11p `guard` is said aloud, so it is never sent). The game ends a guard by itself
 with its stop lines when the two part, either rests, meditates, leaves the party, logs off or
 dies, and nothing survives a reconnect: so after a move or a rest the guard is sent again, at

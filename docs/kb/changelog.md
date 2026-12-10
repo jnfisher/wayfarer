@@ -1,5 +1,6 @@
 # KB changelog
 
+- **2026-12-09**: `quicksilver-1.20.md` "GUARD": on 1.20.7 `guard` leaves a rest or a meditation be [C source] (wayfarer C-149).
 - **2026-12-09**: `quicksilver-1.20.md` "GUARD": training stats ends a guard with the stop line to the ward only; the guard's own screen says nothing and its PARTY row comes back without a ward [C live] (wayfarer C-147).
 - **2026-12-06**: `navigation.md` "Text blocks": the room commands that open an exit with `remoteaction` (28 rooms; the eight with only `message`, `text`, `testskill` or `nomonsters` beside it, the Crumbling Ruin's `clear rubble` among them, a test of strength, with its texts seen live on Asa) [C data, C live] (wayfarer C-145).
 - **2026-11-28**: `navigation.md` "Text blocks": LOOK, READ (of an item not carried), USE (of an item not carried) and BUY (outside a shop) hand the line to the room's command text when they find nothing by the name, so a room command whose phrases open with them still runs; the Tower bedroom's `read book` is the only way into the Glacial and Black Ice Caverns [C LJNCMDA.C, LJNCMDB.C; data] (wayfarer: room-command phrases).
