@@ -2160,6 +2160,13 @@ impl Session {
         }
     }
 
+    /// The player turns the bot on by hand (Start, a loop, a Go to): a bot kept for the next
+    /// entry that was never put back is forgotten, so the next log-off keeps this one (C-150;
+    /// Rocco came back from an update on the loop kept at the update before it).
+    fn by_hand(&mut self) {
+        self.come_back = None;
+    }
+
     /// Whether the gateway should exit with the logoff script rather than hang up
     /// (`bot.log_off`).
     pub fn clean_log_off(&self) -> bool {
@@ -3096,6 +3103,7 @@ impl Session {
         if resync {
             self.request_resync();
         }
+        self.by_hand();
         let says = self.bot.go(journey, resync);
         self.say(says, out);
         self.bot_held(out);
@@ -3239,6 +3247,7 @@ impl Session {
         );
         // Re-sync first: the HP maximum, the combat state, who is here.
         self.request_resync();
+        self.by_hand();
         let says = self.bot.run_loop(task, &l.name);
         self.say(says, out);
         self.bot_held(out);
@@ -3512,6 +3521,7 @@ impl Session {
                     .map_or_else(|| "an unknown room".to_owned(), |r| r.name.clone());
                 // Re-sync first: the HP maximum, the combat state, who is here.
                 self.request_resync();
+                self.by_hand();
                 self.bot.start(home, &name)
             }
             // ■: the loop or journey is dropped; a running bot plays on where it is.

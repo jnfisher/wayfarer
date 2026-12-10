@@ -682,7 +682,10 @@ doesn't make sense"):
   after the 2026-11-17 update a fight in it hung Penny up at "2%" with 311/357 HP). The gateway
   often has the character back in the realm before the new brain attaches, so no entry is seen:
   a bot kept for the next entry is put back when that catch-up ends all the same (C-148; after
-  the 2026-12-09 update every bot but Penny's stayed off).
+  the 2026-12-09 update every bot but Penny's stayed off). A bot still kept when the player
+  turns the bot on by hand (Start, a loop, a Go to) is forgotten, so the next log-off keeps
+  the one on then (C-150; Rocco came back from the second of two updates on the loop kept at
+  the first).
 - **A Go to or a loop** (`walk_to`, `walk_loop`, `run_loop`) gives the bot that route and turns
   it on, from any state.
 - **A Go to arriving** ends the journey: the bot stays on and plays there, that room its home.

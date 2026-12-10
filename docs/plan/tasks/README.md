@@ -105,6 +105,7 @@ Cards don't repeat these:
 | 27 | A PARTY row without a ward ends a guard once screens show wards, so a guard the game dropped silently is sent again (C-147) | 2026-12-09, after Rocco went a day not guarding Sasha since he trained stats |
 | 27 | A bot logged off for an update goes back on when the new brain finds the session already in the realm (C-148) | 2026-12-09, after the v0.1.69 update left every bot but Penny's off |
 | 27 | A guard is sent while the guard rests or meditates; only a fight holds it up (C-149) | 2026-12-09, after Lexi, resting or fighting nearly all the time, never guarded Penny |
+| 27 | What the player starts by hand (Start, a loop, a Go to) replaces a bot kept for the next entry, so an update puts back the loop that was running (C-150) | 2026-12-10, after Rocco came back from the v0.1.70 update on the loop kept at the v0.1.69 update and ran it for ten hours at half the exp |
 
 ## Index (wave 1, M0)
 
@@ -354,6 +355,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-147](C-147-guard-from-party-screen.md) | A PARTY row without a ward ends a guard once a screen has shown one | B | S | C-068, C-144 | |
 | [C-148](C-148-bots-back-after-update.md) | A bot logged off for an update goes back on when the new brain finds the session in the realm | B | S | C-107, C-112 | |
 | [C-149](C-149-guard-while-resting.md) | A guard is sent while the guard rests or meditates | B | S | C-068, C-147 | |
+| [C-150](C-150-hand-start-replaces-kept-bot.md) | What the player starts by hand replaces a bot kept for the next entry | B | S | C-107, C-148 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or
