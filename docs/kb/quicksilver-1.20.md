@@ -175,6 +175,10 @@ where each file comes from).
 - **`guard` leaves a rest or a meditation be** on 1.20.7: the command neither stands the
   character up nor stops the meditation, unlike FOLLOW, SHARE, a move or a rank change
   [C quicksilver-dev `commands/misc.rs` `cmd_guard`, `party.rs` `start_guard`].
+- **`guard` leaves a fight as it is**: the command (to start or, alone, to stop) looks at no
+  fight, breaks off no auto-combat and adds no delay, so a guard can start in the middle of
+  one [C quicksilver-dev `commands/misc.rs` `cmd_guard`, `party.rs` `start_guard`,
+  `stop_guard`, 1.20.7; F John, typed in a fight on 1.20.8, 2026-12-10].
 - **Training stats ends it, silently for the guard**: `train stats` takes the character out of
   the realm (others see `<Name> just left the Realm.`), the ward gets `<Name> stops guarding
   you.`, and the guard's own screen shows no stop line; back in, its PARTY row has no ward

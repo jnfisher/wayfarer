@@ -1,5 +1,6 @@
 # KB changelog
 
+- **2026-12-10**: `quicksilver-1.20.md` "GUARD": `guard` leaves a fight as it is [C source, F John]; `grouping.md`: a rank change does nothing to a fight on quicksilver [C source] (wayfarer C-151).
 - **2026-12-09**: `quicksilver-1.20.md` "GUARD": on 1.20.7 `guard` leaves a rest or a meditation be [C source] (wayfarer C-149).
 - **2026-12-09**: `quicksilver-1.20.md` "GUARD": training stats ends a guard with the stop line to the ward only; the guard's own screen says nothing and its PARTY row comes back without a ward [C live] (wayfarer C-147).
 - **2026-12-06**: `navigation.md` "Text blocks": the room commands that open an exit with `remoteaction` (28 rooms; the eight with only `message`, `text`, `testskill` or `nomonsters` beside it, the Crumbling Ruin's `clear rubble` among them, a test of strength, with its texts seen live on Asa) [C data, C live] (wayfarer C-145).

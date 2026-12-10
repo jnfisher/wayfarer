@@ -1349,6 +1349,47 @@ async fn on_1_20_the_leader_guards_the_follower_it_was_told_to() {
     }
 }
 
+/// C-151, the Salamander Tubes (the live host, 2026-12-10): Riley went from each fight
+/// straight into the next walk, the coordinator held her `guard` while she fought, and Asa
+/// stood unguarded for ten minutes after a relog. A guard in a fight is sent its `guard`.
+#[tokio::test(start_paused = true)]
+async fn on_1_20_a_leader_in_a_fight_guards_its_follower() {
+    let (mut g, _run) = Gateway::start(brain(None)).await;
+    g.world.qs120 = true;
+    g.world.together = true;
+    for s in [LEADER, FOLLOWER] {
+        g.bot(s, BotAction::Start).await;
+    }
+    g.send(ToClient::PartySave { party: party() }).await;
+    let status = g.member(FOLLOWER, MemberState::Joined).await;
+    g.play(2).await;
+    // A rat that never dies: both fight it from here on.
+    g.world.monster = Some("giant rat");
+    let arrives = said("A giant rat moves into the room from the north.");
+    g.tell(FOLLOWER, &arrives).await;
+    g.tell(LEADER, &arrives).await;
+    g.play(3).await;
+    assert!(
+        g.lines.iter().any(|(s, l)| s == LEADER && l == "a rat"),
+        "the leader fights: {:?}",
+        g.lines
+    );
+    let mut def = status[0].party.clone();
+    def.guards = vec![wayfarer_proto::GuardPair {
+        guard: LEADER.into(),
+        ward: FOLLOWER.into(),
+    }];
+    g.send(ToClient::PartySave { party: def }).await;
+    g.play(30).await;
+    let guards: Vec<_> = g
+        .lines
+        .iter()
+        .filter(|(_, l)| l.starts_with("guard"))
+        .map(|(s, l)| (s.as_str(), l.as_str()))
+        .collect();
+    assert_eq!(guards, [(LEADER, "guard Lauren")]);
+}
+
 /// The notices a session's brain said, in order.
 /// The brain's warnings for `session`'s tile.
 fn warnings_of(g: &Gateway, session: &str) -> Vec<String> {
