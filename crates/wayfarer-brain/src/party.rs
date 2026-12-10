@@ -370,6 +370,9 @@ pub(crate) struct MemberInfo {
     pub rank: Option<Rank>,
     /// Resting or fighting: a rank command would end the rest, so it waits.
     pub busy: bool,
+    /// Fighting: in combat, or its bot fighting or fleeing. A `guard` waits for the fight to
+    /// end; a rest does not hold it up (C-149).
+    pub fighting: bool,
     /// The rules its server plays: `guard` exists on Quicksilver 1.20 only.
     pub rules: wayfarer_world::RuleSet,
     /// Its level, class, race and alignment, for the gated exits on its leader's routes.
@@ -681,10 +684,12 @@ impl Parties {
             let Some(ward) = w.name.as_deref().map(first) else {
                 continue;
             };
+            // A rest or a meditation holds nothing up: since 1.20.7 `guard` leaves them be and
+            // the guard covers its ward while resting (C-149; Lexi, resting or fighting nearly
+            // all the time, never found a moment to guard Penny). A fight still comes first.
             let ready = g.realm
                 && g.running
-                && !g.busy
-                && !g.health.resting
+                && !g.fighting
                 && joined(&p.guard)
                 && joined(&p.ward)
                 && same_room(g, w)
@@ -1754,6 +1759,7 @@ mod tests {
             stashed: 0,
             rank: None,
             busy: false,
+            fighting: false,
             rules: wayfarer_world::RuleSet::Unknown,
             guard: crate::guard::Guard::default(),
             passer: wayfarer_world::Passer::default(),
@@ -3077,7 +3083,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn no_guard_apart_resting_or_fighting() {
+    async fn no_guard_apart_or_fighting_but_one_while_resting() {
         use wayfarer_world::RuleSet;
         let now = Instant::now();
         let mut p = Parties::default();
@@ -3085,12 +3091,15 @@ mod tests {
         let mut apart = m.clone();
         apart.get_mut("lauren").unwrap().room = Some((1, 2));
         assert!(guard_lines(&p.plan(&apart, now)).is_empty());
+        let mut fighting = m.clone();
+        let penny = fighting.get_mut("penny").unwrap();
+        (penny.busy, penny.fighting) = (true, true);
+        assert!(guard_lines(&p.plan(&fighting, now)).is_empty());
+        // Resting or meditating (busy for a rank, not fighting): the guard goes (C-149).
         let mut resting = m.clone();
-        resting.get_mut("penny").unwrap().health.resting = true;
-        assert!(guard_lines(&p.plan(&resting, now)).is_empty());
-        let mut busy = m.clone();
-        busy.get_mut("penny").unwrap().busy = true;
-        assert!(guard_lines(&p.plan(&busy, now)).is_empty());
+        let penny = resting.get_mut("penny").unwrap();
+        (penny.busy, penny.health.resting) = (true, true);
+        assert_eq!(guard_lines(&p.plan(&resting, now)).len(), 1);
         // Not joined yet: no guard.
         let mut out = m;
         out.get_mut("lauren").unwrap().game.following = None;

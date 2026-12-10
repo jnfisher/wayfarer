@@ -4058,6 +4058,8 @@ impl Session {
         };
         let rejoin = self.party_role.rejoin();
         let walking_back = self.bot_walk && rejoin.is_some() && self.walker.destination() == rejoin;
+        let fighting = self.combat(self.clock.instant()) == Some(true)
+            || (self.bot.running() && matches!(self.bot.mode(), BotMode::Fight | BotMode::Flee));
         MemberInfo {
             realm: self.state == SessionState::Realm && self.live(),
             running: self.bot.running(),
@@ -4084,10 +4086,8 @@ impl Session {
                 "mid" => Rank::Mid,
                 _ => Rank::Front,
             }),
-            busy: self.character.state().resting == Some(true)
-                || self.combat(self.clock.instant()) == Some(true)
-                || (self.bot.running()
-                    && matches!(self.bot.mode(), BotMode::Fight | BotMode::Flee)),
+            busy: self.character.state().resting == Some(true) || fighting,
+            fighting,
             rules: self.detect.rules(),
             guard: self.guard.clone(),
             passer: self.position.traveller.passer(),
