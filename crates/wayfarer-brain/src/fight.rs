@@ -16,7 +16,7 @@ use wayfarer_parse::typed::GameEvent;
 
 use crate::brain::Atlas;
 use crate::executor::{Action, Expect, Outcome, Refused};
-use crate::modes::{Mode, Presence, Step, View};
+use crate::modes::{Do, Mode, Presence, Step, View};
 use crate::policy::{attack_word, hostile, is_first, target, target_word};
 use crate::spellcraft::PartyCast;
 use wayfarer_world::{MonsterRules, SpellDef};
@@ -172,6 +172,30 @@ pub(crate) struct Fight {
     /// The attack was sent again to attack last; the `*Combat Off*` the game prints for the
     /// restart has not come yet.
     restarted: bool,
+    /// An attack of its own (a command that waits for `*Combat Engaged*`) is in flight: the
+    /// fight as that attack set it, for the answer to put back (C-153).
+    opened: Option<Opened>,
+}
+
+/// The fight as an attack of its own set it when it was sent. The game ends the auto-combat
+/// it was in before it engages anew, so the answer to an attack may be `*Combat Off*`, then
+/// `*Combat Engaged*`: the first reads as the fight's end and forgets all of this, and the
+/// second is the fight this attack began (C-153).
+#[derive(Debug)]
+struct Opened {
+    /// A `*Combat Off*` came since the attack was sent.
+    off: bool,
+    target: Option<String>,
+    look: bool,
+    spell_fight: bool,
+    casts: u32,
+    cast_target: Option<String>,
+    weapon_only: bool,
+    opened_bs: bool,
+    last_attack: Option<(String, Instant)>,
+    area: Option<SpellDef>,
+    area_casts: u32,
+    area_spent: bool,
 }
 
 /// How long a party member's engage line has the member that attacks last send its attack
@@ -295,153 +319,58 @@ impl Mode for Fight {
     }
 
     fn step(&mut self, v: &View) -> Step {
-        // Afraid: the game refuses every attack and cast until the fear wears off.
-        if self.afraid_until.is_some_and(|t| v.now < t) {
-            return Step::wait("Fight: too afraid to attack, waiting for the fear to pass");
-        }
-        if v.engaged {
-            if let Some(step) = self.heal(v) {
-                return step;
-            }
-            if let Some(step) = self.heal_mates(v) {
-                return step;
-            }
-            if let Some(step) = self.attack_last_now(v) {
-                return step;
-            }
-            if let Some(step) = self.after_backstab(v) {
-                return step;
-            }
-            if let Some(step) = self.area_now(v) {
-                return step;
-            }
-            if let Some(step) = self.weapon_now(v) {
-                return step;
-            }
-            if let Some(step) = self.switch_to_first(v) {
-                return step;
-            }
-            if self.blind {
-                return Step::wait("Fight: blind, swinging at what attacks");
-            }
-            let t = self.target.as_deref().unwrap_or("in combat");
-            return Step::wait(format!("Fight: {t}"));
-        }
-        if self.blind {
-            // Blind, it still knows what hits it and what came in: the game takes an attack by
-            // name in a room it cannot see when the monster is there (silver-mirror,
-            // 2026-11-27: `bash shadow` engaged in a globe of darkness; the one that came back
-            // as speech named a shadow already dead). So it attacks what it can name, and
-            // looks only when it has nothing to go for (C-133).
-            if self.cursed || self.blind_check || self.choose(v).is_none() {
-                // Hit by what it cannot reach: the attacker's name came back as speech that
-                // often, so nothing it can name is here, yet it is still being hit. The bot
-                // runs; a minute of bolts is not waited out (Rocco and Sasha, 2026-11-27). Not
-                // for a curse ("You are blind."): the character sees nothing at all then and
-                // waits for it to lift, as it did before (C-108).
-                if !self.cornered_told
-                    && !self.cursed
-                    && !self.blind_check
-                    && let Some(who) = v.presence.attackers.first()
-                    && self
-                        .blind_said
-                        .get(who)
-                        .is_some_and(|&n| n >= BLIND_SAID_TRIES)
-                {
-                    self.cornered_told = true;
-                    self.cornered = Some(who.clone());
-                }
-                if std::mem::take(&mut self.blind_check) || self.blind_look_due(v) {
-                    self.blind_look = Some(v.now);
-                    return Step::send(
-                        Action::new("look", Expect::RoomSeen),
-                        "Fight: blind, looking whether it can see",
-                    );
-                }
-                return Step::wait("Fight: blind, waiting to see again");
-            }
-        } else if self.look {
-            // `look`, not an empty line: an empty line shows the room only in statline FULL
-            // modes (`kb/screen-parsing.md`).
-            return Step::send(
-                Action::new("look", Expect::RoomSeen),
-                "Fight: looking for the next",
-            );
-        } else if self.choose(v).is_none() && self.heal_by(v).is_some() {
-            // The party's fight goes on here without the character: a heal, between rounds.
-            // Not engaged, so no `*Combat Off*` of ours follows the cast.
-            let step = match self.heal(v) {
-                Some(step) => Some(step),
-                None => self.heal_mates(v),
-            };
-            if let Some(step) = step {
-                self.healed = false;
-                return step;
-            }
-        }
-        match self.choose(v) {
-            Some(t) => {
-                let t = t.to_owned();
-                self.target = Some(t.clone());
-                self.stall = Stall::default();
-                if std::mem::take(&mut self.spell_refused) {
-                    self.spell_hold = Some(v.now + SPELL_HOLD);
-                }
-                if let Some((s, n)) = self.area_open(v) {
-                    return self.open_area(&s, n, "Fight", v.now);
-                }
-                if self.cast_target.as_deref() != Some(t.as_str()) {
-                    self.casts = 0;
-                    self.weapon_only = false;
-                    self.cast_target = Some(t.clone());
-                }
-                // The weapon does nothing to it: the spell, backstab or not (C-136).
-                let proof = self.weapon_proof.contains(&t);
-                let spell = if self.spell_hold.is_some_and(|t| v.now < t)
-                    || (!proof && ((self.backstab && self.sneaking) || self.weapon_only))
-                {
-                    None
-                } else {
-                    v.attack_spell()
-                };
-                self.spell_fight = spell.is_some();
-                match spell {
-                    // Cast out of combat, the spell engages and auto-combat casts it every
-                    // round while the mana lasts (`kb/spells.md`).
-                    Some(s) => {
-                        let line = format!("{} {}", s.short, self.word(v, &t));
-                        self.last_attack = Some((line.clone(), v.now));
-                        let why = if proof {
-                            format!("Fight: {t} with {} (the weapon has no effect)", s.name)
-                        } else {
-                            format!("Fight: {t} with {}", s.name)
-                        };
-                        Step::send(Action::new(line, Expect::Engaged), why)
-                    }
-                    // Any sneaker may try it: only a backstab weapon or bare hands backstab,
-                    // any other weapon strikes a normal blow (`kb/classes/ninja.md`).
-                    // Only while believed sneaking: a sneak that failed opens with the attack
-                    // command (C-083).
-                    None if self.backstab && self.sneaking => {
-                        self.opened_bs = true;
-                        self.bs_struck = false;
-                        Step::send(
-                            Action::new(format!("bs {}", self.word(v, &t)), Expect::Engaged),
-                            format!("Fight: {t} (backstab)"),
-                        )
-                    }
-                    None => {
-                        let line = format!("{} {}", v.attack_command(), self.word(v, &t));
-                        self.last_attack = Some((line.clone(), v.now));
-                        Step::send(Action::new(line, Expect::Engaged), format!("Fight: {t}"))
-                    }
-                }
-            }
-            None => Step::wait("Fight: nothing to fight"),
-        }
+        let step = self.decide(v);
+        // A step is asked for with nothing in flight, so what was sent before has its answer.
+        let attack = matches!(&step.act, Some(Do::Send(a)) if matches!(a.expect, Expect::Engaged));
+        self.opened = attack.then(|| Opened {
+            off: false,
+            target: self.target.clone(),
+            look: self.look,
+            spell_fight: self.spell_fight,
+            casts: self.casts,
+            cast_target: self.cast_target.clone(),
+            weapon_only: self.weapon_only,
+            opened_bs: self.opened_bs,
+            last_attack: self.last_attack.clone(),
+            area: self.area.clone(),
+            area_casts: self.area_casts,
+            area_spent: self.area_spent,
+        });
+        step
     }
 
     fn on_event(&mut self, ev: &GameEvent, now: Instant) {
+        match ev {
+            // A kill before the answer to its attack: what the answer begins is not known to
+            // be the fight that attack set (the monster it named may be the one that died).
+            GameEvent::ExpGain { .. } | GameEvent::YouKilled => self.opened = None,
+            // The answer to its attack, after a `*Combat Off*`: the fight is the one the attack
+            // began, whatever that `*Combat Off*` took for its end. Lexi's `stne master`, sent
+            // with the game still in an area spell's auto-combat, came back `*Combat Off*`,
+            // `*Combat Engaged*`, and with no target the bot "switched" to the boss in the room
+            // with her staff (C-153).
+            GameEvent::CombatOff => {
+                if let Some(o) = &mut self.opened {
+                    o.off = true;
+                }
+            }
+            GameEvent::CombatEngaged => {
+                if let Some(o) = self.opened.take().filter(|o| o.off) {
+                    self.target = o.target;
+                    self.look = o.look;
+                    self.spell_fight = o.spell_fight;
+                    self.casts = o.casts;
+                    self.cast_target = o.cast_target;
+                    self.weapon_only = o.weapon_only;
+                    self.opened_bs = o.opened_bs;
+                    self.last_attack = o.last_attack;
+                    self.area = o.area;
+                    self.area_casts = o.area_casts;
+                    self.area_spent = o.area_spent;
+                }
+            }
+            _ => {}
+        }
         match ev {
             GameEvent::Other(e) if e.name == "too_afraid" => {
                 self.afraid_until = Some(now + AFRAID_WAIT);
@@ -599,6 +528,10 @@ impl Mode for Fight {
     }
 
     fn outcome(&mut self, action: &Action, outcome: Outcome) {
+        // Refused or unanswered: no fight began. (Confirmed, the answer took it already.)
+        if matches!(action.expect, Expect::Engaged) {
+            self.opened = None;
+        }
         match (action.expect, outcome) {
             (Expect::RoomSeen, _) => self.look = false,
             (Expect::Engaged, Outcome::Confirmed(_)) => {
@@ -653,6 +586,155 @@ fn spell_fight_is_over(max: u32, spell_fight: bool, casts: u32, switched: bool) 
 }
 
 impl Fight {
+    /// What to do now ([`Mode::step`]).
+    fn decide(&mut self, v: &View) -> Step {
+        // Afraid: the game refuses every attack and cast until the fear wears off.
+        if self.afraid_until.is_some_and(|t| v.now < t) {
+            return Step::wait("Fight: too afraid to attack, waiting for the fear to pass");
+        }
+        if v.engaged {
+            if let Some(step) = self.heal(v) {
+                return step;
+            }
+            if let Some(step) = self.heal_mates(v) {
+                return step;
+            }
+            if let Some(step) = self.attack_last_now(v) {
+                return step;
+            }
+            if let Some(step) = self.after_backstab(v) {
+                return step;
+            }
+            if let Some(step) = self.area_now(v) {
+                return step;
+            }
+            if let Some(step) = self.weapon_now(v) {
+                return step;
+            }
+            if let Some(step) = self.switch_to_first(v) {
+                return step;
+            }
+            if self.blind {
+                return Step::wait("Fight: blind, swinging at what attacks");
+            }
+            let t = self.target.as_deref().unwrap_or("in combat");
+            return Step::wait(format!("Fight: {t}"));
+        }
+        if self.blind {
+            // Blind, it still knows what hits it and what came in: the game takes an attack by
+            // name in a room it cannot see when the monster is there (silver-mirror,
+            // 2026-11-27: `bash shadow` engaged in a globe of darkness; the one that came back
+            // as speech named a shadow already dead). So it attacks what it can name, and
+            // looks only when it has nothing to go for (C-133).
+            if self.cursed || self.blind_check || self.choose(v).is_none() {
+                // Hit by what it cannot reach: the attacker's name came back as speech that
+                // often, so nothing it can name is here, yet it is still being hit. The bot
+                // runs; a minute of bolts is not waited out (Rocco and Sasha, 2026-11-27). Not
+                // for a curse ("You are blind."): the character sees nothing at all then and
+                // waits for it to lift, as it did before (C-108).
+                if !self.cornered_told
+                    && !self.cursed
+                    && !self.blind_check
+                    && let Some(who) = v.presence.attackers.first()
+                    && self
+                        .blind_said
+                        .get(who)
+                        .is_some_and(|&n| n >= BLIND_SAID_TRIES)
+                {
+                    self.cornered_told = true;
+                    self.cornered = Some(who.clone());
+                }
+                if std::mem::take(&mut self.blind_check) || self.blind_look_due(v) {
+                    self.blind_look = Some(v.now);
+                    return Step::send(
+                        Action::new("look", Expect::RoomSeen),
+                        "Fight: blind, looking whether it can see",
+                    );
+                }
+                return Step::wait("Fight: blind, waiting to see again");
+            }
+        } else if self.look {
+            // `look`, not an empty line: an empty line shows the room only in statline FULL
+            // modes (`kb/screen-parsing.md`).
+            return Step::send(
+                Action::new("look", Expect::RoomSeen),
+                "Fight: looking for the next",
+            );
+        } else if self.choose(v).is_none() && self.heal_by(v).is_some() {
+            // The party's fight goes on here without the character: a heal, between rounds.
+            // Not engaged, so no `*Combat Off*` of ours follows the cast.
+            let step = match self.heal(v) {
+                Some(step) => Some(step),
+                None => self.heal_mates(v),
+            };
+            if let Some(step) = step {
+                self.healed = false;
+                return step;
+            }
+        }
+        match self.choose(v) {
+            Some(t) => {
+                let t = t.to_owned();
+                self.target = Some(t.clone());
+                self.stall = Stall::default();
+                if std::mem::take(&mut self.spell_refused) {
+                    self.spell_hold = Some(v.now + SPELL_HOLD);
+                }
+                if let Some((s, n)) = self.area_open(v) {
+                    return self.open_area(&s, n, "Fight", v.now);
+                }
+                self.gone_for(v, &t);
+                if self.cast_target.as_deref() != Some(t.as_str()) {
+                    self.casts = 0;
+                    self.weapon_only = false;
+                    self.cast_target = Some(t.clone());
+                }
+                // The weapon does nothing to it: the spell, backstab or not (C-136).
+                let proof = self.weapon_proof.contains(&t);
+                let spell = if self.spell_hold.is_some_and(|t| v.now < t)
+                    || (!proof && ((self.backstab && self.sneaking) || self.weapon_only))
+                {
+                    None
+                } else {
+                    v.attack_spell()
+                };
+                self.spell_fight = spell.is_some();
+                match spell {
+                    // Cast out of combat, the spell engages and auto-combat casts it every
+                    // round while the mana lasts (`kb/spells.md`).
+                    Some(s) => {
+                        let line = format!("{} {}", s.short, self.word(v, &t));
+                        self.last_attack = Some((line.clone(), v.now));
+                        let why = if proof {
+                            format!("Fight: {t} with {} (the weapon has no effect)", s.name)
+                        } else {
+                            format!("Fight: {t} with {}", s.name)
+                        };
+                        Step::send(Action::new(line, Expect::Engaged), why)
+                    }
+                    // Any sneaker may try it: only a backstab weapon or bare hands backstab,
+                    // any other weapon strikes a normal blow (`kb/classes/ninja.md`).
+                    // Only while believed sneaking: a sneak that failed opens with the attack
+                    // command (C-083).
+                    None if self.backstab && self.sneaking => {
+                        self.opened_bs = true;
+                        self.bs_struck = false;
+                        Step::send(
+                            Action::new(format!("bs {}", self.word(v, &t)), Expect::Engaged),
+                            format!("Fight: {t} (backstab)"),
+                        )
+                    }
+                    None => {
+                        let line = format!("{} {}", v.attack_command(), self.word(v, &t));
+                        self.last_attack = Some((line.clone(), v.now));
+                        Step::send(Action::new(line, Expect::Engaged), format!("Fight: {t}"))
+                    }
+                }
+            }
+            None => Step::wait("Fight: nothing to fight"),
+        }
+    }
+
     /// A fight is going on in the room though the character is out of it (C-136), and a heal
     /// is due: who for (`itself`, or a member's name).
     fn heal_by(&self, v: &View) -> Option<String> {
@@ -709,9 +791,23 @@ impl Fight {
         self.heal_ready = Some(now + HEAL_GAP);
     }
 
+    /// Its own attack names `t`: when `t` is a monster to attack first, that is the going for
+    /// it [`Fight::switch_to_first`] would do, so no switch comes on top (C-153). The target
+    /// alone does not say so: the party's kill of another monster, or the `*Combat Off*` a
+    /// change of attack brings, forgets it while the fight goes on. Penny's `bs master` after
+    /// an area fight was followed 10 ms later by a second one, "switching to it".
+    fn gone_for(&mut self, v: &View, t: &str) {
+        if is_first(&v.atlas.monsters, v.rules, t) {
+            self.switched_to = Some(t.to_owned());
+        }
+    }
+
     /// A monster to attack first (a boss, by default) is here while the character fights
-    /// another: attack it at once, once for each time it comes (C-075). Thrag's wolves came
+    /// another: go for it at once, once for each time it comes (C-075). Thrag's wolves came
     /// first on the Thrag run, attacking, and the party fought them with Thrag in the room.
+    /// It goes with what a fight on it opens with: the attack spell while there is one to
+    /// cast, else the attack command (C-153; the switch was always the weapon's, so a caster
+    /// set to cast at a boss hit it with a staff).
     fn switch_to_first(&mut self, v: &View) -> Option<Step> {
         // An area spell hits it too.
         if self.area.is_some() {
@@ -747,12 +843,30 @@ impl Fight {
         let from = self.target.replace(first.clone());
         self.switched_to = Some(first.clone());
         self.stall = Stall::default();
-        self.spell_fight = false;
-        let attack = format!("{} {}", v.attack_command(), self.word(v, &first));
+        self.switched = false;
+        if self.cast_target.as_deref() != Some(first.as_str()) {
+            self.casts = 0;
+            self.weapon_only = false;
+            self.cast_target = Some(first.clone());
+        }
+        let spell = if self.spell_hold.is_some_and(|h| v.now < h) || self.weapon_only {
+            None
+        } else {
+            v.attack_spell()
+        };
+        self.spell_fight = spell.is_some();
+        let word = self.word(v, &first);
+        let (attack, with) = match spell {
+            Some(s) => (
+                format!("{} {word}", s.short),
+                format!(", casting {}", s.name),
+            ),
+            None => (format!("{} {word}", v.attack_command()), String::new()),
+        };
         self.last_attack = Some((attack.clone(), v.now));
         let why = match from {
-            Some(from) => format!("Fight: {first} is here: switching from {from}"),
-            None => format!("Fight: {first} is here: switching to it"),
+            Some(from) => format!("Fight: {first} is here: switching from {from}{with}"),
+            None => format!("Fight: {first} is here: switching to it{with}"),
         };
         Some(Step::send(Action::new(attack, Expect::Engaged), why))
     }
@@ -916,6 +1030,7 @@ impl Fight {
         self.area = None;
         let t = self.choose(v)?.to_owned();
         self.target = Some(t.clone());
+        self.gone_for(v, &t);
         self.stall = Stall::default();
         self.switched = true;
         let proof = self.weapon_proof.contains(&t);
