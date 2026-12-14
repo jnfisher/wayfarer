@@ -518,3 +518,144 @@ async fn a_hung_up_session_stays_off_across_a_restart_until_connected() {
     let _third = Gateway::start(&paths, Options::default()).unwrap();
     let _sock = accept(&listener).await;
 }
+
+thread_local! {
+    /// The gateway's time in `a_day_ends_while_a_session_is_connected`: the test and the
+    /// session's task share the one thread of its runtime.
+    static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn test_clock() -> u64 {
+    NOW.with(std::cell::Cell::get)
+}
+
+/// C-152: at the first bytes of a later UTC day the session's files move into the day's
+/// directory, the capture with them, and what follows is in new ones; the scroll-back still
+/// reaches across.
+#[tokio::test]
+async fn a_day_ends_while_a_session_is_connected() {
+    const DAY_MS: u64 = 86_400_000;
+    // 2026-12-13, a minute before midnight UTC.
+    NOW.with(|now| now.set(20_800 * DAY_MS + DAY_MS - 60_000));
+    let (listener, port) = listener().await;
+    let dir = tempfile::tempdir().unwrap();
+    // An earlier day: the only one, so the sweep at start leaves it as it is.
+    let earlier = dir.path().join(ID).join("2026-12-01");
+    std::fs::create_dir_all(&earlier).unwrap();
+    std::fs::write(earlier.join("raw.bin"), "earlier").unwrap();
+    let options = Options {
+        clock: test_clock,
+        ..Options::default()
+    };
+    let gw = gateway(dir.path(), port, options);
+    let mut rx = gw.subscribe(ID).unwrap();
+    gw.open(ID).unwrap();
+    let mut sock = accept(&listener).await;
+
+    sock.write_all(b"before\r\n").await.unwrap();
+    let mut chunks = receive_text(&mut rx, 8).await;
+    gw.send_line(ID, "look").await.unwrap();
+    let mut typed = [0; 5];
+    sock.read_exact(&mut typed).await.unwrap();
+    gw.note_brain(true);
+
+    NOW.with(|now| now.set(20_801 * DAY_MS + 250));
+    sock.write_all(b"after\r\n").await.unwrap();
+    chunks.extend(receive_text(&mut rx, 7).await);
+    gw.send_line(ID, "north").await.unwrap();
+    let mut typed = [0; 6];
+    sock.read_exact(&mut typed).await.unwrap();
+    assert_eq!(seqs(&chunks), [1, 2]);
+
+    let live = dir.path().join(ID);
+    let day = live.join("2026-12-13");
+    let read = |path: std::path::PathBuf| {
+        String::from_utf8(std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"))).unwrap()
+    };
+    assert_eq!(read(day.join("raw.bin")), "before\r\n");
+    assert_eq!(read(live.join("raw.bin")), "after\r\n");
+    assert_eq!(read(day.join("sent.bin")), "look\r");
+    assert_eq!(read(live.join("sent.bin")), "north\r");
+    assert!(read(day.join("output.log")).contains(r#""seq":1,"#));
+    assert!(read(live.join("output.log")).starts_with(r#"{"seq":2,"ts":1797206400250,"#));
+    assert!(read(day.join("sent.log")).contains(r#""text":"look""#));
+    assert!(read(live.join("sent.log")).contains(r#""text":"north""#));
+    assert!(!read(live.join("sent.log")).contains("look"));
+    // The brain was attached when the day ended: the new brain.log says so first.
+    assert_eq!(
+        read(live.join("brain.log")),
+        "{\"seq\":1,\"ts\":1797206400250,\"attached\":true}\n"
+    );
+    assert_eq!(read(day.join("brain.log")).lines().count(), 1);
+
+    // The move wakes the sweep: the earlier day is no longer the newest, and is gzipped.
+    until("the earlier day is gzipped", || {
+        earlier.join("raw.bin.gz").exists() && !earlier.join("raw.bin").exists()
+    })
+    .await;
+    assert!(day.join("raw.bin").exists(), "the newest day stays plain");
+
+    // The scroll-back across midnight is whole, though nothing is in memory.
+    drop(gw);
+    let gw = gateway(
+        dir.path(),
+        port,
+        Options {
+            memory_bytes: 0,
+            ..options
+        },
+    );
+    assert_eq!(gw.sessions()[0].last_seq, 2);
+    let all = gw.history(ID, HistoryQuery::latest(100)).await.unwrap();
+    assert_eq!((all.from_seq, all.chunks), (1, chunks));
+}
+
+/// Wait for `done`, which another thread brings about (the sweep).
+async fn until(what: &str, done: impl Fn() -> bool) {
+    let waited = tokio::time::timeout(PATIENCE, async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    waited.await.unwrap_or_else(|_| panic!("{what}"));
+}
+
+/// C-152: a gateway sweeps its logs when it starts, with the window its config gives.
+#[tokio::test]
+async fn a_gateway_sweeps_its_logs_at_start() {
+    let logs = tempfile::tempdir().unwrap();
+    let session = logs.path().join(ID);
+    let age = |days: u64| std::time::SystemTime::now() - Duration::from_secs(days * 86_400);
+    for (day, days_old) in [("2026-11-01", 20), ("2026-11-25", 3), ("2026-11-27", 2)] {
+        std::fs::create_dir_all(session.join(day)).unwrap();
+        for name in ["output.log", "raw.bin"] {
+            let path = session.join(day).join(name);
+            std::fs::write(
+                &path,
+                format!("{{\"seq\":7,\"ts\":1,\"text\":\"{day}\"}}\n"),
+            )
+            .unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(age(days_old)).unwrap();
+        }
+    }
+    let config = Config::parse(&format!(
+        "[logs]\nkeep_days = 10\n\n{}",
+        config_text(1, false)
+    ));
+    let gw = Gateway::new(
+        &config.unwrap(),
+        &Credentials::default(),
+        logs.path(),
+        Options::default(),
+    )
+    .unwrap();
+    until("the sweep at start", || {
+        !session.join("2026-11-01").exists() && session.join("2026-11-25/raw.bin.gz").exists()
+    })
+    .await;
+    assert!(session.join("2026-11-25/output.log.gz").exists());
+    assert!(session.join("2026-11-27/output.log").exists());
+    // No live output yet: the session's `seq` carries on from the newest day's.
+    assert_eq!(gw.sessions()[0].last_seq, 7);
+}

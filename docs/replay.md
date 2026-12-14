@@ -24,10 +24,17 @@ replays; a brain then attaches at the start and gets no recorded controls.
 The logs are append-only across gateway restarts, so a directory may hold several runs; the
 gaps between them play as recorded (use `--speed` or `--instant`).
 
+The logs are kept by day ([gateway.md](gateway.md#by-day)): `logs/<character id>/` itself is
+today, and each day before it is a directory under it, a recording by itself, gzipped or
+not. A day begins wherever the character was at midnight UTC, so it has no logon in it: the
+session's state is `connected` until the text shows the realm's prompt (or a menu), as for
+any recording that starts mid-session.
+
 ## Replaying
 
 ```sh
-wayfarer replay ~/Library/Application\ Support/wayfarer/logs/thorgrim            # as recorded
+wayfarer replay ~/Library/Application\ Support/wayfarer/logs/thorgrim            # today, as recorded
+wayfarer replay ~/.local/share/wayfarer/logs/thorgrim/2026-12-13 --speed 10        # that day
 wayfarer replay <dir> --speed 10 --brain --bind 127.0.0.1:7374                     # beside a running gateway
 wayfarer replay <dir> --instant                                                    # as fast as it goes
 ```
@@ -42,7 +49,7 @@ wayfarer replay <dir> --instant                                                 
 | `--bind ADDR` | Where to serve the page (default `127.0.0.1:7373`: pick another port while a gateway runs) |
 | `--ui-dir DIR` | The built web UI (default `./ui/dist`) |
 
-The replay serves one session, named after the directory. Its state follows the text
+The replay serves one session, named after the directory (a day's: the one above it). Its state follows the text
 (`menu`, `realm`) as a live session's does. A replay writes its own logs into a fresh
 directory under the system's temporary directory (the path is in its first log line), never
 over the recording.

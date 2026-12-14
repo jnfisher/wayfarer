@@ -154,7 +154,7 @@ export const BADGE_MEANINGS: Record<SessionState, string> = {
 
 export const FILES_HELP = [
   "wayfarer.toml and credentials.toml: the data directory (on macOS ~/Library/Application Support/wayfarer/, on Linux ~/.local/share/wayfarer/), or the directory of the file given to `wayfarer gateway --config`",
-  "logs: logs/<character id>/ in the same directory (output.log, raw.bin, sent.bin)",
+  "logs: logs/<character id>/ in the same directory (output.log, raw.bin, sent.bin, ...); a day that has ended is in a directory named for it, gzipped a day later and deleted after 90 days ([logs] keep_days in wayfarer.toml)",
 ];
 
 export const INPUT_VS_KEYS =

@@ -701,6 +701,11 @@ export class GatewayClient {
     sync.pending = null;
     if (request.kind === "backfill") {
       sync.lastSeq = chunks.length > 0 ? chunks[0].seq - 1 : request.through;
+    } else if (chunks.length > 0 && chunks[0].seq > (sync.lastSeq ?? 0) + 1) {
+      // The chunks between went with their day's logs (gzipped, or past the window): the
+      // gateway answers from the oldest it still reads. Carry on from there; asking again
+      // would get the same answer for ever.
+      sync.lastSeq = chunks[0].seq - 1;
     }
     this.feed(session, sync, chunks);
     if (sync.pending) return;

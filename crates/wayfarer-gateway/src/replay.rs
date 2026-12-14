@@ -71,17 +71,25 @@ pub struct Recording {
 }
 
 impl Recording {
-    /// Read `dir` (`logs/<id>/`). `output.log` must exist; `sent.log` and `brain.log` may not.
-    /// A line that does not parse (a record cut short by a crash) is skipped.
+    /// Read `dir`: a session's live logs (`logs/<id>/`) or one of its days
+    /// (`logs/<id>/<YYYY-MM-DD>/`, gzipped or not; the id is then the directory above).
+    /// `output.log` must exist; `sent.log` and `brain.log` may not. A line that does not parse
+    /// (a record cut short by a crash) is skipped.
     pub fn load(dir: &Path) -> io::Result<Self> {
-        let id = dir
-            .file_name()
-            .and_then(|n| n.to_str())
-            .filter(|n| !n.is_empty())
+        let name = |d: &Path| {
+            d.file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned)
+        };
+        let id = name(dir)
+            .and_then(|n| match crate::log::is_day(&n) {
+                true => dir.parent().and_then(name),
+                false => Some(n),
+            })
             .ok_or_else(|| {
                 io::Error::other(format!("{}: not a session's log directory", dir.display()))
-            })?
-            .to_owned();
+            })?;
         let chunks = read_lines(&dir.join("output.log"), true)?;
         if chunks.is_empty() {
             return Err(io::Error::other(format!(
@@ -117,14 +125,25 @@ impl Recording {
     }
 }
 
+/// The records of `path`, or of `path.gz` when a day's files have been gzipped.
 fn read_lines<T: for<'de> Deserialize<'de>>(path: &Path, required: bool) -> io::Result<Vec<T>> {
-    let file = match std::fs::File::open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == io::ErrorKind::NotFound && !required => return Ok(Vec::new()),
-        Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
+    let gz = {
+        let mut name = path.as_os_str().to_owned();
+        name.push(".gz");
+        PathBuf::from(name)
+    };
+    let lines: Box<dyn BufRead> = match (std::fs::File::open(path), std::fs::File::open(&gz)) {
+        (Ok(f), _) => Box::new(BufReader::new(f)),
+        (Err(_), Ok(f)) => Box::new(BufReader::new(flate2::read::GzDecoder::new(f))),
+        (Err(e), Err(_)) if e.kind() == io::ErrorKind::NotFound && !required => {
+            return Ok(Vec::new());
+        }
+        (Err(e), Err(_)) => {
+            return Err(io::Error::new(e.kind(), format!("{}: {e}", path.display())));
+        }
     };
     let mut out = Vec::new();
-    for line in BufReader::new(file).lines() {
+    for line in lines.lines() {
         if let Ok(record) = serde_json::from_str(&line?) {
             out.push(record);
         }
@@ -407,6 +426,7 @@ pub fn gateway(
             server: "replay".to_owned(),
             autostart: true,
         }],
+        ..Config::default()
     };
     let connector = Arc::new(ReplayConnector::new(Arc::clone(&recording), pace));
     let options = Options {

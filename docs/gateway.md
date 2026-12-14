@@ -170,7 +170,7 @@ in the realm: ...".
 
 ## Logs
 
-`logs/<character id>/` holds, append-only and kept across restarts:
+`logs/<character id>/` holds, append-only and kept across restarts, the day's files:
 
 - `output.log`: everything the game showed, one JSON line per piece of output with its
   sequence number and time (the format is in `crates/wayfarer-gateway/README.md`).
@@ -194,5 +194,50 @@ in the realm: ...".
 Together they are a recording that `wayfarer replay` plays back ([replay.md](replay.md)).
 
 Sequence numbers never restart: a restarted gateway carries on from the last one in
-`output.log`, so a browser that reconnects asks for everything since the last number it saw
-and misses nothing.
+`output.log` (or, when that has none yet, in the newest day's), so a browser that reconnects
+asks for everything since the last number it saw and misses nothing.
+
+### By day
+
+The logs are kept by day, in UTC, so they do not grow without end: six characters write some
+half a gigabyte a day, and a tenth of that gzipped.
+
+```
+logs/kasimir/
+  output.log  raw.bin  sent.bin  sent.log  brain.log  notes.log  position.log    today
+  2026-12-13/     the same seven names: yesterday, as it was written
+  2026-12-12/     output.log.gz  raw.bin.gz  ...: every day before that, gzipped
+```
+
+- **A day ends** at the character's first output, or first bytes to or from the game, of a
+  later UTC day: all seven files move together into a directory named for the day they began
+  in, and new ones start. A character that is not connected moves nothing, and its notices
+  join the live files until it is. A name that is taken is never written over (the second is
+  `2026-12-13-2`). When a brain is attached at that moment the new `brain.log` starts by
+  saying so, so each day is a recording by itself.
+- **The newest day stays as it was written**, so the scroll-back and a brain catching up
+  read across midnight. Every day before it is gzipped, one file at a time, when the gateway
+  starts and each time a day ends; a `.gz` keeps its file's modified time. Read one with
+  `zcat` or `zgrep`. One sweep runs at a time over a logs directory (`logs/.sweep.lock`), and
+  stopping the gateway does not wait for it: a file it was cut short on is done again at the
+  next start.
+- **A day is deleted** when its newest file was last written more than `keep_days` days ago:
+
+  ```toml
+  [logs]
+  keep_days = 90    # the default; 0 keeps every day
+  ```
+
+  in `wayfarer.toml` (read at start; the Accounts panel's save keeps it). A character's
+  newest day is kept whatever its age, and so is its newest with any output in it (its
+  sequence numbers may have to carry on from there); nothing but a day's directory is ever
+  deleted.
+- **A character that stops playing** moves nothing more: its live files and its newest day
+  stay as they are, neither gzipped nor deleted, until it connects again.
+- **Scroll-back** reaches today and the newest day. Output older than that is in the files,
+  not in the page: a client that asks for what came after a chunk that old gets the oldest
+  the gateway still reads, and carries on from there.
+- **Logs from before this** are one long segment: at the first write after the update they
+  move into a directory named for their first day, are gzipped when the next day ends (the
+  one slow pass: a core for some minutes on a small machine), and are deleted `keep_days`
+  after their last write. They are not split by day.

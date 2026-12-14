@@ -107,6 +107,7 @@ Cards don't repeat these:
 | 27 | A guard is sent while the guard rests or meditates; only a fight holds it up (C-149) | 2026-12-09, after Lexi, resting or fighting nearly all the time, never guarded Penny |
 | 27 | What the player starts by hand (Start, a loop, a Go to) replaces a bot kept for the next entry, so an update puts back the loop that was running (C-150) | 2026-12-10, after Rocco came back from the v0.1.70 update on the loop kept at the v0.1.69 update and ran it for ten hours at half the exp |
 | 27 | A fight holds up no party command: `guard`, its stop and a rank change go during one (C-151) | 2026-12-10, after Riley, going from each fight straight into the next walk, went ten minutes after a relog without guarding Asa |
+| 28 | Logs are kept by day: a closed day is gzipped and a day past the window (90 days unless set) is deleted (C-152) | 2026-12-14, after six characters' logs on the live host reached 20 GB in 43 days |
 
 ## Index (wave 1, M0)
 
@@ -358,6 +359,7 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-149](C-149-guard-while-resting.md) | A guard is sent while the guard rests or meditates | B | S | C-068, C-147 | |
 | [C-150](C-150-hand-start-replaces-kept-bot.md) | What the player starts by hand replaces a bot kept for the next entry | B | S | C-107, C-148 | |
 | [C-151](C-151-party-commands-in-a-fight.md) | A fight holds up no party command: guard, its stop and a rank change go during one | B | S | C-068, C-149 | |
+| [C-152](C-152-logs-by-day.md) | Logs are kept by day: a closed day is gzipped, days past the window are deleted | B | M | C-004, C-032, C-085 | review |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or

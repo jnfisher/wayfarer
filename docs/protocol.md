@@ -76,13 +76,18 @@ has seen.
 `history_request {session, after_seq?, before_seq?, max_chunks}` asks for stored output:
 
 - `after_seq`: the chunks after it. After a reconnect, the last `seq` the client saw; repeat
-  until the answer comes back empty.
+  until the answer comes back empty. The gateway answers from today's log and the day
+  before's ([gateway.md](gateway.md#by-day)): when the chunks just after `after_seq` are
+  older than that, the answer starts at the oldest it still reads, so a first chunk whose
+  `seq` is past `after_seq + 1` means the ones between are gone, not that they should be
+  asked for again.
 - `before_seq`: the chunks just before it, when scrolling back past the oldest chunk held.
 - Neither: the latest chunks.
 
 The answer is `history {session, from_seq, chunks}`: contiguous chunks in ascending `seq`, at
 most `max_chunks`. `from_seq` is the first chunk's `seq` (where the range would have started,
-if `chunks` is empty), so `from_seq` 1 means the start of the log.
+if `chunks` is empty), so `from_seq` 1 means the start of the log. A `before_seq` that
+reaches back past the day before gets what is left of the range, or nothing.
 
 ```json
 {"type":"history_request","session":"kasimir","after_seq":42,"max_chunks":2000}

@@ -198,3 +198,90 @@ async fn the_brain_attaches_and_hears_the_recorded_messages_when_it_did() {
     drop(link);
     gateway.shutdown_now().await;
 }
+
+/// C-152: a closed day of a session's logs is a recording by itself, gzipped or not, and it is
+/// the character's: the session is named after the directory above the day's.
+#[test]
+fn a_day_of_logs_is_a_recording() {
+    let src = tempfile::tempdir().unwrap();
+    record(src.path());
+    let whole = Recording::load(&src.path().join(ID)).unwrap();
+
+    // Moved into its day, as the gateway does at the first write of the next one.
+    let day = src.path().join(ID).join("2026-10-17");
+    std::fs::create_dir(&day).unwrap();
+    for name in ["output.log", "sent.log", "brain.log"] {
+        std::fs::rename(src.path().join(ID).join(name), day.join(name)).unwrap();
+    }
+    let plain = Recording::load(&day).unwrap();
+    assert_eq!(plain.id, ID);
+    assert_eq!(
+        (&plain.chunks, &plain.sent, &plain.brain),
+        (&whole.chunks, &whole.sent, &whole.brain)
+    );
+
+    // Gzipped, as the sweep leaves every day but the newest.
+    for name in ["output.log", "sent.log", "brain.log"] {
+        let plain = std::fs::read(day.join(name)).unwrap();
+        let gz = std::fs::File::create(day.join(format!("{name}.gz"))).unwrap();
+        let mut encoder = flate2::write::GzEncoder::new(gz, flate2::Compression::default());
+        std::io::Write::write_all(&mut encoder, &plain).unwrap();
+        encoder.finish().unwrap();
+        std::fs::remove_file(day.join(name)).unwrap();
+    }
+    let gzipped = Recording::load(&day).unwrap();
+    assert_eq!(gzipped.id, ID);
+    assert_eq!(
+        (&gzipped.chunks, &gzipped.sent, &gzipped.brain),
+        (&whole.chunks, &whole.sent, &whole.brain)
+    );
+    assert_eq!(gzipped.origin_ms(), T0);
+
+    // A second directory of the same day is one too; a directory with no output is refused.
+    std::fs::rename(&day, src.path().join(ID).join("2026-10-17-2")).unwrap();
+    let again = Recording::load(&src.path().join(ID).join("2026-10-17-2")).unwrap();
+    assert_eq!(again.id, ID);
+    assert!(Recording::load(&src.path().join(ID)).is_err());
+}
+
+/// C-152: when a brain is attached at the moment a day's files move, the gateway starts the
+/// new `brain.log` by saying so. A replay of that day attaches its brain at the start, as the
+/// day began, and not only when the recording next mentions one.
+#[tokio::test(start_paused = true)]
+async fn a_day_that_began_with_a_brain_attached_attaches_one_at_its_start() {
+    let src = tempfile::tempdir().unwrap();
+    record(src.path());
+    let day = src.path().join(ID).join("2026-10-17");
+    std::fs::create_dir(&day).unwrap();
+    for name in ["output.log", "sent.log"] {
+        std::fs::rename(src.path().join(ID).join(name), day.join(name)).unwrap();
+    }
+    let start = ToClient::BotControl {
+        session: ID.to_owned(),
+        action: BotAction::Start,
+    };
+    let brain = [
+        // The move's record: the time of the day's first write.
+        serde_json::json!({"seq": 40, "ts": T0, "attached": true}),
+        serde_json::json!({"seq": 41, "ts": T0 + 1_500, "msg": start}),
+    ];
+    let brain: Vec<String> = brain.iter().map(|v| v.to_string()).collect();
+    std::fs::write(day.join("brain.log"), brain.join("\n") + "\n").unwrap();
+
+    let recording = Arc::new(Recording::load(&day).unwrap());
+    let out = tempfile::tempdir().unwrap();
+    let pace = Arc::new(Pace::new(recording.origin_ms(), Speed::Times(1.0)));
+    let (gateway, _connector) =
+        replay::gateway(recording.clone(), pace.clone(), out.path(), None).unwrap();
+    let hub = Hub::new(gateway.clone(), None);
+    let began = pace.start();
+    let attached = std::sync::Mutex::new(Vec::new());
+    replay::drive_brain(&hub, &recording, &pace, |on| {
+        attached.lock().unwrap().push((on, began.elapsed()));
+        async {}
+    })
+    .await;
+    assert_eq!(*attached.lock().unwrap(), [(true, Duration::ZERO)]);
+    assert_eq!(began.elapsed(), Duration::from_millis(1_500));
+    gateway.shutdown_now().await;
+}
