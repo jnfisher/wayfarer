@@ -56,8 +56,8 @@ pub fn to_wire(
     }
 }
 
-/// What a save asks for: the config (each server keeping its `[server.logon]` from `old`, which
-/// the panel does not edit), the logins (a character with no user has none) and the sign-up
+/// What a save asks for: the config (each server keeping its `[server.logon]` from `old`, and
+/// `[logs]`, neither of which the panel edits), the logins (a character with no user has none) and the sign-up
 /// details by character id.
 pub fn from_wire(
     accounts: &Accounts,
@@ -85,6 +85,7 @@ pub fn from_wire(
                 autostart: c.autostart,
             })
             .collect(),
+        logs: old.logs,
     };
     let mut credentials = Credentials::default();
     let mut signups = HashMap::new();
@@ -128,7 +129,8 @@ mod tests {
              [[server]]\nid = \"odd\"\nhost = \"h2\"\nport = 2323\n\
              [server.logon]\nrealm = 'R>'\n[[server.logon.step]]\nexpect = 'L:'\nsend = '{user}'\n\
              [[character]]\nid = \"a\"\nname = \"A\"\nserver = \"s\"\nautostart = true\n\
-             [[character]]\nid = \"b\"\nname = \"B\"\nserver = \"odd\"\n",
+             [[character]]\nid = \"b\"\nname = \"B\"\nserver = \"odd\"\n\
+             [logs]\nkeep_days = 30\n",
         )
         .unwrap();
         let mut creds = Credentials::default();
@@ -158,7 +160,11 @@ mod tests {
         assert_eq!(wire.characters[1].user, "", "no login");
 
         let (config, credentials, signups) = from_wire(&wire, &old);
-        assert_eq!(config, old, "the server's own logon script is kept");
+        assert_eq!(
+            config, old,
+            "the server's own logon script and [logs] are kept"
+        );
+        assert_eq!(config.logs.keep_days, 30);
         assert_eq!(credentials, creds);
         assert_eq!(
             signups["b"],

@@ -17,10 +17,10 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use wayfarer_proto::{Chunk, SessionId, SessionInfo, SessionState};
-use wayfarer_telnet::{Capture, Telnet};
+use wayfarer_telnet::Telnet;
 
 use crate::config::Login;
-use crate::log::{LineLog, OutputLog, now_ms};
+use crate::log::{DayCapture, LineLog, OutputLog, Segment};
 use crate::logon::{self, Action, Logoff, LogoffAction, Place, Runner, Script, Tracker};
 
 /// What `sent.bin` records instead of a password.
@@ -151,6 +151,8 @@ pub(crate) struct Slot {
     /// next logon the BBS answers "unknown user" signs up instead. Cleared by the first logon
     /// that gets in, or the sign-up.
     signup: Mutex<Option<Signup>>,
+    /// The session's live log files as one unit: the day they are of, and their move (C-152).
+    pub segment: Arc<Segment>,
     pub log: OutputLog,
     /// Every line written to the game, with who sent it.
     pub sent_log: LineLog,
@@ -190,6 +192,7 @@ impl Running {
 pub(crate) struct SlotParts {
     pub id: SessionId,
     pub setup: Setup,
+    pub segment: Arc<Segment>,
     pub log: OutputLog,
     pub sent_log: LineLog,
     pub brain_log: LineLog,
@@ -209,6 +212,7 @@ impl Slot {
             id: p.id,
             setup: Mutex::new(p.setup),
             signup: Mutex::new(None),
+            segment: p.segment,
             log: p.log,
             sent_log: p.sent_log,
             brain_log: p.brain_log,
@@ -266,7 +270,7 @@ impl Slot {
     fn sent_line(&self, text: String, origin: Origin, replay: bool) {
         self.sent_log.append(&SentRecord {
             seq: self.log.last_seq(),
-            ts: now_ms(),
+            ts: self.segment.now(),
             origin,
             text: &text,
         });
@@ -329,7 +333,7 @@ impl Slot {
 pub(crate) async fn run(
     slot: Arc<Slot>,
     mut commands: mpsc::Receiver<Command>,
-    mut capture: Capture,
+    mut capture: DayCapture,
 ) {
     // Failed attempts since the last good logon.
     let mut attempt = 0;
@@ -422,7 +426,7 @@ pub const CANNOT_SIGN_UP: &str = "bad credentials (this server's logon script ca
 async fn connection(
     slot: &Slot,
     commands: &mut mpsc::Receiver<Command>,
-    capture: &mut Capture,
+    capture: &mut DayCapture,
     attempt: &mut u32,
     signup: Option<Signup>,
 ) -> End {
@@ -714,7 +718,7 @@ async fn connection(
 async fn write(
     slot: &Slot,
     writer: &mut WriteHalf<Box<dyn Stream>>,
-    capture: &mut Capture,
+    capture: &mut DayCapture,
     bytes: &[u8],
     record: &[u8],
 ) -> Result<(), String> {
@@ -755,7 +759,7 @@ async fn wait_for_close(commands: &mut mpsc::Receiver<Command>) -> Option<onesho
     }
 }
 
-fn record_sent(slot: &Slot, capture: &mut Capture, bytes: &[u8]) {
+fn record_sent(slot: &Slot, capture: &mut DayCapture, bytes: &[u8]) {
     if let Err(e) = capture.record_sent(bytes) {
         tracing::warn!(session = %slot.id, "sent capture: {e}");
     }

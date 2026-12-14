@@ -518,3 +518,83 @@ async fn a_hung_up_session_stays_off_across_a_restart_until_connected() {
     let _third = Gateway::start(&paths, Options::default()).unwrap();
     let _sock = accept(&listener).await;
 }
+
+thread_local! {
+    /// The gateway's time in `a_day_ends_while_a_session_is_connected`: the test and the
+    /// session's task share the one thread of its runtime.
+    static NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+fn test_clock() -> u64 {
+    NOW.with(std::cell::Cell::get)
+}
+
+/// C-152: at the first bytes of a later UTC day the session's files move into the day's
+/// directory, the capture with them, and what follows is in new ones; the scroll-back still
+/// reaches across.
+#[tokio::test]
+async fn a_day_ends_while_a_session_is_connected() {
+    const DAY_MS: u64 = 86_400_000;
+    // 2026-12-13, a minute before midnight UTC.
+    NOW.with(|now| now.set(20_800 * DAY_MS + DAY_MS - 60_000));
+    let (listener, port) = listener().await;
+    let dir = tempfile::tempdir().unwrap();
+    let options = Options {
+        clock: test_clock,
+        ..Options::default()
+    };
+    let gw = gateway(dir.path(), port, options);
+    let mut rx = gw.subscribe(ID).unwrap();
+    gw.open(ID).unwrap();
+    let mut sock = accept(&listener).await;
+
+    sock.write_all(b"before\r\n").await.unwrap();
+    let mut chunks = receive_text(&mut rx, 8).await;
+    gw.send_line(ID, "look").await.unwrap();
+    let mut typed = [0; 5];
+    sock.read_exact(&mut typed).await.unwrap();
+    gw.note_brain(true);
+
+    NOW.with(|now| now.set(20_801 * DAY_MS + 250));
+    sock.write_all(b"after\r\n").await.unwrap();
+    chunks.extend(receive_text(&mut rx, 7).await);
+    gw.send_line(ID, "north").await.unwrap();
+    let mut typed = [0; 6];
+    sock.read_exact(&mut typed).await.unwrap();
+    assert_eq!(seqs(&chunks), [1, 2]);
+
+    let live = dir.path().join(ID);
+    let day = live.join("2026-12-13");
+    let read = |path: std::path::PathBuf| {
+        String::from_utf8(std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"))).unwrap()
+    };
+    assert_eq!(read(day.join("raw.bin")), "before\r\n");
+    assert_eq!(read(live.join("raw.bin")), "after\r\n");
+    assert_eq!(read(day.join("sent.bin")), "look\r");
+    assert_eq!(read(live.join("sent.bin")), "north\r");
+    assert!(read(day.join("output.log")).contains(r#""seq":1,"#));
+    assert!(read(live.join("output.log")).starts_with(r#"{"seq":2,"ts":1797206400250,"#));
+    assert!(read(day.join("sent.log")).contains(r#""text":"look""#));
+    assert!(read(live.join("sent.log")).contains(r#""text":"north""#));
+    assert!(!read(live.join("sent.log")).contains("look"));
+    // The brain was attached when the day ended: the new brain.log says so first.
+    assert_eq!(
+        read(live.join("brain.log")),
+        "{\"seq\":1,\"ts\":1797206400250,\"attached\":true}\n"
+    );
+    assert_eq!(read(day.join("brain.log")).lines().count(), 1);
+
+    // The scroll-back across midnight is whole, though nothing is in memory.
+    drop(gw);
+    let gw = gateway(
+        dir.path(),
+        port,
+        Options {
+            memory_bytes: 0,
+            ..options
+        },
+    );
+    assert_eq!(gw.sessions()[0].last_seq, 2);
+    let all = gw.history(ID, HistoryQuery::latest(100)).await.unwrap();
+    assert_eq!((all.from_seq, all.chunks), (1, chunks));
+}

@@ -481,6 +481,25 @@ describe("reconnect", () => {
     expect(r.writes.kasimir).toEqual(range(1, 8));
   });
 
+  it("carries on from the oldest chunk kept when those after the last seen are gone", () => {
+    const r = rig({ historyChunks: 3 });
+    r.last().open();
+    r.last().receive(welcome(session("kasimir", 0)));
+    r.last().receive(output("kasimir", 1));
+    r.last().drop();
+    vi.advanceTimersByTime(500);
+    r.last().open();
+    // Days later: 2 to 5 went with their day's logs, and the gateway answers from 6.
+    r.last().receive(welcome(session("kasimir", 9)));
+    r.last().receive(history("kasimir", 6, 8));
+    r.last().receive(history("kasimir", 9, 9));
+    expect(r.last().historyRequests("kasimir")).toEqual([
+      { after_seq: 1, max_chunks: 3 },
+      { after_seq: 8, max_chunks: 3 },
+    ]);
+    expect(r.writes.kasimir).toEqual([1, 6, 7, 8, 9]);
+  });
+
   it("starts again with a fresh backfill if the drop came mid-backfill", () => {
     const r = rig();
     r.last().open();

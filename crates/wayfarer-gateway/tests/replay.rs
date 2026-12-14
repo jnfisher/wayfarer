@@ -198,3 +198,48 @@ async fn the_brain_attaches_and_hears_the_recorded_messages_when_it_did() {
     drop(link);
     gateway.shutdown_now().await;
 }
+
+/// C-152: a closed day of a session's logs is a recording by itself, gzipped or not, and it is
+/// the character's: the session is named after the directory above the day's.
+#[test]
+fn a_day_of_logs_is_a_recording() {
+    let src = tempfile::tempdir().unwrap();
+    record(src.path());
+    let whole = Recording::load(&src.path().join(ID)).unwrap();
+
+    // Moved into its day, as the gateway does at the first write of the next one.
+    let day = src.path().join(ID).join("2026-10-17");
+    std::fs::create_dir(&day).unwrap();
+    for name in ["output.log", "sent.log", "brain.log"] {
+        std::fs::rename(src.path().join(ID).join(name), day.join(name)).unwrap();
+    }
+    let plain = Recording::load(&day).unwrap();
+    assert_eq!(plain.id, ID);
+    assert_eq!(
+        (&plain.chunks, &plain.sent, &plain.brain),
+        (&whole.chunks, &whole.sent, &whole.brain)
+    );
+
+    // Gzipped, as the sweep leaves every day but the newest.
+    for name in ["output.log", "sent.log", "brain.log"] {
+        let plain = std::fs::read(day.join(name)).unwrap();
+        let gz = std::fs::File::create(day.join(format!("{name}.gz"))).unwrap();
+        let mut encoder = flate2::write::GzEncoder::new(gz, flate2::Compression::default());
+        std::io::Write::write_all(&mut encoder, &plain).unwrap();
+        encoder.finish().unwrap();
+        std::fs::remove_file(day.join(name)).unwrap();
+    }
+    let gzipped = Recording::load(&day).unwrap();
+    assert_eq!(gzipped.id, ID);
+    assert_eq!(
+        (&gzipped.chunks, &gzipped.sent, &gzipped.brain),
+        (&whole.chunks, &whole.sent, &whole.brain)
+    );
+    assert_eq!(gzipped.origin_ms(), T0);
+
+    // A second directory of the same day is one too; a directory with no output is refused.
+    std::fs::rename(&day, src.path().join(ID).join("2026-10-17-2")).unwrap();
+    let again = Recording::load(&src.path().join(ID).join("2026-10-17-2")).unwrap();
+    assert_eq!(again.id, ID);
+    assert!(Recording::load(&src.path().join(ID)).is_err());
+}

@@ -6,16 +6,18 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 use futures_util::{FutureExt, Stream, StreamExt};
-use tokio::sync::{broadcast, mpsc, oneshot, watch};
+use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
 use wayfarer_proto::{SessionInfo, SessionState, ToClient, ToGateway};
-use wayfarer_telnet::Capture;
 
 use crate::config::{self, Changes, Character, Config, ConfigError, Credentials, Paths};
-use crate::log::{History, HistoryQuery, LineLog, NoteRecord, OutputLog, now_ms};
+use crate::log::{
+    self, Clock, DayCapture, History, HistoryQuery, LineLog, NoteRecord, OutputLog, Segment,
+};
 use crate::replay::BrainRecord;
 use crate::session::{
     self, Command, Connect, Origin, Output, Running, Setup, Signup, Slot, SlotParts, StateChange,
@@ -29,7 +31,7 @@ pub const DEFAULT_EMAIL: &str = "h@h.com";
 pub const DEFAULT_GENDER: &str = "F";
 
 /// Tunables; the defaults suit a real gateway, tests shrink them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct Options {
     /// Text kept in memory per session for fast history; older chunks are read from disk.
     pub memory_bytes: usize,
@@ -46,6 +48,9 @@ pub struct Options {
     /// the game's menu nothing can attack the character, and in the realm with no brain nothing
     /// fights back. Off here (tests, the live check); `wayfarer gateway` turns it on.
     pub wait_for_brain: bool,
+    /// The time the logs go by: their records' `ts`, and the UTC day whose end moves a
+    /// session's files into a day directory (C-152). A test sets its own.
+    pub clock: Clock,
 }
 
 impl Default for Options {
@@ -57,6 +62,7 @@ impl Default for Options {
             reconnect: true,
             logoff_patience: Duration::from_secs(360),
             wait_for_brain: false,
+            clock: log::now_ms,
         }
     }
 }
@@ -105,10 +111,17 @@ struct Inner {
     states: broadcast::Sender<StateChange>,
     logs: PathBuf,
     logoff_patience: Duration,
+    /// Told when a session's files have moved into a day directory: the sweep runs again.
+    moved: Arc<Notify>,
+    /// The task that gzips and deletes day directories (`log::sweeper`).
+    sweeper: OnceLock<JoinHandle<()>>,
 }
 
 impl Drop for Inner {
     fn drop(&mut self) {
+        if let Some(sweeper) = self.sweeper.get() {
+            sweeper.abort();
+        }
         let slots = self.slots.get_mut().unwrap_or_else(|e| e.into_inner());
         for slot in slots.iter() {
             if let Some(running) = slot.running().take() {
@@ -169,7 +182,7 @@ impl Gateway {
     /// into what it was hung up from. Connecting it clears that.
     pub async fn hang_up(&self, id: &str) -> Result<(), GatewayError> {
         let path = self.hung_up_marker(id);
-        if let Err(e) = std::fs::write(&path, format!("{}\n", now_ms())) {
+        if let Err(e) = std::fs::write(&path, format!("{}\n", log::now_ms())) {
             tracing::warn!(session = %id, "could not note the hang-up in {}: {e}", path.display());
         }
         self.close_now(id).await
@@ -218,6 +231,8 @@ impl Gateway {
                 states: broadcast::channel(256).0,
                 logs: logs.to_path_buf(),
                 logoff_patience: options.logoff_patience,
+                moved: Arc::new(Notify::new()),
+                sweeper: OnceLock::new(),
             }),
         };
         let mut slots = Vec::with_capacity(config.characters.len());
@@ -225,6 +240,16 @@ impl Gateway {
             slots.push(gateway.new_slot(config, credentials, c)?);
         }
         *gateway.slots_mut() = slots;
+        // Once every session has read where its `seq` carries on from. A gateway made outside
+        // a runtime (nothing can connect) has no sweep.
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let _ = gateway.inner.sweeper.set(runtime.spawn(log::sweeper(
+                logs.to_path_buf(),
+                config.logs.keep_days,
+                options.clock,
+                Arc::clone(&gateway.inner.moved),
+            )));
+        }
         Ok(gateway)
     }
 
@@ -237,19 +262,24 @@ impl Gateway {
     ) -> Result<Arc<Slot>, GatewayError> {
         let options = &self.inner.options;
         let dir = self.inner.logs.join(&c.id);
+        let segment = Segment::open(&dir, options.clock, Arc::clone(&self.inner.moved));
+        segment.set_attached(*self.inner.brain.borrow());
         let log =
-            OutputLog::open(&dir, options.memory_bytes).map_err(|source| GatewayError::Io {
-                path: dir.join("output.log"),
-                source,
+            OutputLog::open(Arc::clone(&segment), options.memory_bytes).map_err(|source| {
+                GatewayError::Io {
+                    path: dir.join("output.log"),
+                    source,
+                }
             })?;
         Ok(Arc::new(Slot::new(SlotParts {
             id: c.id.clone(),
             setup: setup(config, credentials, c)?,
             log,
-            sent_log: LineLog::new(dir.join("sent.log")),
-            brain_log: LineLog::new(dir.join("brain.log")),
-            notes_log: LineLog::new(dir.join("notes.log")),
-            position_log: LineLog::new(dir.join("position.log")),
+            sent_log: LineLog::new(&segment, "sent.log"),
+            brain_log: LineLog::new(&segment, "brain.log"),
+            notes_log: LineLog::new(&segment, "notes.log"),
+            position_log: LineLog::new(&segment, "position.log"),
+            segment,
             read_buffer: options.read_buffer,
             reconnect: options.reconnect,
             connector: Arc::clone(&self.inner.connector),
@@ -402,9 +432,11 @@ impl Gateway {
         if running.as_ref().is_some_and(Running::is_live) {
             return Ok(());
         }
-        let dir = self.inner.logs.join(id);
-        let capture = Capture::create(dir.join("raw.bin"), dir.join("sent.bin"))
-            .map_err(|source| GatewayError::Io { path: dir, source })?;
+        let capture =
+            DayCapture::create(Arc::clone(&slot.segment)).map_err(|source| GatewayError::Io {
+                path: self.inner.logs.join(id),
+                source,
+            })?;
         let (commands, rx) = mpsc::channel(64);
         // Connected again: a later restart connects it as usual.
         let _ = std::fs::remove_file(self.hung_up_marker(id));
@@ -570,9 +602,10 @@ impl Gateway {
     pub fn note_brain(&self, attached: bool) {
         self.inner.brain.send_replace(attached);
         for slot in self.slots().iter() {
+            slot.segment.set_attached(attached);
             slot.brain_log.append(&BrainRecord {
                 seq: slot.log.last_seq(),
-                ts: now_ms(),
+                ts: slot.segment.now(),
                 attached: Some(attached),
                 msg: None,
             });
@@ -586,7 +619,7 @@ impl Gateway {
         if let Some(slot) = msg.session().and_then(|id| self.slot(id).ok()) {
             slot.brain_log.append(&BrainRecord {
                 seq: slot.log.last_seq(),
-                ts: now_ms(),
+                ts: slot.segment.now(),
                 attached: None,
                 msg: Some(msg.clone()),
             });
@@ -611,7 +644,7 @@ impl Gateway {
         if let Ok(slot) = self.slot(session) {
             slot.notes_log.append(&NoteRecord {
                 seq: slot.log.last_seq(),
-                ts: now_ms(),
+                ts: slot.segment.now(),
                 kind,
                 text,
             });
@@ -625,7 +658,7 @@ impl Gateway {
         if let Ok(slot) = self.slot(session) {
             let mut line = serde_json::Map::new();
             line.insert("seq".into(), slot.log.last_seq().into());
-            line.insert("ts".into(), now_ms().into());
+            line.insert("ts".into(), slot.segment.now().into());
             match entry {
                 serde_json::Value::Object(fields) => line.extend(fields),
                 other => {

@@ -166,7 +166,8 @@ it with a channel.
 
 ## Files
 
-Under the logs directory (`<data dir>/logs/`), one directory per character id:
+Under the logs directory (`<data dir>/logs/`), one directory per character id, holding the
+current day's files:
 
 | File | What |
 |---|---|
@@ -182,3 +183,13 @@ line). JSON escapes newlines, so a record is always
 one line: at start-up the gateway reads only the tail of `output.log` to find the last `seq`
 and carries on from it (a record cut short by a crash is dropped), and a history lookup on
 disk is a binary search over byte offsets, since `seq` only rises through the file.
+
+The files are kept by day (`log.rs`, C-152; [docs/gateway.md](../../docs/gateway.md#by-day)).
+A session's live files are one `Segment`: every writer writes under its lock and opens its
+file again once the segment's generation has passed, so at the session task's first write of
+a later UTC day all seven move into `<YYYY-MM-DD>/` together and nothing is written into a
+file that has moved. `log::sweep` (one task per gateway, at start and after each move, never
+two at once) gzips every day directory but a session's newest and deletes those last written
+more than `[logs] keep_days` days ago. History reads memory, the live `output.log` and the
+newest day's while it is plain; `Options::clock` is the time all of it goes by, which the
+tests set.

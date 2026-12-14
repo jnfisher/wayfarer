@@ -20,3 +20,8 @@ autostart = true            # connect when the gateway starts
 id = "brenna"
 name = "Brenna"
 server = "home"
+
+# How long each character's logs are kept. They are split by UTC day; a day that has ended is
+# gzipped a day later and deleted this many days after it was last written. 0 keeps every day.
+# [logs]
+# keep_days = 90

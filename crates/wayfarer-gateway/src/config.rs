@@ -18,7 +18,7 @@ use crate::logon::{Script, ScriptSpec};
 pub struct Paths {
     pub config: PathBuf,
     pub credentials: PathBuf,
-    /// Holds `<character id>/output.log`, `raw.bin` and `sent.bin`.
+    /// Holds `<character id>/`: the live log files and a directory for each closed day.
     pub logs: PathBuf,
 }
 
@@ -58,6 +58,39 @@ pub struct Config {
     pub servers: Vec<Server>,
     #[serde(default, rename = "character")]
     pub characters: Vec<Character>,
+    /// `[logs]`. Last, so a saved file ends with it: TOML reads a table after the lists.
+    #[serde(default, skip_serializing_if = "Logs::is_default")]
+    pub logs: Logs,
+}
+
+/// How long the logs are kept (`[logs]`, C-152).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Logs {
+    /// A day of a character's logs is deleted this many days after it was last written; `0`
+    /// keeps every day. 90 when not given.
+    #[serde(default = "Logs::default_keep_days")]
+    pub keep_days: u32,
+}
+
+impl Logs {
+    pub const DEFAULT_KEEP_DAYS: u32 = 90;
+
+    fn default_keep_days() -> u32 {
+        Self::DEFAULT_KEEP_DAYS
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl Default for Logs {
+    fn default() -> Self {
+        Self {
+            keep_days: Self::DEFAULT_KEEP_DAYS,
+        }
+    }
 }
 
 /// A game server (`[[server]]`).
@@ -740,6 +773,38 @@ mod tests {
         assert!(save(&blocked, &changed, &creds).is_err());
         assert_eq!(std::fs::read_to_string(&paths.config).unwrap(), before);
         assert!(!dir.path().join("wayfarer.toml.tmp").exists());
+    }
+
+    #[test]
+    fn logs_are_kept_90_days_unless_set() {
+        let (config, creds) = two();
+        assert_eq!(config.logs.keep_days, 90);
+        assert!(
+            !config.to_toml().contains("logs"),
+            "the default is not written"
+        );
+
+        // Set by hand, it survives the Accounts panel's save, which rewrites the file.
+        let text = format!("[logs]\nkeep_days = 14\n\n{}", config.to_toml());
+        let set = Config::parse(&text).unwrap();
+        assert_eq!(set.logs.keep_days, 14);
+        assert_eq!(
+            (&set.servers, &set.characters),
+            (&config.servers, &config.characters)
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::in_dir(dir.path());
+        save(&paths, &set, &creds).unwrap();
+        let saved = std::fs::read_to_string(&paths.config).unwrap();
+        assert!(saved.ends_with("[logs]\nkeep_days = 14\n"), "{saved}");
+        assert_eq!(Config::load(&paths.config).unwrap(), set);
+
+        // 0 keeps every day; an empty table is the default; a misspelt key is refused.
+        let with = |logs: &str| Config::parse(&format!("{logs}\n{}", config.to_toml()));
+        assert_eq!(with("[logs]\nkeep_days = 0").unwrap().logs.keep_days, 0);
+        assert_eq!(with("[logs]").unwrap().logs, Logs::default());
+        assert!(with("[logs]\nkeep = 3").is_err());
+        assert!(with("[logs]\nkeep_days = -1").is_err());
     }
 
     #[test]
