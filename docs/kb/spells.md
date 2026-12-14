@@ -82,6 +82,12 @@
   spell on that?"), then the engine's own checks. [C] `LJNCMDB.C:381-672`, `LJNUTIL.C:9785`
 - **Every cast ends the caster's auto-combat first** (`*Combat Off*` when it ran), and ends
   resting, meditating and sneaking. [C] `LJNCMDB.C:413-415, :482-644`
+- **An area spell's auto-combat outlives its kills.** Each monster the room spell kills prints
+  its own `*Combat Off*`, yet with a monster left the caster is still in auto-combat: the
+  next attack or cast typed is answered `*Combat Off*`, then `*Combat Engaged*` (acid tempest
+  killed six of seven; `stne master` 25 ms later got both lines). So a `*Combat Off*` right
+  after one's own attack is that attack's, not the end of the fight it begins. [C: live,
+  quicksilver 1.20, 2026-12-14, wayfarer C-153]
 - An instant attack spell cast by hand out of combat **does not cast**: it prints `*Combat
   Engaged*` (and "%s moves to cast %s upon %s." to the room for a monster, "%s moves to
   attack everyone in the room." for an area spell), empties the energy, and auto-combat then

@@ -1334,3 +1334,108 @@ async fn a_worn_buff_item_puts_back_what_it_took_off() {
         ]
     );
 }
+
+const OFF: &str = "*Combat Off*";
+const BOLT: &str = "You cast lightning bolt at Thrag for 9 damage!";
+
+/// The game's answer to an attack sent while its auto-combat was on: the old fight ends, the
+/// new one begins.
+fn restarted(hp: i32) -> String {
+    line(OFF, hp) + &line(ENGAGED, hp)
+}
+
+/// C-153, Lexi and the tasloi animal master (2026-12-14): her acid tempest killed six wasps
+/// and left the boss, and the game's auto-combat was still on when the bot opened on it with
+/// `stne master`. The game answered `*Combat Off*`, `*Combat Engaged*`; the bot took the
+/// first for the fight's end, forgot its target, and 13 ms later "switched" to the boss in
+/// the room with `a master`, which put her weapon in the spell's place. The `*Combat Off*`
+/// an attack of its own brings is not the fight's end.
+#[tokio::test(start_paused = true)]
+async fn a_boss_opened_on_with_a_spell_is_fought_with_it_when_the_game_restarts_combat() {
+    let (mut g, run) = in_arena(&["Thrag"]).await;
+    start_caster(&mut g, "Mage", &BOLT_SPELLS, &["Thrag"], 35, 20).await;
+    g.expect("lbol Thrag", restarted(35));
+    g.narrated("Fight: Thrag with lightning bolt").await;
+    for _ in 0..2 {
+        g.round(BOLT, 35).await;
+    }
+    g.freeze();
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "spells", "lbol Thrag"]);
+}
+
+/// C-153: a kill in the room that is not its own (the party's experience for a monster
+/// beside the boss) leaves the fight with the boss as it is. The bot forgot its target at
+/// any `You gain … experience.` and then switched to the boss it was already casting at,
+/// with the weapon.
+#[tokio::test(start_paused = true)]
+async fn the_party_s_kill_beside_a_boss_leaves_the_spell_on_the_boss() {
+    let room = ["Thrag", "large giant rat"];
+    let (mut g, run) = in_arena(&room).await;
+    start_caster(&mut g, "Mage", &BOLT_SPELLS, &room, 35, 20).await;
+    g.expect("lbol Thrag", line(ENGAGED, 35));
+    g.narrated("Fight: Thrag with lightning bolt").await;
+    g.round(BOLT, 35).await;
+    g.output(&line("You gain 9 experience.", 35)).await;
+    for _ in 0..2 {
+        g.round(BOLT, 35).await;
+    }
+    g.freeze();
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "spells", "lbol Thrag"]);
+}
+
+/// C-153: a boss that comes in mid-fight is gone for with what a fight on it opens with, the
+/// attack spell while there is one to cast, and the `*Combat Off*` that cast brings leaves
+/// the boss the target (no second switch, with the weapon).
+#[tokio::test(start_paused = true)]
+async fn a_caster_switches_to_a_boss_with_its_attack_spell() {
+    let (mut g, run) = in_arena(&["large giant rat"]).await;
+    start_caster(&mut g, "Mage", &BOLT_SPELLS, &["large giant rat"], 35, 20).await;
+    g.expect("lbol rat", line(ENGAGED, 35));
+    g.narrated("Fight: large giant rat with lightning bolt")
+        .await;
+    g.expect("lbol Thrag", restarted(34));
+    g.output(&line("Thrag moves into the room from the north.", 34))
+        .await;
+    g.narrated("Fight: Thrag is here: switching from large giant rat, casting lightning bolt")
+        .await;
+    for _ in 0..2 {
+        g.round(BOLT, 30).await;
+    }
+    g.freeze();
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "spells", "lbol rat", "lbol Thrag"]);
+}
+
+/// C-153, Penny in the same fight: the party's kills left an area fight with too few to cast
+/// at, the bot went for the boss ("too few to cast at, now …"), and the `*Combat Off*` that
+/// attack brought had it "switch" to the same boss 10 ms later with a second attack.
+#[tokio::test(start_paused = true)]
+async fn a_boss_an_area_fight_hands_over_to_is_attacked_once() {
+    let room = [
+        "large giant rat",
+        "thin giant rat",
+        "fat giant rat",
+        "Thrag",
+    ];
+    let (mut g, run) = in_arena(&room).await;
+    start_caster(&mut g, "Mage", &AREA_SPELLS, &room, 35, 20).await;
+    g.expect("fbal", line(ENGAGED, 35));
+    g.narrated("Fight: 4 monsters, casting fireball").await;
+    g.expect("mmis Thrag", restarted(35));
+    // The party's kills: experience, and no `*Combat Off*` (its own fight goes on).
+    let died = "The giant rat falls to the ground with a tortured squeak.";
+    for _ in 0..3 {
+        g.output(&(line(died, 35) + &line("You gain 9 experience.", 35)))
+            .await;
+    }
+    g.idle(Duration::from_secs(1)).await;
+    for _ in 0..2 {
+        g.round("You cast magic missile at Thrag for 7 damage!", 35)
+            .await;
+    }
+    g.freeze();
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "spells", "fbal", "mmis Thrag"]);
+}

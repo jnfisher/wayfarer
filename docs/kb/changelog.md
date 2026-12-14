@@ -1,5 +1,6 @@
 # KB changelog
 
+- **2026-12-14**: `spells.md` Casting: an area spell's auto-combat outlives its kills; with a monster left, the next attack typed is answered `*Combat Off*`, then `*Combat Engaged*` [C live, quicksilver 1.20] (wayfarer C-153).
 - **2026-12-10**: `quicksilver-1.20.md` "GUARD": `guard` leaves a fight as it is [C source, F John]; `grouping.md`: a rank change does nothing to a fight on quicksilver [C source] (wayfarer C-151).
 - **2026-12-09**: `quicksilver-1.20.md` "GUARD": on 1.20.7 `guard` leaves a rest or a meditation be [C source] (wayfarer C-149).
 - **2026-12-09**: `quicksilver-1.20.md` "GUARD": training stats ends a guard with the stop line to the ward only; the guard's own screen says nothing and its PARTY row comes back without a ward [C live] (wayfarer C-147).
