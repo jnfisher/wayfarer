@@ -218,7 +218,9 @@ logs/kasimir/
 - **The newest day stays as it was written**, so the scroll-back and a brain catching up
   read across midnight. Every day before it is gzipped, one file at a time, when the gateway
   starts and each time a day ends; a `.gz` keeps its file's modified time. Read one with
-  `zcat` or `zgrep`.
+  `zcat` or `zgrep`. One sweep runs at a time over a logs directory (`logs/.sweep.lock`), and
+  stopping the gateway does not wait for it: a file it was cut short on is done again at the
+  next start.
 - **A day is deleted** when its newest file was last written more than `keep_days` days ago:
 
   ```toml
@@ -227,7 +229,11 @@ logs/kasimir/
   ```
 
   in `wayfarer.toml` (read at start; the Accounts panel's save keeps it). A character's
-  newest day is kept whatever its age, and nothing but a day's directory is ever deleted.
+  newest day is kept whatever its age, and so is its newest with any output in it (its
+  sequence numbers may have to carry on from there); nothing but a day's directory is ever
+  deleted.
+- **A character that stops playing** moves nothing more: its live files and its newest day
+  stay as they are, neither gzipped nor deleted, until it connects again.
 - **Scroll-back** reaches today and the newest day. Output older than that is in the files,
   not in the page: a client that asks for what came after a chunk that old gets the oldest
   the gateway still reads, and carries on from there.

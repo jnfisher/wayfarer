@@ -129,7 +129,8 @@ struct SettingsArgs {
 
 #[derive(Args)]
 struct ReplayArgs {
-    /// A session's log directory (`logs/<id>/`, with its `output.log`).
+    /// A session's log directory (`logs/<id>/`, with its `output.log`), or one of its days
+    /// (`logs/<id>/<YYYY-MM-DD>/`, gzipped or not).
     dir: PathBuf,
     /// Recorded seconds per second.
     #[arg(long, default_value_t = 1.0, conflicts_with = "instant")]

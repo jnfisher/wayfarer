@@ -243,3 +243,45 @@ fn a_day_of_logs_is_a_recording() {
     assert_eq!(again.id, ID);
     assert!(Recording::load(&src.path().join(ID)).is_err());
 }
+
+/// C-152: when a brain is attached at the moment a day's files move, the gateway starts the
+/// new `brain.log` by saying so. A replay of that day attaches its brain at the start, as the
+/// day began, and not only when the recording next mentions one.
+#[tokio::test(start_paused = true)]
+async fn a_day_that_began_with_a_brain_attached_attaches_one_at_its_start() {
+    let src = tempfile::tempdir().unwrap();
+    record(src.path());
+    let day = src.path().join(ID).join("2026-10-17");
+    std::fs::create_dir(&day).unwrap();
+    for name in ["output.log", "sent.log"] {
+        std::fs::rename(src.path().join(ID).join(name), day.join(name)).unwrap();
+    }
+    let start = ToClient::BotControl {
+        session: ID.to_owned(),
+        action: BotAction::Start,
+    };
+    let brain = [
+        // The move's record: the time of the day's first write.
+        serde_json::json!({"seq": 40, "ts": T0, "attached": true}),
+        serde_json::json!({"seq": 41, "ts": T0 + 1_500, "msg": start}),
+    ];
+    let brain: Vec<String> = brain.iter().map(|v| v.to_string()).collect();
+    std::fs::write(day.join("brain.log"), brain.join("\n") + "\n").unwrap();
+
+    let recording = Arc::new(Recording::load(&day).unwrap());
+    let out = tempfile::tempdir().unwrap();
+    let pace = Arc::new(Pace::new(recording.origin_ms(), Speed::Times(1.0)));
+    let (gateway, _connector) =
+        replay::gateway(recording.clone(), pace.clone(), out.path(), None).unwrap();
+    let hub = Hub::new(gateway.clone(), None);
+    let began = pace.start();
+    let attached = std::sync::Mutex::new(Vec::new());
+    replay::drive_brain(&hub, &recording, &pace, |on| {
+        attached.lock().unwrap().push((on, began.elapsed()));
+        async {}
+    })
+    .await;
+    assert_eq!(*attached.lock().unwrap(), [(true, Duration::ZERO)]);
+    assert_eq!(began.elapsed(), Duration::from_millis(1_500));
+    gateway.shutdown_now().await;
+}

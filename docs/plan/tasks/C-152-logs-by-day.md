@@ -51,7 +51,8 @@ Measured on the live host, 2026-12-14, six characters logging since 2026-11-01:
 
 - **Layout.** `logs/<id>/` holds the live files under the names they have now. A closed day
   is `logs/<id>/<YYYY-MM-DD>/` with the same seven names, each with `.gz` added once it is
-  compressed. The day is the UTC day of the segment's first output record.
+  compressed. The day is the UTC day the segment began in: that of its first write, or at
+  a restart of the first record in its `output.log`.
 - **A new day.** At the session's first write of a later UTC day than its live segment's,
   all seven live files are moved into the day directory together, and new live files are
   started. The session's own writes start a day (output, and the bytes to and from the
@@ -68,8 +69,12 @@ Measured on the live host, 2026-12-14, six characters logging since 2026-11-01:
 - **The window.** `[logs] keep_days` in `wayfarer.toml`, 90 when absent; `0` keeps
   everything. A day directory whose newest file was last modified more than that many days
   ago is deleted. Only directories named as a day are ever deleted, never a live file, and
-  never a character's newest day: its `seq` may have to carry on from it.
-- **When.** Compression and deletion run at start-up and after each move.
+  never a character's newest day or its newest with output in it: its `seq` may have to
+  carry on from there.
+- **When.** Compression and deletion run at start-up and after each move, one sweep at a
+  time over a logs directory (a lock file, so a second gateway started on the same files
+  does not undo the first's), on a thread of its own: stopping the gateway never waits for
+  a sweep, and a file it was cut short on is done again.
 - **Scroll-back.** `history` answers from memory, then the live `output.log`, then the
   newest closed day's while it is plain. Before that the answer is empty, as it is before
   `seq` 1. A request for the chunks after a `seq` whose successors are gone is answered from
@@ -84,7 +89,9 @@ Measured on the live host, 2026-12-14, six characters logging since 2026-11-01:
 - **Replay.** `wayfarer replay logs/<id>/<day>` plays that day, plain or gzipped, as the
   session `<id>`.
 - **Failures.** A move, a compression or a deletion that fails is a warning and never stops
-  a session; it is tried again at the next pass.
+  a session. Files that could not move stay live and go with the next day's; a file not
+  gzipped or a day not deleted is tried again at the next sweep.
+- **A character that stops playing** keeps its live files and its newest day as they are.
 
 ## Design notes
 
@@ -106,7 +113,8 @@ Measured on the live host, 2026-12-14, six characters logging since 2026-11-01:
 - **A clock the tests set.** `now_ms()` is called inside `append`; the day test needs it
   passed in (through `Options`, or a clock handed to the logs), so no test sleeps.
 - **The sweep** is one function over `logs/`: gzip what is due, delete what is past the
-  window. It runs under `spawn_blocking`, never two at once.
+  window. Never two at once; not under `spawn_blocking`, whose tasks a runtime waits for
+  when it is dropped (a stop during the first long pass would wait it out).
 - **Left out:** splitting the old files by day, reading `.gz` for scroll-back, a cap by
   size, a control in the page for `keep_days`, and any change to what is logged.
 
@@ -144,6 +152,9 @@ In-process, in a temporary directory, on the test clock:
   after the move are in the live files, with the wire bytes before it in the day directory.
 - `tests/replay.rs`: a day directory, plain and gzipped; a day whose `brain.log` begins
   with the `attached` record the move wrote.
+- `tests/gateway.rs`: a gateway's sweep at start, with the config's `keep_days`, and after a
+  move. `log.rs`: one sweep at a time; the newest day with output outlives the window; an
+  answer past a gap starts at the oldest chunk, in memory or on disk.
 - `config.rs`: `keep_days` absent, set, and through `save`.
 
 ## Notes for the agent

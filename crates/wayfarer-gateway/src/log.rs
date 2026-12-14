@@ -305,11 +305,14 @@ impl OutputLog {
 
     /// The oldest `seq` [`OutputLog::chunks`] can still return.
     fn oldest(&self) -> Option<u64> {
-        newest_closed_output(self.segment.dir())
-            .and_then(|p| first_record(&p))
-            .or_else(|| first_record(&self.path))
-            .map(|head| head.seq)
-            .or_else(|| self.lock().recent.front().map(|c| c.seq))
+        let on_disk = |path: &Path| first_record(path).map(|head| head.seq);
+        let closed = newest_closed_output(self.segment.dir()).and_then(|p| on_disk(&p));
+        // Memory may reach back past the newest day's first chunk, into one that is gzipped.
+        let memory = self.lock().recent.front().map(|c| c.seq);
+        [closed, on_disk(&self.path), memory]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     /// How many chunks are in memory (tests check the disk path is used).
@@ -751,19 +754,41 @@ pub struct Swept {
 
 /// Go through every session's directory in `logs`: delete each day directory whose newest
 /// file was last written more than `keep_days` days before `now_ms` (`0` deletes none), and
-/// gzip the files of the rest. A session's newest day directory is left as it is: the
-/// scroll-back reads it, and a session with no live output carries its `seq` on from it.
-/// Nothing that is not a day directory is touched. One file at a time; this blocks.
+/// gzip the files of the rest. A session's newest day directory is left as it is (the
+/// scroll-back reads it), and its newest with any output in it is never deleted: a session
+/// with no live output carries its `seq` on from there. Nothing that is not a day directory
+/// is touched. One file at a time; this blocks.
+///
+/// One sweep at a time over a directory, whoever runs it (`.sweep.lock` in `logs`): a second
+/// gateway started on the same files would remove this one's `.gz.tmp` and write its own in
+/// its place. A sweep that finds another running does nothing.
 pub fn sweep(logs: &Path, keep_days: u32, now_ms: u64) -> Swept {
     let mut swept = Swept::default();
     let Ok(sessions) = std::fs::read_dir(logs) else {
         return swept;
     };
+    let lock = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join(SWEEP_LOCK));
+    // A directory that cannot be locked (or a file system that has no locks) is swept anyway.
+    if let Ok(lock) = &lock
+        && let Err(std::fs::TryLockError::WouldBlock) = lock.try_lock()
+    {
+        tracing::info!("{}: another sweep is running", logs.display());
+        return swept;
+    }
     for session in sessions.flatten() {
         let mut days = day_dirs(&session.path());
-        days.pop();
+        let newest = days.pop();
+        let last_output = newest
+            .iter()
+            .chain(days.iter().rev())
+            .find(|day| has_output(day))
+            .cloned();
         for day in days {
-            if keep_days > 0 && past(&day, keep_days, now_ms) {
+            let kept_for_seq = last_output.as_ref() == Some(&day);
+            if keep_days > 0 && !kept_for_seq && past(&day, keep_days, now_ms) {
                 match std::fs::remove_dir_all(&day) {
                     Ok(()) => {
                         tracing::info!("{}: past {keep_days} days, deleted", day.display());
@@ -780,6 +805,17 @@ pub fn sweep(logs: &Path, keep_days: u32, now_ms: u64) -> Swept {
         }
     }
     swept
+}
+
+/// Held for the length of a [`sweep`], in the logs directory.
+const SWEEP_LOCK: &str = ".sweep.lock";
+
+/// Whether `day` holds any output: a record in its `output.log`, gzipped or not.
+fn has_output(day: &Path) -> bool {
+    let plain = std::fs::metadata(day.join("output.log")).is_ok_and(|m| m.len() > 0);
+    plain
+        || File::open(day.join("output.log.gz"))
+            .is_ok_and(|gz| GzDecoder::new(gz).read(&mut [0]).is_ok_and(|n| n > 0))
 }
 
 /// Whether `day`'s newest file (the directory itself, if it is empty) was last written more
@@ -853,20 +889,34 @@ fn compress(path: &Path) -> io::Result<()> {
 
 /// Run [`sweep`] over `logs` now and again each time `wake` is told (a session's files
 /// moved), never two at once.
+///
+/// Each sweep has a thread of its own, not one of the runtime's blocking pool: a runtime
+/// that is dropped waits for that pool's tasks, and stopping the gateway must not wait out a
+/// long pass (the first after an update gzips weeks of logs). Cut short by the process
+/// ending, a file is left as `.gz.tmp` beside its plain one and done again.
 pub(crate) async fn sweeper(logs: PathBuf, keep_days: u32, clock: Clock, wake: Arc<Notify>) {
     loop {
         let (dir, now) = (logs.clone(), clock());
         let started = std::time::Instant::now();
-        match tokio::task::spawn_blocking(move || sweep(&dir, keep_days, now)).await {
-            Ok(swept) if swept != Swept::default() => tracing::info!(
-                compressed = swept.compressed,
-                deleted = swept.deleted,
-                failed = swept.failed,
-                "logs swept in {:.1?}",
-                started.elapsed()
-            ),
-            Ok(_) => {}
-            Err(e) => tracing::warn!("the log sweep stopped: {e}"),
+        let (done, swept) = tokio::sync::oneshot::channel();
+        let thread = std::thread::Builder::new()
+            .name("log-sweep".to_owned())
+            .spawn(move || {
+                let _ = done.send(sweep(&dir, keep_days, now));
+            });
+        match thread {
+            Ok(_) => match swept.await {
+                Ok(swept) if swept != Swept::default() => tracing::info!(
+                    compressed = swept.compressed,
+                    deleted = swept.deleted,
+                    failed = swept.failed,
+                    "logs swept in {:.1?}",
+                    started.elapsed()
+                ),
+                Ok(_) => {}
+                Err(_) => tracing::warn!("the log sweep stopped"),
+            },
+            Err(e) => tracing::warn!("no thread for the log sweep: {e}"),
         }
         wake.notified().await;
     }
@@ -1597,5 +1647,101 @@ mod tests {
         // 90 days, the default, keeps these.
         let (logs, _session) = make();
         assert_eq!(sweep(logs.path(), 90, now_ms()).deleted, 0);
+    }
+
+    #[test]
+    fn an_answer_past_a_gap_starts_at_the_oldest_chunk_wherever_it_is() {
+        let logs = tempfile::tempdir().unwrap();
+        let live = logs.path().join("kasimir");
+        at(DAY, 0);
+        // Memory holds the last six chunks: further back than the newest day's first.
+        let log = open(&live, 12);
+        let mut next = 0;
+        for (day, chunks) in [(0, 5), (1, 3), (2, 2), (3, 1)] {
+            at(DAY + day, 0);
+            for _ in 0..chunks {
+                next += 1;
+                assert_eq!(log.append(format!("{next:02}")).seq, next);
+            }
+        }
+        assert_eq!(log.in_memory(), 6);
+        // The first two days are gzipped; the third (9 and 10) is the newest and plain.
+        assert_eq!(sweep(logs.path(), 0, clock()).compressed, 2);
+        let seqs = |q: HistoryQuery| {
+            let h = log.history(q).unwrap();
+            (
+                h.from_seq,
+                h.chunks.iter().map(|c| c.seq).collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(seqs(HistoryQuery::after(0, 3)), (6, vec![6, 7, 8]));
+        assert_eq!(
+            seqs(HistoryQuery::after(2, 100)),
+            (6, vec![6, 7, 8, 9, 10, 11])
+        );
+        assert_eq!(
+            seqs(HistoryQuery::latest(100)),
+            (6, vec![6, 7, 8, 9, 10, 11])
+        );
+    }
+
+    #[test]
+    fn one_sweep_at_a_time_over_a_directory() {
+        let logs = tempfile::tempdir().unwrap();
+        let session = days(
+            logs.path(),
+            &["2026-12-10", "2026-12-11"],
+            &[("raw.bin", b"r")],
+        );
+        // Another gateway on the same files is in the middle of its sweep.
+        let theirs = File::options()
+            .create(true)
+            .append(true)
+            .open(logs.path().join(SWEEP_LOCK))
+            .unwrap();
+        theirs.try_lock().unwrap();
+        assert_eq!(sweep(logs.path(), 1, now_ms()), Swept::default());
+        assert_eq!(names(&session.join("2026-12-10")), ["raw.bin"]);
+        drop(theirs);
+        assert_eq!(sweep(logs.path(), 0, now_ms()).compressed, 1);
+        assert_eq!(names(&session.join("2026-12-10")), ["raw.bin.gz"]);
+        // The lock is no session's directory.
+        assert_eq!(sweep(logs.path(), 0, now_ms()), Swept::default());
+    }
+
+    #[test]
+    fn the_newest_day_with_output_outlives_the_window() {
+        // The last output was long ago, and the days since hold only bytes that made no text.
+        let logs = tempfile::tempdir().unwrap();
+        let live = logs.path().join("kasimir");
+        at(DAY, 0);
+        let mut s = session(&live);
+        s.write("one");
+        s.write("two");
+        for day in 1..=3 {
+            at(DAY + day, 0);
+            s.capture.record_received(&[255, 251, 1]).unwrap();
+        }
+        drop(s);
+        let dirs = day_dirs(&live);
+        assert_eq!(dirs.len(), 3);
+        for day in &dirs {
+            for name in names(day) {
+                set_modified(
+                    &day.join(name),
+                    SystemTime::now() - Duration::from_secs(40 * 86_400),
+                );
+            }
+        }
+        let swept = sweep(logs.path(), 7, now_ms());
+        assert_eq!((swept.deleted, swept.failed), (1, 0));
+        // The first day has the output (kept, gzipped); the last is the newest (kept as it is).
+        assert_eq!(day_dirs(&live), [dirs[0].clone(), dirs[2].clone()]);
+        assert!(names(&dirs[0]).contains(&"output.log.gz".to_owned()));
+        assert!(!live.join("output.log").exists());
+        assert_eq!(open(&live, 0).last_seq(), 2, "seq carries on");
+        // And again, with it gzipped.
+        assert_eq!(sweep(logs.path(), 7, now_ms()).deleted, 0);
+        assert_eq!(open(&live, 0).last_seq(), 2);
     }
 }

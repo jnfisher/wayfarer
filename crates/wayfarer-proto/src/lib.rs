@@ -1773,7 +1773,9 @@ pub enum ToClient {
     },
     /// The answer to a `history_request`: contiguous chunks in ascending `seq`, at most
     /// `max_chunks`. `from_seq` is the `seq` of the first chunk; when `chunks` is empty it is
-    /// where the range would have started.
+    /// where the range would have started. The gateway answers from today's log and the day
+    /// before's (C-152): a first chunk past `after_seq + 1` means the chunks between are gone
+    /// from there, and the asker carries on from it.
     History {
         session: SessionId,
         from_seq: u64,
