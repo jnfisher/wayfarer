@@ -110,6 +110,8 @@ Cards don't repeat these:
 | 28 | Logs are kept by day: a closed day is gzipped and a day past the window (90 days unless set) is deleted (C-152) | 2026-12-14, after six characters' logs on the live host reached 20 GB in 43 days |
 | 29 | A boss gone for with a spell is fought with it: the `*Combat Off*` an attack brings is not the fight's end, and a switch to a boss goes with the attack spell (C-153) | 2026-12-14, after Lexi's cast at the tasloi animal master was replaced by her staff 13 ms later |
 | 29 | Blind, the bot attacks what it can name, as in the dark (C-154) | 2026-12-14, after Riley, blinded by a saracen zealot, only looked while the other zealot hit her |
+| 30 | A move the game never answered is forgotten, and a blind spell landing ("You are blind!") is not a room (C-155) | 2026-12-15, after Riley, held as she stepped and then blinded, was placed one room on from where she stood |
+| 30 | A loop does not stop itself: unsure of its room it walks to find out, and with no stop in reach it waits (C-156) | 2026-12-15, after Riley's loop judged its stops from one of nine look-alike rooms, stopped, and left her eight hours among zealots with the bot off |
 
 ## Index (wave 1, M0)
 
@@ -364,6 +366,8 @@ everyone goes for Thrag first, and after `river` the bot knows the Labyrinth's e
 | [C-152](C-152-logs-by-day.md) | Logs are kept by day: a closed day is gzipped, days past the window are deleted | B | M | C-004, C-032, C-085 | review |
 | [C-153](C-153-boss-keeps-its-opening.md) | A boss gone for with a spell is fought with it: the `*Combat Off*` an attack brings is not the fight's end | B | S | C-075, C-105 | |
 | [C-154](C-154-blind-attacks-by-name.md) | Blind, the bot attacks what it can name, as in the dark | B | S | C-108, C-133 | |
+| [C-155](C-155-unanswered-move-forgotten.md) | A move the game never answered is forgotten, and a blind spell landing is not a room | B | S | C-082, C-108, C-128 | |
+| [C-156](C-156-loop-never-stops-itself.md) | A loop does not stop itself: unsure of its room it walks to find out, and with no stop in reach it waits | B | M | C-037, C-084, C-091, C-128 | |
 
 Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to Rhudaur:
 - Go to found no route to Annora (1:1333), because the Monastery's Inner Gate can't be bashed or
