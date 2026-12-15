@@ -141,8 +141,9 @@ async fn a_blind_character_walks_its_loop_on() {
 }
 
 /// C-108: blind with a fight going on in the room (a party mate's blow heard), the loop does not
-/// walk away from it: the bot stays, looking now and then, until the room is quiet or it sees
-/// (John, 2026-11-16, Penny and Lexi blinded together by a nanati's bubble of darkness).
+/// walk away from it: the bot stays (John, 2026-11-16, Penny and Lexi blinded together by a
+/// nanati's bubble of darkness), and attacks the monster it heard named, which goes blind
+/// (C-154).
 #[tokio::test(start_paused = true)]
 async fn blind_with_a_fight_in_the_room_it_stays() {
     // In the Arena, its first stop, blind from the start; a party mate's blow is heard there.
@@ -150,20 +151,15 @@ async fn blind_with_a_fight_in_the_room_it_stays() {
     g.expect("look", says("You are blind."));
     g.output(&line("Rocco smashes large giant rat for 6 damage!", 35))
         .await;
+    g.expect("a rat", says(ENGAGED));
     g.run_loop(&[SMALL_CAVERN]).await;
     g.narrated("Running loop Newhaven: re-syncing").await;
-    g.idle(Duration::from_secs(30)).await;
+    g.narrated("Fight: large giant rat").await;
+    g.idle(Duration::from_secs(5)).await;
     g.freeze();
-    let (seen, played) = g.close(run).await;
+    let (_, played) = g.close(run).await;
     // No `n` on to the next stop while the fight goes on.
-    assert_eq!(played, ["st", "look"]);
-    assert!(
-        notices(&seen)
-            .iter()
-            .any(|s| s == "Fight: blind, waiting to see again"),
-        "{:?}",
-        notices(&seen)
-    );
+    assert_eq!(played, ["st", "look", "a rat"]);
 }
 
 #[tokio::test(start_paused = true)]

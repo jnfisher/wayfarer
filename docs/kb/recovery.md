@@ -114,6 +114,15 @@ Everything below is from `slow_update_character` (LJNBKGND.C:1555-1725), the med
   attack comes back as speech too; after two such tries the bot treats it as gone and the loop
   or Go to walks on, rather than standing over the ghost until the darkness lifts. [C quicksilver
   `display/light.rs`, pack spell data; F live silver-mirror 2026-11-27] (wayfarer C-133).
+- **Blindness** (the "Blind User" ability, 107: a monster's `blind`, a black curse): "You are
+  blind!" when it lands, "You are blind." in place of every room and `look`, "You can see
+  again!" when it lifts. It does **not** stop an attack by name, in any version of the game:
+  the attack command's name lookup has no sight test, and blindness costs only −10 to-hit and
+  −10 defence. Auto-combat goes on swinging blind. So a blinded character fights what it can
+  name (what it saw before, what hits it) the same as one in the dark. [C quicksilver
+  `commands/combat.rs`, `commands/cast.rs` `find_action_target`,
+  `silvermere-rules/src/combat/fighter.rs`; F live silver-mirror 2026-12-14; F John]
+  (wayfarer C-154).
 - Policy: always carry a light; light it on entering a room darker than −150 or on seeing a
   darkness message; rebuy when it burns out. [C]
 - `search` needs sight too: in a room too dark to see it prints only the darkness line and
