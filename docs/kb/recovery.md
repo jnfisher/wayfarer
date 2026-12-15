@@ -123,6 +123,15 @@ Everything below is from `slow_update_character` (LJNBKGND.C:1555-1725), the med
   `commands/combat.rs`, `commands/cast.rs` `find_action_target`,
   `silvermere-rules/src/combat/fighter.rs`; F live silver-mirror 2026-12-14; F John]
   (wayfarer C-154).
+- **"You are blind." is not "You are blind!"** The full stop stands where the room would be, so
+  after a move it says the move went. The exclamation mark is the blindness landing, at any
+  moment of a fight, and says nothing of a move or a room. [C live silver-mirror 2026-12-15]
+  The one exception is a room lit past 900 (Blinding Light), which shows `You are blind!` in
+  its place (above). (wayfarer C-155)
+- **A move can get no answer at all**: when a hold lands in the same round ("Your legs are
+  paralyzed!"), the move typed just before it may show neither a room nor "You can't seem to
+  move anywhere!", only prompts. It did not go in the case seen. [C live silver-mirror
+  2026-12-15] (wayfarer C-155)
 - Policy: always carry a light; light it on entering a room darker than −150 or on seeing a
   darkness message; rebuy when it burns out. [C]
 - `search` needs sight too: in a room too dark to see it prints only the darkness line and

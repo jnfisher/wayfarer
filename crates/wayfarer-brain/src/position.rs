@@ -139,6 +139,24 @@ impl Position {
         }
     }
 
+    /// The time for an answer to `command` ran out (C-155). If it is a move whose room has not
+    /// come, it is forgotten, so that no room shown later completes it; whether it went is not
+    /// known, so the rooms it led to join the rooms it was sent from until something tells them
+    /// apart ([`Belief::unanswered`]).
+    pub fn unanswered(&mut self, atlas: &Atlas, command: &str) {
+        let Some(at) = self.moving.iter().position(|m| m.command == command.trim()) else {
+            return;
+        };
+        self.moving.remove(at);
+        self.belief.unanswered(&atlas.graph, command);
+        self.traces.push(serde_json::json!({
+            "kind": "unanswered",
+            "move": command,
+            "count": self.belief.candidates().len(),
+            "cands": crate::walker::cands_str(&self.belief),
+        }));
+    }
+
     /// The door `dir` of the room the character is sure to be in is in `state`.
     fn door(&mut self, dir: Option<u8>, state: LockState) {
         if let (Some(dir), Some(k), true) = (dir, self.belief.best(), self.belief.certain()) {
@@ -206,8 +224,9 @@ impl Position {
                 dark: false,
             },
             // Too dark to see, or blind ("You are blind." in place of the room, C-108): the
-            // move went, and the map says where.
-            GameEvent::RoomDark | GameEvent::Blind => RoomSeen {
+            // move went, and the map says where. "You are blind!", the blindness landing, is no
+            // room (C-155).
+            GameEvent::RoomDark | GameEvent::Blind { landed: false } => RoomSeen {
                 title: self.title_pending.take(),
                 exits: None,
                 dark: true,
@@ -486,6 +505,28 @@ impl Position {
         self.dark
     }
 
+    /// The game said there is no exit for `command`, sent as from `from`, where the character
+    /// cannot see (C-155): it is not in `from`, nor in any other candidate with that exit (a
+    /// hidden one may be refused so). Whether any candidate is left; with none, the belief
+    /// stays as it was.
+    pub fn no_exit(&mut self, atlas: &Atlas, command: &str, from: Key) -> bool {
+        let fits = |k: Key| {
+            let edges = atlas.graph.edges(k);
+            k != from && !edges.iter().any(|e| e.taken_by(command) && !e.hidden())
+        };
+        if !self.belief.candidates().iter().any(|&k| fits(k)) {
+            return false;
+        }
+        self.belief.narrow(fits);
+        self.traces.push(serde_json::json!({
+            "kind": "no_exit",
+            "move": command,
+            "count": self.belief.candidates().len(),
+            "cands": crate::walker::cands_str(&self.belief),
+        }));
+        true
+    }
+
     /// A move was refused where the character cannot see (C-128): the belief was wrong, and
     /// no look here can put it right, so it is given up until the game shows a room.
     pub fn lose(&mut self) {
@@ -558,7 +599,7 @@ impl Position {
         }
     }
 
-    /// The believed room: the lowest key among the candidates.
+    /// The believed room ([`Belief::best`]).
     pub fn best(&self) -> Option<Key> {
         self.belief.best()
     }

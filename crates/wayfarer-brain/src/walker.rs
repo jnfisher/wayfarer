@@ -863,6 +863,14 @@ impl Walker {
                 None => Ok(Doing::Bash),
             },
             (Doing::Move, Outcome::Refused(Refused::Move(Refusal::NoExit)))
+                if pos.in_the_dark() && pos.no_exit(atlas, &step.command, step.from) =>
+            {
+                // Too dark to see, but unsure which of several rooms it was in (C-155): the
+                // refusal told which it was not, and it is planned again from what is left.
+                let why = format!("no exit `{}`: not where it was thought", step.command);
+                w.replan(pos, atlas, &mut next, &why)
+            }
+            (Doing::Move, Outcome::Refused(Refused::Move(Refusal::NoExit)))
                 if pos.in_the_dark() =>
             {
                 // Too dark to see (C-128): no look here can put the belief right, so it is

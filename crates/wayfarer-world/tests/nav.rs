@@ -285,6 +285,37 @@ fn belief() {
     assert_eq!(b.candidates(), &[(1, 2148)].into());
 }
 
+/// C-155: a move never answered leaves both rooms, leaning to the one it was sent from, whatever
+/// their numbers; the lean goes with the next move, and with the room it was on.
+#[test]
+fn an_unanswered_move_holds_both_rooms_and_leans_to_the_first() {
+    let (_, g) = graph();
+    const ROAD: Key = (1, 2146);
+    const PATH: Key = (1, 2143);
+    const ENTRANCE: Key = (1, 2140);
+    let mut b = Belief::at(ROAD);
+    b.unanswered(&g, "e");
+    assert_eq!(b.candidates(), &[PATH, ROAD].into());
+    assert_eq!(b.best(), Some(ROAD), "not the lowest key");
+    let mut on = b.clone();
+    on.moved(&g, "e");
+    assert_eq!(on.candidates(), &[ENTRANCE, PATH].into());
+    assert_eq!(on.best(), Some(PATH));
+    b.narrow(|k| k != ROAD);
+    assert_eq!(b.best(), Some(PATH));
+    // Shown a room the map lacks, it is nowhere: no lean is left behind.
+    let mut b = Belief::at(ROAD);
+    b.unanswered(&g, "e");
+    b.observe(
+        &g,
+        Some("Shop White House Room"),
+        Some(DirSet::default()),
+        false,
+    );
+    assert!(b.is_unknown());
+    assert_eq!(b.best(), None);
+}
+
 #[test]
 fn a_contradicted_belief_looks_everywhere() {
     // C-085: Lexi in the Dragon's Teeth Hills, 2026-11-10. The brain was sure of 2/482; she
