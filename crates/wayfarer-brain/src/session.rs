@@ -45,7 +45,7 @@ use crate::spellcraft::{SpellRow, Spellbook};
 use crate::stats::{Ledger, rfc3339_at, unix};
 use crate::task::{Task, TaskLoop, why_unreachable};
 use crate::time_stats::Activity;
-use crate::walker::{MAX_SEARCHES, Next, Say, Walker};
+use crate::walker::{MAX_SEARCHES, Next, Say, Start, Walker};
 use wayfarer_world::RuleSet;
 
 /// The rooms a `map_view` holds unless a `map_request` asks for another radius: those within
@@ -2565,9 +2565,9 @@ impl Session {
         self.walk_after = None;
         self.position
             .refresh(atlas, &self.character.snapshot(), self.clock.instant());
-        let next = self
-            .walker
-            .start_with(&mut self.position, atlas, to, busy, false, short);
+        let next =
+            self.walker
+                .start_with(&mut self.position, atlas, to, busy, Start::default(), short);
         self.apply(next, out);
     }
 
@@ -3192,15 +3192,25 @@ impl Session {
             )));
             return;
         };
-        // The ticked stop nearest by route, the first of equals in loop order.
-        let nearest = stops
+        // The ticked stop nearest by route, the first of equals in loop order: from the believed
+        // room or, unsure of it, from any room it may be (C-156).
+        let nearest_from = |from: Key| {
+            stops
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !skipped.contains(i))
+                .filter_map(|(i, &k)| {
+                    route(&atlas.graph, from, k, &self.position.traveller).map(|r| (r.len(), i))
+                })
+                .min()
+        };
+        let nearest = self
+            .position
+            .belief
+            .candidates()
             .iter()
-            .enumerate()
-            .filter(|(i, _)| !skipped.contains(i))
-            .filter_map(|(i, &k)| {
-                route(&atlas.graph, from, k, &self.position.traveller).map(|r| (r.len(), i))
-            })
-            .min();
+            .take(crate::walker::VOTERS)
+            .find_map(|&k| nearest_from(k));
         let Some((_, first)) = nearest else {
             // The ticked stop nearest by any way at all, and what bars it.
             let open = Traveller::anyone();
@@ -3976,6 +3986,10 @@ impl Session {
         };
         let (act, says) = self.bot.tick(&view);
         self.say(says, out);
+        // The loop's `look` after stops passed by in a row places the room afresh (C-156).
+        if self.bot.task_mut().is_some_and(Task::take_suspect) {
+            self.position.afresh("stops passed by");
+        }
         self.learn(now, out);
         if let Some(hp) = self.bot.take_fled() {
             let who = self.presence.attackers.first().cloned();
@@ -3998,10 +4012,14 @@ impl Session {
             Some(Do::Walk(to, short)) => {
                 // A loop's legs pipeline their moves; a journey's and a sneaker's do not (a move
                 // that showed no `Sneaking...` can be followed by a sneak, C-048).
-                let pipelined = self.bot.loop_walking() && !self.settings.bool("movement.sneak");
+                let leg = self.bot.loop_walking();
+                let start = Start {
+                    pipelined: leg && !self.settings.bool("movement.sneak"),
+                    voted: leg,
+                };
                 let next =
                     self.walker
-                        .start_with(&mut self.position, &atlas, to, false, pipelined, short);
+                        .start_with(&mut self.position, &atlas, to, false, start, short);
                 self.bot_walk = self.walker.walking();
                 self.walk_halted = false;
                 if !self.bot_walk && next.arrived.is_none() {

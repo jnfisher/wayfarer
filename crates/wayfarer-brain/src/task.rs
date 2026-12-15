@@ -14,23 +14,26 @@
 //!
 //! A stop no route reaches from where the character is (behind a door it cannot open, a
 //! hidden exit it does not know) is passed by for the round without a leg, and tried again
-//! the next round; it does not count towards [`GIVE_UPS`]. With no ticked stop reachable at
-//! all, the bot stops itself.
+//! the next round; it does not count towards [`GIVE_UPS`]. Unsure of its room, a stop any of
+//! the rooms it may be has a route to is one to walk to: the rooms on the way tell which it was.
+//!
+//! A loop never stops itself (C-156): with no ticked stop in reach it waits where it is and
+//! looks again, and after [`GIVE_UPS`] stops passed by in a row it checks where it is.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use tokio::time::Instant;
 use wayfarer_parse::typed::GameEvent;
 use wayfarer_settings::Settings;
-use wayfarer_world::{ExitType, Key, RoomGraph, Traveller, distances, route};
+use wayfarer_world::{ExitType, Key, RoomGraph, Traveller, distances, mm, route};
 
 use crate::brain::Atlas;
-use crate::executor::{Action, Outcome};
+use crate::executor::{Action, Expect, Outcome};
 use crate::flee::dir_name;
 use crate::modes::{Mode, Step, View};
 use crate::policy::hostile;
-use crate::walker::describe;
+use crate::walker::{VOTERS, describe};
 
 /// How long a stop the bot passed by (a monster to keep away from last seen there, a leg that
 /// would not get there, a stalemate) is left alone before the loop tries it again.
@@ -44,12 +47,29 @@ pub const STOP_QUIET: Duration = Duration::from_secs(20);
 /// this time round ([`PASSED_FOR`] then runs).
 pub const LEG_TRIES: u32 = 3;
 /// Stops passed by in a row, with no stop reached and nothing killed between, before the bot
-/// stops itself: the loop cannot go round.
+/// doubts its position and places itself afresh with a `look`.
 pub const GIVE_UPS: u32 = 3;
 /// After a leg that ended away from its stop, how long before the next leg starts (C-053): a
 /// walk that keeps failing at once (a position the game does not bear out) must not flood the
 /// game with moves.
 pub const LEG_PAUSE: Duration = Duration::from_secs(5);
+/// With no stop in reach, how often the bot checks again by the clock (a block that ran out);
+/// what the game shows has it check at once.
+const CHECK_AGAIN: Duration = Duration::from_secs(60);
+
+/// The way back of each direction, by its index in [`mm::DIRS`].
+const BACK: [u8; 10] = [1, 0, 3, 2, 7, 6, 5, 4, 9, 8];
+
+/// The last step taken only to find out which room it is in ([`Task::find_out`]).
+#[derive(Debug)]
+struct FindOut {
+    at: Instant,
+    dir: u8,
+    /// The rooms it may have been in then, and the ways tried from that same belief: a step
+    /// that was refused told nothing, so the next goes another way.
+    rooms: BTreeSet<Key>,
+    tried: BTreeSet<u8>,
+}
 
 /// Steps from where the character is to `to` by the routes the traveller can take, if any.
 pub(crate) fn steps_to(v: &View, to: Key) -> Option<usize> {
@@ -247,8 +267,14 @@ pub(crate) struct Task {
     stop_quiet: Duration,
     /// Stops passed by in a row since it last reached a stop or killed something.
     give_ups: u32,
-    /// Why the bot should stop itself, once [`GIVE_UPS`] stops are passed by in a row.
-    gave_up: Option<String>,
+    /// [`GIVE_UPS`] stops were passed by in a row: the `look` it sends places the room afresh.
+    suspect: bool,
+    /// Sure of its room, with no ticked stop in reach: when it checks again.
+    stuck_until: Option<Instant>,
+    /// The last "no stop can be reached" line said, so it is said once until it changes or a
+    /// stop is reached.
+    stuck_said: Option<String>,
+    find_out: Option<FindOut>,
     phase: Phase,
     /// Legs to the stop at `index` begun since it last arrived, fought or got closer.
     tries: u32,
@@ -310,7 +336,10 @@ impl Task {
             stop_quiet: u64::try_from(settings.int("bot.stop_quiet_seconds"))
                 .map_or(STOP_QUIET, Duration::from_secs),
             give_ups: 0,
-            gave_up: None,
+            suspect: false,
+            stuck_until: None,
+            stuck_said: None,
+            find_out: None,
             index: first.min(n.saturating_sub(1)),
             skip: skip.into_iter().filter(|&i| i < n).collect(),
             stops,
@@ -406,6 +435,8 @@ impl Task {
             self.tries = 0;
             self.give_ups = 0;
             self.passed[self.index] = None;
+            self.stuck_until = None;
+            self.stuck_said = None;
             self.at_first |= self.index == 0;
             self.phase = Phase::At {
                 kills: Vec::new(),
@@ -475,9 +506,14 @@ impl Task {
         std::mem::take(&mut self.notes)
     }
 
-    /// Why the bot should stop itself, if the loop cannot go round.
-    pub fn take_give_up(&mut self) -> Option<String> {
-        self.gave_up.take()
+    /// Whether the `look` it just asked for is to place the room afresh.
+    pub fn take_suspect(&mut self) -> bool {
+        std::mem::take(&mut self.suspect)
+    }
+
+    /// Waiting with no stop in reach: there is no stop to walk back to after a rest.
+    pub fn stuck(&self) -> bool {
+        self.stuck_until.is_some()
     }
 
     /// Whether it wants Recover to rest before the wait for respawns.
@@ -499,7 +535,14 @@ impl Task {
             .min()
             .map(|d| now + d);
         let retry = self.failed_at.map(|t| t + LEG_PAUSE).filter(|&t| t > now);
-        quiet.into_iter().chain(respawn).chain(retry).min()
+        let find_out = self.find_out.as_ref().map(|f| f.at + LEG_PAUSE);
+        let check = self.stuck_until.into_iter().chain(find_out);
+        quiet
+            .into_iter()
+            .chain(respawn)
+            .chain(retry)
+            .chain(check.filter(|&t| t > now))
+            .min()
     }
 
     fn ready_in(&self, now: Instant, i: usize) -> Duration {
@@ -523,12 +566,16 @@ impl Task {
         self.phase = Phase::Going;
         self.tries += 1;
         self.failed_at = None;
+        self.stuck_until = None;
         self.leg_from = steps_to(v, self.stops[i].key);
         let s = &self.stops[i];
-        let steps = v
-            .room
-            .and_then(|from| route(&v.atlas.graph, from, s.key, v.traveller))
-            .map_or_else(|| "no route known".to_owned(), |r| describe(&r));
+        let steps = if v.rooms.len() > 1 {
+            format!("unsure which of {} rooms this is", v.rooms.len())
+        } else {
+            v.room
+                .and_then(|from| route(&v.atlas.graph, from, s.key, v.traveller))
+                .map_or_else(|| "no route known".to_owned(), |r| describe(&r))
+        };
         Step::walk(
             s.key,
             format!(
@@ -540,39 +587,136 @@ impl Task {
         )
     }
 
-    /// The ticked stops no route reaches from the character's room (none when the room is
-    /// unknown), said once while they and the reason stay the same: "Skipping 31 stops it
-    /// cannot reach this round: the door east of Darkwood Forest, Hidden Keep cannot be
-    /// opened".
-    fn unreachable(&mut self, v: &View) -> BTreeSet<usize> {
-        let Some(from) = v.room else {
-            return BTreeSet::new();
-        };
-        let reach: HashMap<Key, u32> = distances(&v.atlas.graph, from, u32::MAX, v.traveller);
-        let out: BTreeSet<usize> = (0..self.stops.len())
-            .filter(|i| !self.skip.contains(i) && !reach.contains_key(&self.stops[*i].key))
+    /// The ticked stops no route reaches from the character's room. Unsure of the room, those
+    /// no walk leads to from any room it may be (at most [`VOTERS`] of them, as the walker
+    /// votes): being in the stop already is a guess, not a way there (C-156). None when the
+    /// room is unknown.
+    fn unreachable(&self, v: &View) -> BTreeSet<usize> {
+        let mut out: BTreeSet<usize> = (0..self.stops.len())
+            .filter(|i| !v.rooms.is_empty() && !self.skip.contains(i))
             .collect();
-        let Some(&first) = out.first() else {
+        for &from in v.rooms.iter().take(VOTERS) {
+            if out.is_empty() {
+                break;
+            }
+            let reach = distances(&v.atlas.graph, from, u32::MAX, v.traveller);
+            out.retain(|&i| {
+                let to = self.stops[i].key;
+                !reach.contains_key(&to) || (!v.certain && to == from)
+            });
+        }
+        out
+    }
+
+    /// Why no route reaches the first of the stops `out`, from the room it is sure to be in.
+    fn why_not(&self, v: &View, out: &BTreeSet<usize>) -> Option<String> {
+        let from = v.room.filter(|_| v.certain)?;
+        Some(why_unreachable(
+            &v.atlas.graph,
+            v.traveller,
+            &v.atlas.item_names,
+            from,
+            self.stops[*out.first()?].key,
+        ))
+    }
+
+    /// The stops `out` are passed by this round, said once while they and the reason stay the
+    /// same: "Skipping 31 stops it cannot reach this round: the door east of Darkwood Forest,
+    /// Hidden Keep cannot be opened". Nothing is said from a guess.
+    fn say_unreachable(&mut self, v: &View, out: &BTreeSet<usize>) {
+        if out.is_empty() {
             self.unreachable_said = None;
-            return out;
+            return;
+        }
+        let Some(why) = self.why_not(v, out) else {
+            return;
         };
         let stops = match out.len() {
             1 => "one stop".to_owned(),
             n => format!("{n} stops"),
         };
-        let why = why_unreachable(
-            &v.atlas.graph,
-            v.traveller,
-            &v.atlas.item_names,
-            from,
-            self.stops[first].key,
-        );
         let text = format!("Skipping {stops} it cannot reach this round: {why}");
         if self.unreachable_said.as_ref() != Some(&text) {
             self.notes.push(text.clone());
             self.unreachable_said = Some(text);
         }
-        out
+    }
+
+    /// Sure of its room, and no ticked stop is in reach: it stays on and waits, resting first
+    /// if HP is short, and checks again at every tick and each [`CHECK_AGAIN`].
+    fn no_stop_in_reach(&mut self, v: &View, why: &str) -> Step {
+        let entering = self.stuck_until.is_none();
+        self.phase = Phase::Waiting;
+        self.stuck_until = Some(v.now + CHECK_AGAIN);
+        let text = format!(
+            "Loop {}: no stop can be reached from here: {why}; waiting",
+            self.name
+        );
+        self.rest |= entering && v.hp.is_some_and(|hp| hp < v.rest_until());
+        if self.stuck_said.as_ref() != Some(&text) {
+            self.stuck_said = Some(text.clone());
+            return Step::wait(text).warning();
+        }
+        Step::wait(format!("Loop {}: waiting for a way to a stop", self.name))
+    }
+
+    /// Unsure which room it is in, and no leg to a stop would tell: one step by the plain exit
+    /// most of the rooms it may be in have, for the room it shows to narrow them down; on the
+    /// way it was going rather than back, and [`LEG_PAUSE`] apart. A step, not a walk: a walk
+    /// would go on to a room picked by the guess, wherever that led. `None`: not yet (the
+    /// party holds, boss fight mode moves nothing), or no such exit.
+    fn find_out(&mut self, v: &View) -> Option<Step> {
+        let last = self.find_out.as_ref();
+        if v.certain
+            || v.boss
+            || v.party.hold().is_some()
+            || last.is_some_and(|f| v.now < f.at + LEG_PAUSE)
+        {
+            return None;
+        }
+        let mut votes = [0u32; BACK.len()];
+        for &from in v.rooms.iter().take(VOTERS) {
+            for e in v.atlas.graph.edges(from) {
+                if e.kind == ExitType::Normal
+                    && e.door.is_none()
+                    && v.traveller.can_take(e)
+                    && v.shunned(e.to).is_none()
+                    && !v.atlas.finder.is_boss_lair(e.to)
+                    && let Some(n) = votes.get_mut(usize::from(e.dir))
+                {
+                    *n += 1;
+                }
+            }
+        }
+        let mut tried = last
+            .filter(|f| f.rooms == *v.rooms)
+            .map(|f| f.tried.clone())
+            .unwrap_or_default();
+        let back = last.map(|f| BACK[usize::from(f.dir)]);
+        let (dir, _) = (0u8..)
+            .zip(votes)
+            .filter(|&(_, n)| n > 0)
+            .min_by_key(|&(d, n)| (tried.contains(&d), std::cmp::Reverse(n), back == Some(d)))?;
+        tried.insert(dir);
+        self.phase = Phase::Waiting;
+        self.find_out = Some(FindOut {
+            at: v.now,
+            dir,
+            rooms: v.rooms.clone(),
+            tried,
+        });
+        Some(
+            Step::send(
+                Action::new(mm::DIRS[usize::from(dir)], Expect::RoomSeen),
+                format!(
+                    "Loop {}: going {} to find out which of {} rooms this is",
+                    self.name,
+                    dir_name(dir),
+                    v.rooms.len()
+                ),
+            )
+            .doing("finding out where it is"),
+        )
     }
 
     /// The stop at `index` is cleared (or was waited at): on to the next stop in loop order that
@@ -581,12 +725,20 @@ impl Task {
         let n = self.stops.len();
         let unreachable = self.unreachable(v);
         if !unreachable.is_empty() && unreachable.len() + self.skip.len() == n {
-            self.gave_up = Some(format!(
-                "loop {}: none of its stops can be reached from here",
-                self.name
-            ));
-            return Step::wait(format!("Loop {}: no stop can be reached", self.name));
+            if let Some(why) = self.why_not(v, &unreachable) {
+                return self.no_stop_in_reach(v, &why);
+            }
+            self.phase = Phase::Waiting;
+            return self.find_out(v).unwrap_or_else(|| {
+                Step::wait(format!(
+                    "Loop {}: unsure which of {} rooms this is; waiting a moment",
+                    self.name,
+                    v.rooms.len()
+                ))
+            });
         }
+        self.stuck_until = None;
+        self.say_unreachable(v, &unreachable);
         let mut notes = Vec::new();
         for k in 1..=n {
             let j = (self.index + k) % n;
@@ -625,6 +777,11 @@ impl Task {
                 if !self.stops[j].arena
                     && let Some(step) = self.step_out(v)
                 {
+                    self.notes.extend(notes);
+                    return step;
+                }
+                // Only a guess that it is here: standing still would not tell (C-156).
+                if let Some(step) = self.find_out(v) {
                     self.notes.extend(notes);
                     return step;
                 }
@@ -785,18 +942,30 @@ impl Mode for Task {
                 self.tries = 0;
                 self.give_ups += 1;
                 if self.give_ups >= self.give_up_after {
-                    self.gave_up = Some(format!(
-                        "loop {}: could not get to a stop {} times in a row",
-                        self.name, self.give_up_after
-                    ));
-                    return Step::wait(text);
+                    // The position may be what is wrong: placed afresh, then on round (C-156).
+                    let stops = match self.give_ups {
+                        1 => "a stop passed by".to_owned(),
+                        n => format!("{n} stops passed by in a row"),
+                    };
+                    self.give_ups = 0;
+                    self.suspect = true;
+                    self.notes.push(text);
+                    return Step::send(
+                        Action::new("look", Expect::RoomSeen),
+                        format!("Loop {}: {stops}; looking to check where it is", self.name),
+                    )
+                    .warning()
+                    .doing("checking where it is");
                 }
                 let step = self.next_leg(v);
                 self.notes.insert(0, text);
                 return step;
             }
-            if self.unreachable(v).contains(&self.index) {
-                // No route there now: passed by this round, not a failed leg.
+            if !self.ready_in(v.now, self.index).is_zero()
+                || self.unreachable(v).contains(&self.index)
+            {
+                // Passed by lately (the look after several was), or no route there now: passed
+                // by this round, not a failed leg.
                 return self.next_leg(v);
             }
             return self.leg(v, self.index);

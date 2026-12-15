@@ -558,16 +558,17 @@ async fn a_leg_that_fails_is_tried_again_only_after_a_pause() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_arena_it_cannot_get_to_waits_its_delay_and_the_bot_stops_after_three_give_ups() {
+async fn three_stops_passed_by_in_a_row_bring_one_look_and_the_loop_goes_on() {
     // The Arena the only ticked stop, every `d` toward it refused: three legs, then it is
-    // passed by and waits the stock delay (an arena has none after a kill, but a stop passed
-    // by does); after three give-ups in a row the bot stops itself with a warning. A `d`
-    // beyond the script's fails the test.
+    // passed by for five minutes. After three give-ups in a row the bot does not stop (C-156):
+    // it looks, once, to place itself afresh, says so as a warning, and goes on round.
     let (mut g, run) = ready_at(NARROW_ROAD).await;
     let tries = (LEG_TRIES * GIVE_UPS) as usize;
     for _ in 0..tries {
         g.expect("d", says("You may not enter that room while in combat."));
     }
+    g.expect("look", room(NARROW_ROAD));
+    g.expect("d", arena(&[], 35));
     g.run_loop(&[BEYOND_ARENA, SMALL_CAVERN]).await;
     let started = tokio::time::Instant::now();
     let said = g.narrated("Waiting for respawns: next in 5 m").await;
@@ -577,22 +578,31 @@ async fn an_arena_it_cannot_get_to_waits_its_delay_and_the_bot_stops_after_three
                 == "Stop 1/3 Newhaven, Arena: could not get there; passing it by this time round"),
         "{said:?}"
     );
-    let why = "Stopped: loop Newhaven: could not get to a stop 3 times in a row";
+    let why = "Loop Newhaven: 3 stops passed by in a row; looking to check where it is";
     g.narrated(why).await;
     let took = started.elapsed();
     assert!(took >= Duration::from_secs(2 * 5 * 60), "{took:?}");
+    g.narrated("Stop 1/3 cleared: nothing there").await;
     g.idle(Duration::from_secs(30 * 60)).await;
     let (seen, played) = g.close(run).await;
-    assert_eq!(played[..2], ["st", "look"]);
-    assert_eq!(played[2..], vec!["d"; tries]);
-    assert!(
-        seen.iter()
-            .any(|m| matches!(m, ToGateway::Warning { text, .. } if text == why)),
-        "{:?}",
-        notices(&seen)
-    );
-    let b = bot(&seen);
-    assert_eq!((b.state, b.task), (BotState::Stopped, None));
+    let mut want = vec!["d"; tries];
+    want.extend(["look", "d"]);
+    assert_eq!(played[2..], want);
+    let warned = seen
+        .iter()
+        .filter(|m| matches!(m, ToGateway::Warning { text, .. } if text == why))
+        .count();
+    assert_eq!(warned, 1, "{:?}", notices(&seen));
+    // The look places it afresh (C-085), as the re-sync's does.
+    let afresh = seen
+        .iter()
+        .filter(|m| {
+            matches!(m, ToGateway::PositionTrace { entry, .. }
+                if entry["kind"] == "afresh" && entry["why"] == "stops passed by")
+        })
+        .count();
+    assert_eq!(afresh, 1);
+    assert_still_on(&seen);
 }
 
 #[tokio::test(start_paused = true)]
@@ -641,9 +651,9 @@ async fn stops_it_cannot_reach_are_passed_by_each_round_without_giving_up() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_bot_stops_at_once_when_no_stop_can_be_reached() {
-    // The Arena unticked; the door to the other two will not bash open: one walked leg, and
-    // the bot stops itself (not after three give-ups).
+async fn with_no_stop_in_reach_the_bot_stays_on_and_tries_again() {
+    // The Arena unticked; the door to the other two will not bash open. The bot stays on and
+    // waits (C-156), and when the door is taken again (BLOCKED_FOR) it tries it.
     let (mut g, run) = ready_with(arena(&[], 35)).await;
     g.expect("look", arena(&[], 35));
     g.expect("n", says("The door is closed!"));
@@ -651,15 +661,159 @@ async fn the_bot_stops_at_once_when_no_stop_can_be_reached() {
         g.expect("bash n", says("Your attempts to bash through fail!"));
     }
     g.run_loop(&[ARENA]).await;
-    let why = "Stopped: loop Newhaven: none of its stops can be reached from here";
+    let why = "Loop Newhaven: no stop can be reached from here: the door north of Newhaven, \
+               Arena would not open; waiting";
     g.narrated(why).await;
+    let started = tokio::time::Instant::now();
+    g.narrated("Loop Newhaven: to stop 3/3 Small Cavern (2 steps, one door)")
+        .await;
+    g.freeze();
+    let took = started.elapsed();
+    assert!(
+        took >= Duration::from_secs(9 * 60) && took <= Duration::from_secs(12 * 60),
+        "{took:?}"
+    );
+    let (seen, _) = g.close(run).await;
+    assert_still_on(&seen);
+}
+
+/// Still running its loop, and never said it stopped.
+fn assert_still_on(seen: &[ToGateway]) {
+    let b = bot(seen);
+    assert_eq!(b.state, BotState::Running);
+    assert!(b.task.is_some(), "the loop is kept");
+    let said = notices(seen);
+    assert!(!said.iter().any(|s| s.starts_with("Stopped:")), "{said:?}");
+}
+
+// The Plaster Hallway of Riley's loop (C-156): nine rooms of that name show "north, south",
+// and only 12:2154 has a way to the loop's stops.
+const HALL_NORTH: Key = (12, 2153);
+const HALL: Key = (12, 2154);
+const HALL_SOUTH: Key = (12, 2155);
+const HALL_WEST: Key = (12, 2156);
+/// A room on the far side of the Iron Door, and its neighbour, one of the nine look-alikes.
+const BEHIND_DOOR: Key = (12, 2124);
+const LOOK_ALIKE: Key = (12, 2129);
+
+/// The loop of `stops` in the Plaster Hallway, run from `HALL_NORTH`, where the belief is sure,
+/// while the character is in `really`: the re-sync's `look` shows that room, and the game
+/// walks the map from it.
+async fn in_the_hallway(stops: &[Key], really: Key) -> (Game, Run) {
+    let (mut g, run) = Game::start(SessionState::Realm, HALL_NORTH).await;
+    g.pipelining = true;
+    g.idle(Duration::from_secs(20)).await;
+    g.send(ToClient::SaveLoop {
+        session: ID.into(),
+        name: "Hall".into(),
+        base: None,
+        stops: stops.iter().map(|&k| key(k)).collect(),
+    })
+    .await;
+    g.expect("st", status(35));
+    g.expect("look", room(really));
+    g.map_at = Some(really);
+    g.send(ToClient::RunLoop {
+        session: ID.into(),
+        id: "custom:hall".into(),
+        skip: None,
+    })
+    .await;
+    g.narrated("Running loop Hall: re-syncing").await;
+    (g, run)
+}
+
+#[tokio::test(start_paused = true)]
+async fn unsure_of_its_room_the_bot_walks_and_the_loop_goes_on() {
+    // Riley's case: the lowest-numbered of the nine rooms has no way to any stop.
+    let (mut g, run) = in_the_hallway(&[HALL_WEST, HALL_SOUTH], HALL).await;
+    let said = g.narrated("Stop 1/2 cleared: nothing there").await;
+    assert!(
+        !said
+            .iter()
+            .any(|s| s.contains("cannot reach") || s.contains("can be reached")),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .any(|s| s.contains("unsure which of 9 rooms this is")),
+        "{said:?}"
+    );
+    g.freeze();
+    let (seen, played) = g.close(run).await;
+    assert_eq!(played[2..4], ["s", "sw"]);
+    assert_still_on(&seen);
+}
+
+#[tokio::test(start_paused = true)]
+async fn unsure_whether_it_is_at_its_only_stop_the_bot_walks_to_find_out() {
+    // The one stop is one of the nine rooms: no walk leads to it from any of the others, and
+    // standing still would never tell which room this is.
+    let (mut g, run) = in_the_hallway(&[HALL], HALL).await;
+    g.narrated("Stop 1/1 cleared: nothing there").await;
+    g.freeze();
+    let (seen, played) = g.close(run).await;
+    // One step tells, and one leads back.
+    assert_eq!(played.len(), 4, "{played:?}");
+    assert_still_on(&seen);
+}
+
+#[tokio::test(start_paused = true)]
+async fn behind_a_keyed_door_it_waits_fights_and_goes_once_it_has_the_key() {
+    let (mut g, run) = in_the_hallway(&[HALL_WEST, HALL_SOUTH], BEHIND_DOOR).await;
+    let waiting = |s: &String| s.starts_with("Loop Hall: no stop can be reached from here: ");
+    let why = g
+        .until(|m| match m {
+            ToGateway::Warning { text, .. } if waiting(text) => Some(text.clone()),
+            _ => None,
+        })
+        .await;
+    assert!(why.ends_with("; waiting"), "{why}");
+    g.idle(Duration::from_secs(10 * 60)).await;
+    // A monster that walks in and attacks is fought.
+    g.expect("a rat", line(ENGAGED, 35));
+    g.output(&line("The large giant rat lunges at you!", 33))
+        .await;
+    g.narrated("Fight: large giant rat").await;
+    g.expect("look", room(BEHIND_DOOR));
+    g.output(&kill(35)).await;
+    g.idle(Duration::from_secs(30 * 60)).await;
+    // The key in hand, it goes at once.
+    let got = tokio::time::Instant::now();
+    g.freeze();
+    g.output(&says("You have the following keys:  stone hand."))
+        .await;
+    g.until(|m| match m {
+        ToGateway::Notice { text, .. } if text.starts_with("Loop Hall: to stop ") => Some(()),
+        _ => None,
+    })
+    .await;
+    assert!(
+        got.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        got.elapsed()
+    );
+    let (seen, played) = g.close(run).await;
+    // Nothing walked before it, and the reason said once, the fight between.
+    assert_eq!(played[2..], ["a rat", "look"]);
+    assert_eq!(notices(&seen).iter().filter(|s| waiting(s)).count(), 1);
+    assert_still_on(&seen);
+}
+
+#[tokio::test(start_paused = true)]
+async fn in_a_look_alike_with_no_way_to_a_stop_it_walks_then_waits() {
+    // Really on the far side of the Iron Door: the walk narrows the belief to there, and only
+    // then is no stop in reach.
+    let (mut g, run) = in_the_hallway(&[HALL_WEST, HALL_SOUTH], LOOK_ALIKE).await;
+    g.until(|m| match m {
+        ToGateway::Warning { text, .. } if text.contains("no stop can be reached") => Some(()),
+        _ => None,
+    })
+    .await;
     g.idle(Duration::from_secs(30 * 60)).await;
     let (seen, played) = g.close(run).await;
-    let mut want = vec!["n".to_owned()];
-    want.extend((0..arena_door_bashes(true)).map(|_| "bash n".to_owned()));
-    assert_eq!(played[2..], want);
-    let b = bot(&seen);
-    assert_eq!((b.state, b.task), (BotState::Stopped, None));
+    assert_eq!(played[2..], ["s"]);
+    assert_still_on(&seen);
 }
 
 #[tokio::test(start_paused = true)]

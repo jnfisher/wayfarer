@@ -272,16 +272,34 @@ fn room_name(atlas: &Atlas, k: Key) -> String {
 /// candidates, that are planned again rather than counted as lost (C-084). The Dragon's Teeth
 /// Hills are 931 rooms of one name with 54 exit layouts between them.
 pub const MAX_UNSURE_MOVES: u32 = 20;
+/// How a walk that starts goes.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Start {
+    /// The moves are pipelined.
+    pub pipelined: bool,
+    /// Unsure of the room, the first step is voted among the candidates from the start (a
+    /// loop's leg, C-156), not planned from the lowest of them.
+    pub voted: bool,
+}
+
 /// Candidates a walk's first step is voted among, at most (C-084).
-const VOTERS: usize = 16;
+pub(crate) const VOTERS: usize = 16;
 
 /// The room to plan a walk again to `to` from: the believed room when it is certain; else the
 /// first of `near` still a candidate (where the walk was: a refused move or a phrase that was
 /// only speech left it there); else, among several look-alike candidates (C-084), the one whose
 /// route's first step most of them share, so the first move is right for most of them and the
 /// room it reaches narrows them (rather than the lowest-numbered candidate's, right for one).
-/// `None`: the position is unknown.
-fn origin(pos: &Position, atlas: &Atlas, to: Key, lair: Option<Key>, near: &[Key]) -> Option<Key> {
+/// `None`: the position is unknown. With `moving` (a walk that starts, C-156) a candidate that
+/// is `to` itself has no vote: "already there" is a guess, and a step tells.
+fn origin(
+    pos: &Position,
+    atlas: &Atlas,
+    to: Key,
+    lair: Option<Key>,
+    near: &[Key],
+    moving: bool,
+) -> Option<Key> {
     let cands = pos.belief.candidates();
     if cands.len() <= 1 {
         return pos.best();
@@ -290,7 +308,7 @@ fn origin(pos: &Position, atlas: &Atlas, to: Key, lair: Option<Key>, near: &[Key
         return Some(k);
     }
     let mut votes: Vec<(String, u32, Key)> = Vec::new();
-    for &c in cands.iter().take(VOTERS) {
+    for &c in cands.iter().take(VOTERS).filter(|&&c| !moving || c != to) {
         let Some(r) = route_within(&atlas.graph, c, to, &pos.traveller, |k| Some(k) != lair) else {
             continue;
         };
@@ -492,7 +510,7 @@ impl Walker {
     }
 
     /// A walk to `to`. `busy`: an action of the walk in progress is in flight; the new walk
-    /// starts when it is done. It pipelines the moves when `pipelined`, and stops one room
+    /// starts when it is done. It goes as `start` says, and stops one room
     /// short of `to` when `short` and `to` is a boss lair (docs/brain.md "Go to").
     pub fn start_with(
         &mut self,
@@ -500,7 +518,7 @@ impl Walker {
         atlas: &Atlas,
         to: Key,
         busy: bool,
-        pipelined: bool,
+        start: Start,
         short: bool,
     ) -> Next {
         let mut next = Next::default();
@@ -518,7 +536,12 @@ impl Walker {
             next.route_changed = true;
         }
         let name = room_name(atlas, to);
-        let Some(from) = pos.best() else {
+        let from = if start.voted {
+            origin(pos, atlas, to, None, &[], true)
+        } else {
+            pos.best()
+        };
+        let Some(from) = from else {
             next.warning(format!("Not walking to {name}: the position is unknown"));
             return next;
         };
@@ -598,7 +621,7 @@ impl Walker {
             unsure_moves: 0,
             guessed: !pos.belief.certain(),
             stopping: None,
-            pipelined,
+            pipelined: start.pipelined,
             ahead: false,
             void: None,
             purchase,
@@ -1083,7 +1106,7 @@ impl Walker {
     /// walk's arrival counts: the old one was replaced.
     fn then_start(&mut self, pos: &mut Position, atlas: &Atlas, mut next: Next) -> Next {
         if let Some((to, short)) = self.then.take() {
-            let started = self.start_with(pos, atlas, to, false, false, short);
+            let started = self.start_with(pos, atlas, to, false, Start::default(), short);
             next.action = started.action;
             next.says.extend(started.says);
             next.route_changed = true;
@@ -1266,7 +1289,7 @@ impl Walk {
             .map(|s| s.from)
             .into_iter()
             .collect();
-        let Some(from) = origin(pos, atlas, self.to, lair, &near) else {
+        let Some(from) = origin(pos, atlas, self.to, lair, &near, false) else {
             // In a room the map lacks (a player's house): say which.
             return Err(match pos.title.as_deref() {
                 Some(t) if atlas.graph.rooms_named(t).is_empty() => {
