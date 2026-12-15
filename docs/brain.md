@@ -354,6 +354,16 @@ progress (after the move in flight).
   looks for one every 10 s ("Lost in the dark: looking for a room it can see", else "Waiting:
   lost in the dark") and still fights back, heals and rests. The player can walk it by hand.
   Sasha sent `n` from the wrong Redstone Tunnel once a second for two minutes (2026-11-21).
+  Unsure which of several rooms it is in, the refusal only rules out those with that exit, and
+  the walk is planned again from the rest ("Replanned (no exit `d`: not where it was
+  thought)"); it is lost when none is left (C-155).
+- **A move never answered** (C-155): no room, darkness or refusal within the 5 s. It is
+  forgotten, so nothing shown later completes it. Whether it went is not known: the belief
+  holds both the room it was sent from and the room it leads to, leaning to the first, until a
+  room seen, a move or a refusal tells them apart. The same goes for a step of Flee's.
+- **Blind**: "You are blind." in place of a room completes the move, as a dark room does
+  (C-108). "You are blind!" is the blindness landing and says nothing of a room: it completes
+  no move (C-155), and only makes the character blind.
 - **A room the map lacks** (C-053). A room shown whole (title and `Obvious exits`) whose title
   no room of the pack has, a player's house ("Shop White House Room"), leaves the position
   unknown: the walk stops ("…; in Shop White House Room, a room not on the map") and the next
@@ -411,6 +421,10 @@ The brain sends `position_trace` entries, and the gateway writes them to the cha
   (`n,sw`), `how` the belief moved (`followed`, `relocated`, `anywhere`, `near`,
   `near_by_name`, `anywhere_by_name`, `exits`, `dark`, `not_a_title`, `not_on_map`), `count`
   of candidates, and the first 8 `cands` (`2/190`).
+- `unanswered`: a move the game never answered was forgotten (C-155): `move`, and the belief's
+  `count` and `cands` with both rooms in it.
+- `no_exit`: a refusal where the character cannot see ruled out some of several candidates
+  (C-155): `move`, and the `count` and `cands` left.
 - `lost`: the belief was given up (`why`: a move was refused in the dark, C-128).
 - `afresh`: the next room is placed afresh (`why`: `re-sync`).
 - `plan`: a walk's route: `why` (`start`, or the replan's reason), `from`, `to`, `steps`,

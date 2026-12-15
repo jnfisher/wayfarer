@@ -594,7 +594,9 @@ fn death_and_conditions() {
     assert_eq!(example("st_poisoned"), GameEvent::Poisoned);
     assert_eq!(example("poison_tick"), GameEvent::PoisonTick);
     assert_eq!(example("cured_paid"), GameEvent::Cured);
-    assert_eq!(example("blind"), GameEvent::Blind);
+    assert_eq!(example("blind"), GameEvent::Blind { landed: false });
+    // The blindness landing, not a room (C-155).
+    assert_eq!(line("You are blind!"), [GameEvent::Blind { landed: true }]);
     // A move refused while knocked flat or stunned (C-082).
     for name in ["stunned", "cant_move"] {
         assert_eq!(

@@ -1639,3 +1639,83 @@ async fn relocations_carry_over_walks_from_one_believed_room() {
     let (_, played) = g.close(run).await;
     assert_eq!(played, ["w", "look", "w", "w"]);
 }
+
+/// Every position log entry of `kind` the brain sent.
+fn traces_of(seen: &[ToGateway], kind: &str) -> Vec<serde_json::Value> {
+    seen.iter()
+        .filter_map(|m| match m {
+            ToGateway::PositionTrace { entry, .. } if entry["kind"] == kind => Some(entry.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// C-155: Riley's `s` got no answer (a hold landed in the same round), and the blind cast on her
+/// half a minute later ("You are blind!") was read as that move's room, too dark to see. The
+/// move is forgotten when its time runs out: she is in the room it went from or the one it led
+/// to, and a blind spell landing is no room.
+#[tokio::test(start_paused = true)]
+async fn a_move_never_answered_is_not_completed_by_a_blind_spell_landing() {
+    let (mut g, run) = Game::start(SessionState::Realm, VILLAGE_ENTRANCE).await;
+    g.expect("w", says("Your legs are paralyzed!"));
+    g.walk_to(NARROW_PATH).await;
+    g.walk_narrated("Stopped walking: no answer to `w`").await;
+    g.freeze();
+    g.output(&says("Short saracen zealot casts blind on you!"))
+        .await;
+    g.output(&says("You are blind!")).await;
+    let pos = g.position().await;
+    assert_eq!(
+        (pos.room, pos.candidates),
+        (Some(VILLAGE_ENTRANCE.1), 2),
+        "where it was, or where the move led"
+    );
+    let (seen, _) = g.close(run).await;
+    let rooms = traces_of(&seen, "room");
+    assert!(rooms.iter().all(|t| t["move"].is_null()), "{rooms:?}");
+    assert_eq!(traces_of(&seen, "unanswered").len(), 1);
+    assert!(
+        as_ui_sees(&seen)
+            .statuses
+            .iter()
+            .flatten()
+            .any(|s| s == "blind"),
+        "blind all the same"
+    );
+}
+
+/// C-155: a blind spell landing with a move in flight is not that move's room; the room that
+/// comes after it ("You are blind.") is. With none in flight it moves nothing.
+#[tokio::test(start_paused = true)]
+async fn a_blind_spell_landing_is_no_room() {
+    let (mut g, run) = Game::start(SessionState::Realm, VILLAGE_ENTRANCE).await;
+    g.output(&says("You are blind!")).await;
+    let pos = g.position().await;
+    assert_eq!((pos.room, pos.candidates), (Some(VILLAGE_ENTRANCE.1), 1));
+    g.typed("w").await;
+    g.output(&says("You are blind!")).await;
+    let pos = g.position().await;
+    assert_eq!((pos.room, pos.candidates), (Some(VILLAGE_ENTRANCE.1), 1));
+    g.output(&says("You are blind.")).await;
+    let pos = g.position().await;
+    assert_eq!((pos.room, pos.candidates), (Some(NARROW_PATH.1), 1));
+    g.close(run).await;
+}
+
+/// C-155: in the light, the next room seen after an unanswered move places the character,
+/// whether the move went or not.
+#[tokio::test(start_paused = true)]
+async fn after_an_unanswered_move_the_next_room_seen_places_it() {
+    for at in [VILLAGE_ENTRANCE, NARROW_PATH] {
+        let (mut g, run) = Game::start(SessionState::Realm, VILLAGE_ENTRANCE).await;
+        g.expect("w", says("Your legs are paralyzed!"));
+        g.walk_to(NARROW_PATH).await;
+        g.walk_narrated("Stopped walking: no answer to `w`").await;
+        g.freeze();
+        assert_eq!(g.position().await.candidates, 2);
+        g.output(&room(at)).await;
+        let pos = g.position().await;
+        assert_eq!((pos.room, pos.candidates), (Some(at.1), 1));
+        g.close(run).await;
+    }
+}

@@ -1,5 +1,6 @@
 # KB changelog
 
+- **2026-12-15**: `recovery.md` "Light and darkness": "You are blind." stands in place of a room (the move went), "You are blind!" is the blindness landing and says nothing of a room; a move typed just before a hold lands in the same round can get no answer at all [C live silver-mirror 2026-12-15] (wayfarer C-155).
 - **2026-12-14**: `recovery.md` "Light and darkness": blindness (Blind User, 107) does not stop an attack by name in any version of the game; it costs −10 to-hit and −10 defence, and auto-combat swings on blind [C quicksilver `commands/combat.rs`, `fighter.rs`; F live silver-mirror 2026-12-14; F John] (wayfarer C-154).
 - **2026-12-14**: `spells.md` Casting: an area spell's auto-combat outlives its kills; with a monster left, the next attack typed is answered `*Combat Off*`, then `*Combat Engaged*` [C live, quicksilver 1.20] (wayfarer C-153).
 - **2026-12-10**: `quicksilver-1.20.md` "GUARD": `guard` leaves a fight as it is [C source, F John]; `grouping.md`: a rank change does nothing to a fight on quicksilver [C source] (wayfarer C-151).

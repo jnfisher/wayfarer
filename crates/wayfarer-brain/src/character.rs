@@ -241,7 +241,7 @@ impl Character {
             }
             GameEvent::Poisoned | GameEvent::PoisonTick => self.status("poisoned"),
             GameEvent::Cured => self.clear_status("poisoned"),
-            GameEvent::Blind => self.status("blind"),
+            GameEvent::Blind { .. } => self.status("blind"),
             GameEvent::Inventory { coins, items } => {
                 let carried = coins
                     .iter()
@@ -437,7 +437,7 @@ mod tests {
     fn the_status_screen_resets_statuses() {
         let mut c = Character::new();
         c.apply(&GameEvent::PoisonTick);
-        c.apply(&GameEvent::Blind);
+        c.apply(&GameEvent::Blind { landed: true });
         assert_eq!(
             c.snapshot().statuses,
             Some(vec!["poisoned".into(), "blind".into()])

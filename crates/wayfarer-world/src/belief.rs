@@ -60,6 +60,8 @@ pub struct Belief {
     cands: BTreeSet<Key>,
     /// The last non-empty candidates, to widen from when a move left none.
     last: BTreeSet<Key>,
+    /// The likelier of the candidates, when something says so ([`Belief::unanswered`]).
+    lean: Option<Key>,
 }
 
 impl Belief {
@@ -77,6 +79,7 @@ impl Belief {
         Belief {
             last: cands.clone(),
             cands,
+            lean: None,
         }
     }
 
@@ -92,9 +95,14 @@ impl Belief {
         self.cands.len() == 1
     }
 
-    /// The lowest key among the candidates.
+    /// The candidate the belief leans to: where it was before a move never answered.
+    pub fn lean(&self) -> Option<Key> {
+        self.lean
+    }
+
+    /// The candidate the belief leans to, if any; else the lowest key among them.
     pub fn best(&self) -> Option<Key> {
-        self.cands.first().copied()
+        self.lean.or_else(|| self.cands.first().copied())
     }
 
     pub fn contains(&self, key: Key) -> bool {
@@ -114,6 +122,7 @@ impl Belief {
         if !cands.is_empty() {
             self.last = cands.clone();
         }
+        self.lean = self.lean.filter(|k| cands.contains(k));
         self.cands = cands;
     }
 
@@ -154,7 +163,7 @@ impl Belief {
         if all.is_empty() {
             if exits.is_some() {
                 // A whole room the pack does not have: nowhere it knows.
-                self.cands.clear();
+                self.set(BTreeSet::new());
                 return How::NotOnMap;
             }
             // Otherwise no room has that name: not a title after all.
@@ -208,13 +217,28 @@ impl Belief {
     /// A move was typed and the game took it: every candidate follows the exit that
     /// `command` takes from it; candidates with no such exit drop out.
     pub fn moved(&mut self, graph: &RoomGraph, command: &str) {
+        let lean = self.lean.and_then(|k| {
+            let mut edges = graph.edges(k).iter();
+            edges.find(|e| e.taken_by(command)).map(|e| e.to)
+        });
         let next = self
             .cands
             .iter()
             .flat_map(|&k| graph.edges(k).iter().filter(|e| e.taken_by(command)))
             .map(|e| e.to)
             .collect();
+        self.lean = lean;
         self.set(next);
+    }
+
+    /// A move was typed and the game never answered it (C-155): whether it went is not known,
+    /// so the rooms it led to join the candidates. The belief leans to where it was.
+    pub fn unanswered(&mut self, graph: &RoomGraph, command: &str) {
+        let was = self.best();
+        let mut went = self.clone();
+        went.moved(graph, command);
+        self.set(&self.cands | &went.cands);
+        self.lean = was;
     }
 
     /// The game refused a move: the exits `command` would take from the candidates, to mark

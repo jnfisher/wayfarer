@@ -140,6 +140,112 @@ async fn a_blind_character_walks_its_loop_on() {
     assert_eq!(bot(&seen).state, BotState::Running);
 }
 
+/// C-155: Riley's night on the zealots' loop. Blind, her step got no answer (a hold landed in
+/// the same round), a blind was cast on her mid-fight, and the loop went on from one room past
+/// where she stood, to "no exit" and lost. Now the unanswered step leaves her where she was as
+/// far as the bot can tell, and the loop takes that step again when the hold ends.
+#[tokio::test(start_paused = true)]
+async fn blind_a_step_never_answered_leaves_the_loop_on_the_room_it_stands_in() {
+    let (mut g, run) = ready_with(room(NARROW_ROAD)).await;
+    g.expect("look", says("You are blind."));
+    // The step to the Arena: the hold lands, and nothing says whether it went. It did not.
+    g.expect(
+        "d",
+        format!(
+            "{}{}",
+            says("Large giant rat casts hold person on you!"),
+            says("Your legs are paralyzed!")
+        ),
+    );
+    g.run_loop(&[SMALL_CAVERN]).await;
+    g.narrated("Stopped walking: no answer to `d`").await;
+    g.expect("a rat", line(ENGAGED, 35));
+    g.output(&line("The large giant rat lunges at you!", 33))
+        .await;
+    g.narrated("Fight: large giant rat").await;
+    g.output(&line("Short giant rat casts blind on you!", 33))
+        .await;
+    g.output(&line("You are blind!", 33)).await;
+    // Still in the Narrow Road, above the Arena: held a moment more, then the step again.
+    g.expect("d", says("You can't seem to move anywhere!"));
+    g.expect("d", says("You are blind."));
+    g.output(&kill(35)).await;
+    let said = g.narrated("Arrived: Newhaven, Arena").await;
+    g.freeze();
+    assert!(!said.iter().any(|s| s.contains("lost")), "{said:?}");
+    let pos = g.position().await;
+    assert_eq!((pos.room, pos.candidates), (Some(ARENA.1), 1));
+    let (seen, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "d", "a rat", "d", "d"]);
+    assert_eq!(bot(&seen).state, BotState::Running);
+}
+
+/// C-155: the same, but the unanswered step did go. Taken again, it is refused ("no exit"),
+/// which says it was the other of the two rooms held: the bot is not lost, it is there.
+#[tokio::test(start_paused = true)]
+async fn blind_a_step_never_answered_that_went_is_found_out_by_the_refusal() {
+    let (mut g, run) = ready_with(room(NARROW_ROAD)).await;
+    g.expect("look", says("You are blind."));
+    g.expect("d", says("Your legs are paralyzed!"));
+    g.expect("d", says("There is no exit in that direction!"));
+    g.run_loop(&[SMALL_CAVERN]).await;
+    let said = g.narrated("Arrived: Newhaven, Arena").await;
+    g.freeze();
+    assert!(!said.iter().any(|s| s.contains("lost")), "{said:?}");
+    let pos = g.position().await;
+    assert_eq!((pos.room, pos.candidates), (Some(ARENA.1), 1));
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "d", "d"]);
+}
+
+/// C-155 with C-156's vote: a loop's leg begun again after an unanswered step goes from the room
+/// the step was sent from, though the room it leads to has the lower number.
+#[tokio::test(start_paused = true)]
+async fn blind_the_leg_after_an_unanswered_step_goes_from_where_it_was() {
+    let clock = FixedClock(std::time::UNIX_EPOCH + Duration::from_secs(T0));
+    let brain = Brain::new(world(), std::sync::Arc::new(clock), None)
+        .with_settings(test_settings(""))
+        .with_store(Store::in_memory().unwrap());
+    let (mut g, run) = Game::start_brain(SessionState::Realm, arena(&[], 35), brain).await;
+    g.pipelining = true;
+    g.idle(Duration::from_secs(20)).await;
+    g.send(ToClient::SaveLoop {
+        session: ID.into(),
+        name: "Gate".into(),
+        base: None,
+        stops: vec![key(VILLAGE_ENTRANCE)],
+    })
+    .await;
+    g.expect("st", status(35));
+    g.expect("look", says("You are blind."));
+    // Pipelined: the hold takes both.
+    g.expect("u", says("Your legs are paralyzed!"));
+    g.expect("e", PROMPT);
+    g.send(ToClient::RunLoop {
+        session: ID.into(),
+        id: "custom:gate".into(),
+        skip: None,
+    })
+    .await;
+    g.until(|m| match m {
+        ToGateway::Warning { text, .. } | ToGateway::Notice { text, .. } => {
+            text.starts_with("Stopped walking").then_some(())
+        }
+        _ => None,
+    })
+    .await;
+    g.freeze();
+    let before = g.seen.len();
+    let next = g
+        .until(|m| match m {
+            ToGateway::InputLine { text, .. } if is_direction(text) => Some(text.clone()),
+            _ => None,
+        })
+        .await;
+    assert_eq!(next, "u", "{:?}", notices(&g.seen[before..]));
+    g.close(run).await;
+}
+
 /// C-108: blind with a fight going on in the room (a party mate's blow heard), the loop does not
 /// walk away from it: the bot stays (John, 2026-11-16, Penny and Lexi blinded together by a
 /// nanati's bubble of darkness), and attacks the monster it heard named, which goes blind

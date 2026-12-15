@@ -354,7 +354,11 @@ pub enum GameEvent {
     Cured,
     /// `poison_tick`: `You feel ill.`
     PoisonTick,
-    Blind,
+    /// `blind`: `You are blind.` in place of a room (a move, a `look`), or `You are blind!` as
+    /// the blindness lands on the character (`landed`), which says nothing of a room (C-155).
+    Blind {
+        landed: bool,
+    },
     Stunned,
 
     /// `room_items`: `You notice 9 copper farthings, torch here.`: the coins on the floor, by
@@ -1097,7 +1101,9 @@ impl GameEvent {
             "st_poisoned" => G::Poisoned,
             "cured_paid" => G::Cured,
             "poison_tick" => G::PoisonTick,
-            "blind" => G::Blind,
+            "blind" => G::Blind {
+                landed: ev.line.trim_end().ends_with('!'),
+            },
             "room_items" => {
                 let (coins, items) = parse_carrying(ev.text("items").unwrap_or_default());
                 // A corpse (1.20.7) lies among the items as `Kasimir's corpse`: not a thing to

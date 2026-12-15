@@ -4832,6 +4832,11 @@ impl Session {
             && let Some(atlas) = self.atlas.clone()
         {
             tracing::debug!(session = %self.id, cmd = %action.command, ?outcome, "action done");
+            // Whoever sent it (the walker, a flee): a move with no answer is in flight no more.
+            if outcome == Outcome::TimedOut {
+                self.position.unanswered(&atlas, &action.command);
+                self.flush_traces(out);
+            }
             match self.owner.take() {
                 Some(Owner::Errand) => {
                     if let Some(errand) = &mut self.errand {

@@ -420,7 +420,7 @@ impl Mode for Fight {
             GameEvent::NoEffect => self.refused(true),
             // Blind: the refusals that came before it knew (Lexi, 2026-11-11: "You do not see
             // shaman here!", then "You are blind.") were the blindness too.
-            GameEvent::Blind => {
+            GameEvent::Blind { .. } => {
                 if !self.blind {
                     tracing::info!(unskipped = ?self.skip, "blind: nothing is skipped until it sees again");
                 }
