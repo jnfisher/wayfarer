@@ -95,6 +95,11 @@ impl Belief {
         self.cands.len() == 1
     }
 
+    /// The candidate the belief leans to: where it was before a move never answered.
+    pub fn lean(&self) -> Option<Key> {
+        self.lean
+    }
+
     /// The candidate the belief leans to, if any; else the lowest key among them.
     pub fn best(&self) -> Option<Key> {
         self.lean.or_else(|| self.cands.first().copied())

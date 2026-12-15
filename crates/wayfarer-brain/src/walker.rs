@@ -307,6 +307,10 @@ fn origin(
     if let Some(&k) = near.iter().find(|k| cands.contains(k)) {
         return Some(k);
     }
+    // After a move never answered, the room it was sent from, not a vote (C-155).
+    if let Some(k) = pos.belief.lean().filter(|&k| !moving || k != to) {
+        return Some(k);
+    }
     let mut votes: Vec<(String, u32, Key)> = Vec::new();
     for &c in cands.iter().take(VOTERS).filter(|&&c| !moving || c != to) {
         let Some(r) = route_within(&atlas.graph, c, to, &pos.traveller, |k| Some(k) != lair) else {

@@ -198,6 +198,54 @@ async fn blind_a_step_never_answered_that_went_is_found_out_by_the_refusal() {
     assert_eq!(played, ["st", "look", "d", "d"]);
 }
 
+/// C-155 with C-156's vote: a loop's leg begun again after an unanswered step goes from the room
+/// the step was sent from, though the room it leads to has the lower number.
+#[tokio::test(start_paused = true)]
+async fn blind_the_leg_after_an_unanswered_step_goes_from_where_it_was() {
+    let clock = FixedClock(std::time::UNIX_EPOCH + Duration::from_secs(T0));
+    let brain = Brain::new(world(), std::sync::Arc::new(clock), None)
+        .with_settings(test_settings(""))
+        .with_store(Store::in_memory().unwrap());
+    let (mut g, run) = Game::start_brain(SessionState::Realm, arena(&[], 35), brain).await;
+    g.pipelining = true;
+    g.idle(Duration::from_secs(20)).await;
+    g.send(ToClient::SaveLoop {
+        session: ID.into(),
+        name: "Gate".into(),
+        base: None,
+        stops: vec![key(VILLAGE_ENTRANCE)],
+    })
+    .await;
+    g.expect("st", status(35));
+    g.expect("look", says("You are blind."));
+    // Pipelined: the hold takes both.
+    g.expect("u", says("Your legs are paralyzed!"));
+    g.expect("e", PROMPT);
+    g.send(ToClient::RunLoop {
+        session: ID.into(),
+        id: "custom:gate".into(),
+        skip: None,
+    })
+    .await;
+    g.until(|m| match m {
+        ToGateway::Warning { text, .. } | ToGateway::Notice { text, .. } => {
+            text.starts_with("Stopped walking").then_some(())
+        }
+        _ => None,
+    })
+    .await;
+    g.freeze();
+    let before = g.seen.len();
+    let next = g
+        .until(|m| match m {
+            ToGateway::InputLine { text, .. } if is_direction(text) => Some(text.clone()),
+            _ => None,
+        })
+        .await;
+    assert_eq!(next, "u", "{:?}", notices(&g.seen[before..]));
+    g.close(run).await;
+}
+
 /// C-108: blind with a fight going on in the room (a party mate's blow heard), the loop does not
 /// walk away from it: the bot stays (John, 2026-11-16, Penny and Lexi blinded together by a
 /// nanati's bubble of darkness), and attacks the monster it heard named, which goes blind
