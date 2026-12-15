@@ -1072,18 +1072,34 @@ stop it is at or walking to, and the stops it passes by.
   than it began (a leg that got closer is progress whatever stopped it, C-091), is given up: the stop is passed by this time round, with a
   warning-like notice ("Stop 2/3 Dungeon, Entrance: could not get there; passing it by this time
   round"). A stop passed by (a leg that would not get there, a monster to keep away from, a
-  stalemate) is left alone for five minutes (`PASSED_FOR`) before the bot tries it again. Three stops passed by in a row, with no stop reached and nothing
-  killed between, and the bot stops itself with a warning ("Stopped: loop Newhaven: could not
-  get to a stop 3 times in a row").
+  stalemate) is left alone for five minutes (`PASSED_FOR`) before the bot tries it again.
+  Three stops passed by in a row (`bot.give_ups`), with no stop reached and nothing killed
+  between, and the bot doubts its position: it sends one `look`, which places the room afresh,
+  with a warning ("Loop Newhaven: 3 stops passed by in a row; looking to check where it is"),
+  and goes on round; the count starts again.
 - **Stops it cannot reach**: a ticked stop no route reaches from where the character is (behind
   a door it cannot open or that would not bash open, past a hidden exit it does not know) is
   passed by this round with no leg, and does not count towards the three above: those are
   for walks that keep failing. It is tried again next round (a door seen open, an exit found).
   The first round that skips them says how many and why, once while that stays the same:
   "Skipping 2 stops it cannot reach this round: the door north of Newhaven, Arena would not
-  open" (or "... cannot be opened", "the hidden exit north of ... is not known"). With no ticked
-  stop reachable at all the bot stops itself at once: "Stopped: loop Newhaven: none of its
-  stops can be reached from here".
+  open" (or "... cannot be opened", "the hidden exit north of ... is not known").
+- **A loop never stops itself** (C-156; John, 2026-12-15: a bot in a loop should "continue to try
+  to move and figure out where it is"; Riley's stopped over a guess and stood eight hours among
+  zealots with the bot off). Sure of its room and with no ticked stop in reach, the bot stays on:
+  it says why once, as a warning ("Loop Newhaven: no stop can be reached from here: the door
+  north of Newhaven, Arena would not open; waiting"), fights, rests and blesses where it is, and
+  checks again every minute and whenever the game shows something (a door, a key, another room).
+  What ends a loop is the player, a hang-up or log-off, death, and a party leader's stop when a
+  member is lost or does not catch up. (`run_loop` itself still refuses a loop with no way to
+  any ticked stop: "Not running loop ...".)
+- **Unsure of its room** (several rooms fit what it saw): a stop counts as out of reach only when
+  none of the rooms it may be has a route to it (the first 16 are asked), and nothing is said of
+  it. The leg's first step is the one most of them share ("Loop Hall: to stop 1/2 Plaster Hallway
+  (unsure which of 9 rooms this is)"), and the rooms on the way narrow them down. When no leg
+  would tell (no way to a stop from any, or the only stop is one it may already be in), it takes
+  one step at a time by a plain exit most of them have, 5 s apart ("Loop Hall: going south to
+  find out which of 9 rooms this is").
 - **Pipelining**: on a leg, with the belief sure of the room and the character known to be out of
   combat, the next plain move (a direction, no door on it or on the move in flight) goes ahead
   of the move in flight, as MegaMud ran paths: two moves in flight at most, each confirmed by
@@ -1258,7 +1274,7 @@ rest_until_hp = 92
 | `movement.search_limit` | 300 | 1–1000 | Searches for a hidden exit before the walker gives it up |
 | `bot.passed_by_minutes` | 5 | 1–120 | How long a loop stop the bot passed by is left alone |
 | `bot.leg_tries` | 3 | 1–10 | Walks to one loop stop that end elsewhere before it is passed by |
-| `bot.give_ups` | 3 | 1–20 | Stops passed by in a row before the bot stops itself |
+| `bot.give_ups` | 3 | 1–20 | Stops passed by in a row before the bot checks where it is with a `look` |
 | `bot.stop_quiet_seconds` | 20 | 5–120 | Quiet time that clears a stop where only monsters it will not attack are left |
 
 **Class presets.** The HP lines (flee below / rest below / rest until) start from the

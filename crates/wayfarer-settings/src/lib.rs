@@ -288,8 +288,8 @@ pub const CATALOGUE: &[Setting] = &[
     },
     Setting {
         key: "bot.give_ups",
-        label: "Stops passed by before the bot stops itself",
-        help: "Loop stops passed by in a row, with none reached and nothing killed between, before the bot stops and says the loop cannot go round.",
+        label: "Stops passed by before the bot checks where it is",
+        help: "Loop stops passed by in a row, with none reached and nothing killed between, before the bot looks to place itself afresh. The loop then goes on.",
         kind: Kind::Int { min: 1, max: 20 },
         default: Value::Int(3),
         unit: "stops",
