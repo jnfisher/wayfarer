@@ -1962,8 +1962,10 @@ impl Bot {
             self.stash_sure = t
                 .first()
                 .is_some_and(|k| crate::stash::sure_of(k, v.room, v.certain));
-            // Recover rests from, and walks back to, the stop Task is at or walking to.
-            self.recover.set_home(t.home());
+            // Recover rests from, and walks back to, the stop Task is at or walking to; with no
+            // stop in reach it plays where it is (C-156).
+            self.recover
+                .set_home(v.room.filter(|_| t.stuck()).unwrap_or(t.home()));
         }
         // Moved by hand: the bot plays where the player took it.
         if let Some(here) = self.rehome.take() {
@@ -2232,10 +2234,7 @@ impl Bot {
                 }
             }
             if step.act.is_none()
-                && let Some(why) = self
-                    .flee
-                    .take_give_up()
-                    .or_else(|| self.task.as_mut().and_then(Task::take_give_up))
+                && let Some(why) = self.flee.take_give_up()
             {
                 says.extend(self.stop(&why, true));
                 return (None, says);

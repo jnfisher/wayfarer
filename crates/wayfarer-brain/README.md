@@ -78,7 +78,7 @@ brain.run(&mut link).await?;                             // Ok when the gateway 
   set; it asks the walker for each leg and hands the stop to Fight and Recover as home. There
   is no respawn clock: `passed_left` is how long a stop passed by is left alone (`PASSED_FOR`,
   `STOP_QUIET`, `LEG_TRIES`). Stops no route reaches are passed by each round
-  without a leg and do not count towards `GIVE_UPS`; none reachable stops the bot. `TaskLoop`
+  without a leg and do not count towards `GIVE_UPS`; with none reachable it waits and checks again. `TaskLoop`
   is what the store keeps of it.
 - **`Atlas`** (`brain.rs`): the `RoomGraph`, room kinds, class and race numbers, the
   `Monsters`, MegaMud's verified loops and what its paths know (`PathKnowledge`; the graph
