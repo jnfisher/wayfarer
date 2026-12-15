@@ -88,18 +88,15 @@ pub(crate) struct Fight {
     /// The word the last attack named its monster by (C-136): what a reply taken for speech
     /// ends with.
     sent: Option<String>,
-    /// The character is blind ("You are blind.", a black curse): it cannot see a target, so
-    /// the game answers an attack with "You do not see …" or takes it for speech. Nothing is
-    /// skipped for that; a room shown again means it sees (C-094).
+    /// The character is blind ("You are blind.", a black curse) or in the dark: it cannot
+    /// see the room, but an attack by name on a monster that is there goes all the same; one
+    /// that is not comes back as speech. Nothing is skipped for that; a room shown again means
+    /// it sees (C-094, C-133, C-154).
     blind: bool,
     /// While blind and out of combat, when it last looked to see whether it can.
     blind_look: Option<Instant>,
-    /// Blind by a curse ("You are blind." in place of the room): no attack by name goes, the
-    /// game refuses them all. Not set in the dark, where a look says only that the room is dark
-    /// and an attack on a monster that is there goes (C-133).
-    cursed: bool,
-    /// An attack came back as speech: look once, now, to learn whether it is a curse or the
-    /// dark, before attacking by name again.
+    /// An attack came back as speech: look once, now, to learn whether it is blind, before
+    /// attacking by name again.
     blind_check: bool,
     /// Blind, the monsters whose attack came back as speech, and how often: at
     /// [`BLIND_SAID_TRIES`] the name is left alone until it sees again (C-133).
@@ -298,9 +295,8 @@ impl Mode for Fight {
             // room is quiet and the loop or Go to walks on instead of standing there (C-133;
             // Rocco waited out a whole globe of darkness over a dead nanati, 2026-11-27). An
             // attacker always counts, ghost or not: something hitting it must be dealt with,
-            // fought if it can be named, fled from if not (the cornered flee). A curse sees
-            // nothing at all, so it waits on anything here.
-            let real_here = |n: &String| self.cursed || !self.is_ghost(n);
+            // fought if it can be named, fled from if not (the cornered flee).
+            let real_here = |n: &String| !self.is_ghost(n);
             let fight_here =
                 !v.presence.attackers.is_empty() || v.presence.here.iter().any(real_here);
             return fight_here.then(|| "blind, a fight here".to_owned());
@@ -429,7 +425,6 @@ impl Mode for Fight {
                     tracing::info!(unskipped = ?self.skip, "blind: nothing is skipped until it sees again");
                 }
                 self.blind = true;
-                self.cursed = true;
                 self.blind_check = false;
                 self.skip.clear();
                 self.timeouts.clear();
@@ -437,7 +432,6 @@ impl Mode for Fight {
             // A room shown: it sees again.
             GameEvent::RoomTitle { .. } | GameEvent::AlsoHere { .. } => {
                 self.blind = false;
-                self.cursed = false;
                 self.blind_check = false;
                 self.blind_look = None;
                 self.blind_said.clear();
@@ -625,15 +619,15 @@ impl Fight {
             // name in a room it cannot see when the monster is there (silver-mirror,
             // 2026-11-27: `bash shadow` engaged in a globe of darkness; the one that came back
             // as speech named a shadow already dead). So it attacks what it can name, and
-            // looks only when it has nothing to go for (C-133).
-            if self.cursed || self.blind_check || self.choose(v).is_none() {
+            // looks only when it has nothing to go for (C-133). Blind by a curse ("You are
+            // blind.") the same: an attack by name goes in every version of the game, blindness
+            // costs only to-hit and defence (Riley, 2026-12-14, blinded by a saracen zealot,
+            // killed the one she was on and then only looked while the other hit her) (C-154).
+            if self.blind_check || self.choose(v).is_none() {
                 // Hit by what it cannot reach: the attacker's name came back as speech that
                 // often, so nothing it can name is here, yet it is still being hit. The bot
-                // runs; a minute of bolts is not waited out (Rocco and Sasha, 2026-11-27). Not
-                // for a curse ("You are blind."): the character sees nothing at all then and
-                // waits for it to lift, as it did before (C-108).
+                // runs; a minute of bolts is not waited out (Rocco and Sasha, 2026-11-27).
                 if !self.cornered_told
-                    && !self.cursed
                     && !self.blind_check
                     && let Some(who) = v.presence.attackers.first()
                     && self

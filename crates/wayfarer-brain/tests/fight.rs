@@ -451,15 +451,14 @@ async fn a_refused_target_is_skipped_in_its_room_and_fought_again_elsewhere() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_blind_character_skips_nothing_and_looks_until_it_sees() {
+async fn a_blind_character_skips_nothing_and_attacks_by_name() {
     // C-094, Penny on 2026-11-11: a black curse blinds her; her `bash shaman` comes back as
-    // speech and her `look` as "You are blind.". Nothing is skipped: once a look shows the room
-    // again, she attacks the same monster.
+    // speech and her `look` as "You are blind.". Nothing is skipped: blind, she attacks the
+    // same monster by name, which goes when it is there (C-154).
     let (mut g, run) = in_arena(&[]).await;
     start(&mut g, &["large giant rat"], 35).await;
     g.expect("a rat", line("You say \"a rat\"", 35));
     g.expect("look", line("You are blind.", 35));
-    g.expect("look", arena(&["large giant rat"], 35));
     g.expect("a rat", line(ENGAGED, 35));
     // Until the second attack: it saw again and went for the same monster.
     let mut attacks = 0;
@@ -473,7 +472,38 @@ async fn a_blind_character_skips_nothing_and_looks_until_it_sees() {
     .await;
     g.freeze();
     let (_, played) = g.close(run).await;
-    assert_eq!(played, ["st", "look", "a rat", "look", "look", "a rat"]);
+    assert_eq!(played, ["st", "look", "a rat", "look", "a rat"]);
+}
+
+/// C-154: blinded by a monster's spell mid-fight ("You are blind." where the room was), once
+/// the monster it was on dies it attacks the one still hitting it by name. Riley, 2026-12-14:
+/// a saracen zealot cast blind on her, she killed it, and then only looked every 3 s while the
+/// other zealot hit and held her. Blindness costs to-hit and defence; it does not stop an
+/// attack by name, in any version of the game.
+#[tokio::test(start_paused = true)]
+async fn blinded_it_attacks_what_hits_it_by_name() {
+    let both = ["large giant rat", "fat giant rat"];
+    let (mut g, run) = in_arena(&both).await;
+    start(&mut g, &both, 35).await;
+    g.expect("a rat", line(ENGAGED, 35));
+    g.narrated("Fight: large giant rat").await;
+    g.expect("look", line("You are blind.", 33));
+    g.output(&kill(33)).await;
+    g.expect("a rat", line(ENGAGED, 33));
+    g.output(&line("The fat giant rat lunges at you!", 33))
+        .await;
+    let mut attacks = 0;
+    g.until(|m| match m {
+        ToGateway::InputLine { text, .. } if text == "a rat" => {
+            attacks += 1;
+            (attacks == 2).then_some(())
+        }
+        _ => None,
+    })
+    .await;
+    g.freeze();
+    let (_, played) = g.close(run).await;
+    assert_eq!(played, ["st", "look", "a rat", "look", "a rat"]);
 }
 
 /// C-133: in the dark (a globe of darkness: "The room is pitch black - you can't see anything"
@@ -566,12 +596,11 @@ async fn a_monsters_damaging_spell_makes_the_caster_an_attacker() {
 #[tokio::test(start_paused = true)]
 async fn a_refusal_that_turns_out_to_be_blindness_skips_nothing() {
     // C-094, Lexi on 2026-11-11: "You do not see shaman here!", and only her `look` after says
-    // "You are blind.". The skip goes with it.
+    // "You are blind.". The skip goes with it, and blind she attacks by name (C-154).
     let (mut g, run) = in_arena(&[]).await;
     start(&mut g, &["large giant rat"], 35).await;
     g.expect("a rat", line("You do not see rat here!", 35));
     g.expect("look", line("You are blind.", 35));
-    g.expect("look", arena(&["large giant rat"], 35));
     g.expect("a rat", line(ENGAGED, 35));
     // Until the second attack: it saw again and went for the same monster.
     let mut attacks = 0;
@@ -585,7 +614,7 @@ async fn a_refusal_that_turns_out_to_be_blindness_skips_nothing() {
     .await;
     g.freeze();
     let (_, played) = g.close(run).await;
-    assert_eq!(played, ["st", "look", "a rat", "look", "look", "a rat"]);
+    assert_eq!(played, ["st", "look", "a rat", "look", "a rat"]);
 }
 
 #[tokio::test(start_paused = true)]
