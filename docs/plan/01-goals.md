@@ -24,8 +24,8 @@ original module, and any BBS still running MajorMUD 1.11p.
    the program per character (MegaMud's biggest pain). Views: all six tiled, one in focus with
    status cards for the others, a party view. See `05-ui.md`.
 5. **Browser, desktop and terminal.** One web UI that runs in a browser and, wrapped with
-   Tauri, as a desktop app; plus a text-mode UI for terminals and SSH. Old-school ANSI look,
-   modern features. See `05-ui.md`.
+   Tauri, as a desktop app; plus a text-mode UI for terminals and SSH. A modern look by
+   default, the old-school ANSI look as a theme. See `05-ui.md`.
 6. **Scalable fonts and deep scrollback**, readable with six tiles on one screen.
 7. **Settings like MegaMud's, but easy.** The settings that matter most (rest and flee
    thresholds, attack mode, sneak and backstab, attack spells and mana, heals) on one page,
