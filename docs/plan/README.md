@@ -30,6 +30,8 @@ or test time.
 | [08-packaging.md](08-packaging.md) | One-file installers, signing, updates, the headless build |
 | [09-milestones.md](09-milestones.md) | Milestones in build order |
 | [10-party-play.md](10-party-play.md) | Parties: forming, separation, party rests and flees, healing members, the Parties panel |
+| [11-modern-ui.md](11-modern-ui.md) | The modern UI (2026-12): Command and Play views, the pane's controls, the zoomable map, Damage and Combat, Settings by intent, themes; what of today's page goes where. Mock-ups in [ui-mockups/](ui-mockups/README.md); built by waves 31 to 33 |
+| [12-combat-numbers.md](12-combat-numbers.md) | The damage-line audit against the Quicksilver database, what the parser got wrong about spells, and the model the combat views count by: sources, casts and lines, elements, fights per round |
 | [quicksilver-1.20/](quicksilver-1.20/handoff.md) | Supporting the Quicksilver 1.20 server beside stock 1.11p: the game facts (the handoff), built by wave 12's cards |
 | [tasks/](tasks/README.md) | The task cards: wave 1 (M0) written; how cards run; conventions |
 

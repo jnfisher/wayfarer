@@ -176,6 +176,47 @@
   spells, and cures poison; a suicide does the same. [C] `LJNUTIL.C:4375-4392`,
   `LJNMISC5.C:500-515`
 
+## Damage lines a client must attribute [C Quicksilver 1.20.9 source and its database, 2026-12-16; built from the texts, not seen live unless said]
+
+What a client that counts damage has to know about the lines of "Casting" above. The counts
+are of the 143 damage spells a player can cast (class spells, weapon and item spells) in the
+Quicksilver database, whose messages are the stock ones plus eight.
+
+- **The three texts of a spell message are caster, target, room, in that order**, whatever
+  their wording. 72 of the 143 have `SPF_ALTMSG` (flags & 1): the caster's line is filled with
+  (target, amount) and names nobody ("The forked lightning strikes orc for 31 damage!"). For 59
+  of those the caster's text and the room's text are identical, so only the line before says
+  whose it was. All 26 class spells among them print a starting line first (ability 120, "You
+  call down forked lightning!").
+- A target's text may start "You " (21 monster spells, two shields): "You are engulfed in
+  flames for 14 damage!" is damage taken, not a cast.
+- **An area spell prints one caster's line per cast**, with the first monster's amount and an
+  empty name (target kinds 3, 9, 10, 11, 12, 13); the other monsters' damage is not shown to
+  the caster.
+- **Chains.** A spell with ability 151 casts another when it lands. Elemental fury (716, stone)
+  casts 718 (lightning), which casts 719 (fire), which casts 720 (ice): four spells of 250
+  energy and 5 mana each, four lines a round, and the chain stops when the monster dies.
+- **A weapon's on-hit spell** (Auto Use 114 with One Time Cast 43; 129 of 383 weapons) prints
+  its caster's line straight after the wielder's hit line.
+- **Damage shields** (ability 137; 9 messages on 8 items and 6 spells) print a line per blow
+  they answer: "The flames about you burn orc for 6 damage!".
+- Energy and repeats: magma blast 166 (six a round), eldritch fury 200 (five), meteor swarm 250
+  (four), forked lightning 500 (two). Each is a real cast: its own roll, mana and line.
+- **Elements** (`spells.element`): 0 cold, 1 fire, 2 stone, 3 lightning, 4 none (1,137 of
+  1,458 spells), 5 water, 6 poison. 0 to 3 are confirmed by elemental fury's four links; 5 and
+  6 follow MajorMUD's order of resistances [I].
+- A lasting damage spell, or an on-hit one that lasts, prints no number: 8 class spells, 9
+  weapon spells and 9 item spells have no amount in the caster's text.
+- **A monster's attack slot of the spell kind (2) holds numbers that are not blow messages**;
+  some are real messages of other things (17, 18, 20, 8502). Only melee slots (kind 1) name hit,
+  miss and deflect texts.
+- Seventeen monsters have a name of one word with a capital (Aiken, Azrandimon, Balthazar,
+  Colin, Giovanni, Gurbultis, Helfgrim, Jorah, Meia, Nahr, Skali, Sylk, Thrag, Thuluk, Vashti,
+  Vasili, and the barmaid in lower case): "Thrag smashes you for 17 damage!" has the shape of
+  one player hitting another.
+- A hit verb may be several words: 36 weapons have one ("slice and dice", "hurl your chakram
+  at"), and the opening and miss texts carry it whole.
+
 ## Spell record (WCCSPELS, struct spell)
 - `type` 0 Auto-Combat (attack), 1 Poison, 3 General (heals, buffs, light).
 - `target` (spelltargets): 0 Single, 1 Self, 2 Self or Single, 3 Divided Area Not You,

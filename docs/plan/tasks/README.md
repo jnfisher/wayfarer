@@ -112,6 +112,9 @@ Cards don't repeat these:
 | 29 | Blind, the bot attacks what it can name, as in the dark (C-154) | 2026-12-14, after Riley, blinded by a saracen zealot, only looked while the other zealot hit her |
 | 30 | A move the game never answered is forgotten, and a blind spell landing ("You are blind!") is not a room (C-155) | 2026-12-15, after Riley, held as she stepped and then blinded, was placed one room on from where she stood |
 | 30 | A loop does not stop itself: unsure of its room it walks to find out, and with no stop in reach it waits (C-156) | 2026-12-15, after Riley's loop judged its stops from one of nine look-alike rooms, stopped, and left her eight hours among zealots with the bot off |
+| 31 | The numbers under the modern UI (`../11-modern-ui.md`, `../12-combat-numbers.md`): spell texts read by their place, whose cast a strike was, chains, weapon spells and elements, a record of each fight; the Combat switch; fixed places for every room and the map on the wire; who is in the room (C-157 to C-164) | 2026-12-16, after the damage audit against the Quicksilver database and John's "agreed, let's now write a plan for all this" |
+| 32 | The new page's base: themes, the shell beside today's page, the Play view, the pane's controls, Reader (C-165 to C-169) | 2026-12-16, with wave 31 |
+| 33 | The rest of the new page: Command, the map panel, Damage, Combat, Settings, the other panels, and the old layout's removal (C-170 to C-176) | 2026-12-16, with wave 31 |
 
 ## Index (wave 1, M0)
 
@@ -377,6 +380,75 @@ Wave 16 (2026-11-10) comes from the party's run to Chancellor Annora and on to R
   all settings shown (C-081).
 
 The five cards go in one pull request.
+
+## Index (wave 31, the numbers under the modern UI)
+
+| Id | Title | Tier | Size | Depends | Review |
+|---|---|---|---|---|---|
+| [C-157](C-157-spell-texts-by-place.md) | A spell's texts are read by their place (caster, target, room); a strike that names no caster is its own event; damage shields are read | B | M |  | |
+| [C-158](C-158-monster-blows-and-verbs.md) | A monster's blow texts come from its melee slots only; a blow on "you" is on the character; openings and misses know verbs of several words | B | M | C-157 | |
+| [C-159](C-159-whose-cast.md) | Whose cast it was: a strike that names nobody goes to who started it; a chain is one cast; a weapon's spell and a shield are sources; damage by element | B | L | C-157, C-158, C-161 | |
+| [C-160](C-160-fights-record.md) | A record of each fight: its rounds, what was fought, the damage by source, the overkill | B | M | C-159 | |
+| [C-161](C-161-combat-switch.md) | A Combat switch: off, the bot attacks nothing and does not fight back, on a loop, a Go to or standing | B | M |  | |
+| [C-162](C-162-map-places.md) | Every room has a fixed place on a sheet, worked out once when the world pack is built | B | L |  | |
+| [C-163](C-163-map-on-the-wire.md) | The map on the wire: a sheet sent once, the character's position and marks as they change, what a special exit needs, a lair's bosses | B | M | C-162, C-160 | |
+| [C-164](C-164-room-occupants.md) | What is in the room with the character, on the wire | C | S | C-163 | |
+
+Wave 31 (2026-12-16) is everything the modern UI ([../11-modern-ui.md](../11-modern-ui.md))
+needs that is not the page: the parser and the tally made right about spells
+([../12-combat-numbers.md](../12-combat-numbers.md)), the Combat switch, the map's fixed places.
+C-157, C-161 and C-162 start together (parser, brain, world: no file in common). C-158 follows
+C-157. Then one at a time, since each changes `wayfarer-proto` and its generated files: C-159,
+C-160, C-163, C-164 (the dependencies say so, also where nothing of the earlier card is used).
+Nothing here waits for the page, and each shows in today's page or the dev
+panel. **Wave 31 is done** when `tests/damage_lines.rs` reads every line of
+`tests/fixtures/damage-lines/` as its `kind` says; a druid's elemental fury, forked lightning
+and a fireball into a full room show in the combat numbers as the plan says, checked against
+John's live log; Combat off on a looping character walks it through its stops without a blow
+struck back; `import-world` on the stock export gives places that pass `tests/sheets.rs`; and a
+character's state names the monsters in its room.
+
+## Index (wave 32, the new page's base)
+
+| Id | Title | Tier | Size | Depends | Review |
+|---|---|---|---|---|---|
+| [C-165](C-165-themes.md) | Themes: tokens for colour, type and borders; Modern, Cartographer (day and night) and Classic; a switcher | B | M | C-161 | |
+| [C-166](C-166-new-shell.md) | The new page's shell, beside today's: a top bar with views, Pause all and a menu for every panel | B | M | C-165 | |
+| [C-167](C-167-play-view.md) | The Play view: one to six terminal panes, a roster to pick them, one input line that goes to one, several or the party, Keys mode | B | L | C-166 | |
+| [C-168](C-168-pane-controls.md) | The pane's controls: Off, Stay, Route or Boss; Combat and Flee when low; everything else in a menu, and nothing lost | B | M | C-161, C-167 | |
+| [C-169](C-169-reader.md) | Reader: a pane can show the game's text as a modern page, and flip back to the terminal | B | M | C-164, C-168 | |
+
+Wave 32 runs **one card at a time, in order**: every card changes the shell, the tokens or the
+pane. It starts when C-161 is merged (C-161 adds a switch to today's tile, which C-165 then
+moves to tokens) and runs beside the rest of wave 31; C-169 waits for C-164. A wave 31 card
+that changes `wayfarer-proto` regenerates the page's protocol types: a UI card under way then
+rebases and regenerates, nothing more. Each card's
+pull request has its screenshots beside the mock-ups in [../ui-mockups/](../ui-mockups/README.md)
+and says what differs. **Wave 32 is done** when John, on `?ui=new`, plays his six characters in
+panes with the new controls, types to one, to several and to a party, uses Keys mode in the
+stat editor, flips a pane to Reader and back, and switches between the four themes, with
+today's page still there untouched under "Old page".
+
+## Index (wave 33, the rest of the new page)
+
+| Id | Title | Tier | Size | Depends | Review |
+|---|---|---|---|---|---|
+| [C-170](C-170-command-view.md) | The Command view: a card for every character, grouped by party, with the focused one's room, the party's log and its attacks | B | L | C-164, C-168, C-169 | |
+| [C-171](C-171-map-panel.md) | The map panel: whole sheets on fixed places, smooth zoom, a card for a room and for a marked exit, skulls on lairs, popped over or pinned | B | L | C-163, C-170 | |
+| [C-172](C-172-damage-view.md) | The Damage view: the party's damage per round by source, rounds to kill, where the time goes, the fights | B | M | C-160, C-171 | |
+| [C-173](C-173-combat-view.md) | The Combat view: one character's attacks by source and element, what it took, each monster; the stats panel and combat zoom's numbers, all of them | B | M | C-159, C-172 | |
+| [C-174](C-174-settings.md) | Settings by what the player is trying to do: eight sections that fit a screen, the HP and mana lines on rulers, search, and where each value comes from | B | L | C-173 | |
+| [C-175](C-175-panels-restyled.md) | The other panels in the new page: Parties, Blessings, Gear planner, Accounts, Dev and Help, restyled and one click from the bar | C | M | C-174 | |
+| [C-176](C-176-new-page-default.md) | The new page becomes the page: every function of the old one checked off, then the old layout removed | B | M | C-169, C-171, C-175 | |
+
+Wave 33 is also one card at a time, in the order of the ids (the dependencies say the same):
+C-170, C-171, C-172, C-173, C-174, C-175, C-176. C-171 needs C-163, C-172 needs C-160 and C-173
+needs C-159 from wave 31. **C-176 is not merged on green**: its pull request carries the table
+of every control of the old page against the new, and waits for John's go before the old
+layout is removed. **Wave 33 is done** when wayfarer opens on Command in the Modern theme, the
+map zooms from a room to a region without rearranging, Damage and Combat show the party's
+fighting per round, Settings needs no scrolling to find a line, and nothing in today's
+`docs/web-ui.md` is something the new page cannot do.
 
 Tier: B Opus, C Sonnet. Size: S under half a day of agent time, M about a day, L two to three
 days.
