@@ -39,6 +39,7 @@ pub fn pack_path() -> &'static Path {
         let builder = [
             include_str!("../../src/build.rs"),
             include_str!("../../src/schema.rs"),
+            include_str!("../../src/sheets.rs"),
             include_str!("../../src/mm.rs"),
             include_str!("../../src/walk.rs"),
             include_str!("../../src/cp437.rs"),

@@ -28,6 +28,7 @@ pub mod qs120;
 pub mod route;
 pub mod rule_set;
 pub mod schema;
+pub mod sheets;
 pub mod spells;
 pub mod spellshop;
 pub mod trainers;
@@ -36,7 +37,7 @@ pub mod walk;
 use std::path::PathBuf;
 
 pub use belief::{Belief, How};
-pub use build::{BuildReport, MegaMudReport, build};
+pub use build::{BuildReport, MapReport, MegaMudReport, build};
 pub use combat::{Blow, Buff, Character, Defender, Fight, Fighter, Move, Qs120Melee, Stats};
 pub use exit_items::ExitItem;
 pub use find::{Finder, Found, FoundKind, FoundRoom, PlaceKind, Reach};
@@ -51,6 +52,7 @@ pub use route::{
     pocket_exits, route, route_buying, route_or_search, route_within, route_within_or_search,
 };
 pub use rule_set::RuleSet;
+pub use sheets::{Area as MapArea, Place, Sheet, Sheets, area_name, place_rooms};
 pub use spells::{
     BuffDef, BuffItem, ItemPlace, OFF_HAND, RegenTier, SpellDef, SpellKind, Spells, is_weapon_slot,
 };
