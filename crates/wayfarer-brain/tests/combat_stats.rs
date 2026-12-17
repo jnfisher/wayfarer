@@ -1,7 +1,9 @@
 //! Whose cast it was (C-159, docs/brain.md "Combat numbers"): a strike that names nobody is the
 //! character's only after its own start, its hit with a weapon that casts, or its own chain; a
 //! chain is one cast; a weapon's spell and a shield are sources of their own; damage is kept by
-//! element. Each test is a short scripted fight: the game's lines read by the parser on the
+//! element. And the record of each fight (C-160, docs/brain.md "The fights record"): its
+//! rounds, what the room held, the damage by source, how it ended and the overkill, and the
+//! `fights` answer's rounds and groups. Each test is a short scripted fight: the game's lines read by the parser on the
 //! stock world's texts, fed to the combat numbers as the session feeds them.
 //!
 //! Each test process loads the world pack once (`game::world`, about half a second alone, more
@@ -12,13 +14,19 @@ mod game;
 use std::time::Duration;
 
 use game::*;
+use std::collections::BTreeMap;
 use tokio::time::Instant;
-use wayfarer_brain::combat_stats::{CombatTally, KnownSpell};
+
+use wayfarer_brain::combat_stats::fights::{Death, Source, fight_stats};
+use wayfarer_brain::combat_stats::{CombatTally, Fight, KnownSpell};
 use wayfarer_parse::Parser;
+use wayfarer_parse::typed::Blow;
 use wayfarer_parse::typed::GameEvent;
-use wayfarer_proto::{AttackRow, CombatStats, ElementDamage};
+use wayfarer_proto::{AttackRow, CombatStats, ElementDamage, FightResult};
 
 const RAT: &str = "giant rat";
+const ROOM: (i64, i64) = (1, 2150);
+const T0_MS: i64 = 1_792_411_200_000;
 /// Element numbers (`kb/spells.md`).
 const COLD: u8 = 0;
 const FIRE: u8 = 1;
@@ -29,6 +37,7 @@ struct Script {
     tally: CombatTally,
     parser: Parser,
     now: Instant,
+    start: Instant,
 }
 
 impl Script {
@@ -48,10 +57,12 @@ impl Script {
                 .collect(),
         );
         tally.know_strikes(w.atlas.as_ref().unwrap().spells.strikes());
+        let now = Instant::now();
         Script {
             tally,
             parser: Parser::new(w.registry.clone()),
-            now: Instant::now(),
+            now,
+            start: now,
         }
     }
 
@@ -81,6 +92,39 @@ impl Script {
             typed.push(g);
         }
         typed
+    }
+
+    /// An event as the session counts it, with the monster it names.
+    fn ev(&mut self, g: GameEvent, foe: Option<&str>) {
+        self.tally.event(&g, true, self.now);
+        self.tally.foe_event(&g, foe, self.now);
+        if matches!(g, GameEvent::MonsterDeath { .. }) {
+            self.tally.kill();
+        }
+    }
+
+    /// What the session says is here to be fought, in [`ROOM`], at 90% HP.
+    fn scene(&mut self, foes: &[(&str, Option<i64>)]) {
+        let foes = foes.iter().map(|(n, hp)| ((*n).to_owned(), *hp)).collect();
+        self.tally.scene(Some(ROOM), foes, Some(90), self.now);
+    }
+
+    fn death(&mut self, name: &str, exp: i64) {
+        self.ev(
+            GameEvent::MonsterDeath {
+                monsters: vec![name.to_owned()],
+            },
+            None,
+        );
+        self.ev(GameEvent::ExpGain { amount: exp }, None);
+    }
+
+    /// The fights over, a minute on (their exp had its time), times in ms from [`T0_MS`].
+    fn fights(&mut self) -> Vec<Fight> {
+        let start = self.start;
+        let to_ms = move |t: Instant| T0_MS + i64::try_from((t - start).as_millis()).unwrap();
+        self.tally
+            .take_fights(&to_ms, false, self.now + Duration::from_secs(60))
     }
 
     /// The next round, 5 s on.
@@ -441,4 +485,362 @@ fn a_tally_saved_before_loads_and_keeps_its_numbers() {
     assert!(w.elements.is_empty());
     // And goes back to the store as it came, the new fields empty.
     assert!(CombatTally::load(Some(&c.to_json()), 0).to_wire().unwrap() == c.to_wire().unwrap());
+}
+
+#[test]
+fn a_one_round_fight_of_three_worms_is_one_row() {
+    let mut s = Script::new(&[("quak", "earthquake", 60)]);
+    s.scene(&[
+        ("magma worm", Some(100)),
+        ("magma worm", Some(100)),
+        ("magma worm", Some(100)),
+    ]);
+    s.ev(GameEvent::CombatEngaged, None);
+    s.tally.sent("cast quak", s.now);
+    s.line("You make a sharp gesture!");
+    s.line("An earthquake rocks the room for 60 damage!");
+    s.line("You smack magma worm for 45 damage!");
+    for _ in 0..3 {
+        s.death("magma worm", 300);
+    }
+    let fights = s.fights();
+    assert_eq!(fights.len(), 1, "{fights:#?}");
+    let f = &fights[0];
+    assert_eq!(f.rounds, 1);
+    assert_eq!(f.held(), "3 magma worm");
+    assert_eq!(
+        f.sources,
+        BTreeMap::from([
+            (
+                "cast:earthquake".to_owned(),
+                Source {
+                    damage: 60,
+                    lines: 1
+                }
+            ),
+            (
+                "swing".to_owned(),
+                Source {
+                    damage: 45,
+                    lines: 1
+                }
+            ),
+        ])
+    );
+    assert_eq!(f.result, FightResult::Cleared);
+    assert_eq!((f.kills, f.exp, f.damage()), (3, 900, 105));
+    assert_eq!(f.room, Some(ROOM));
+    // Opened by the earthquake, one line of it.
+    assert_eq!(
+        (f.opener.as_deref(), f.opener_lines),
+        (Some("cast:earthquake"), 1)
+    );
+    // The area spell's damage to each worm is not printed: no overkill.
+    assert_eq!(f.overkill(), None);
+    assert!(f.deaths.iter().all(|d| !d.whole));
+}
+
+#[test]
+fn a_ten_round_fight_that_ends_in_a_flee_is_fled() {
+    let mut s = Script::new(&[]);
+    s.scene(&[("fire giant", Some(400))]);
+    s.ev(GameEvent::CombatEngaged, None);
+    for _ in 0..10 {
+        s.line("You smack fire giant for 12 damage!");
+        s.ev(
+            GameEvent::AttackedBy {
+                name: "fire giant".into(),
+                blow: Some(Blow::Hit(20)),
+            },
+            Some("fire giant"),
+        );
+        s.round();
+    }
+    s.tally.flee(s.now);
+    let fights = s.fights();
+    assert_eq!(fights.len(), 1, "{fights:#?}");
+    let f = &fights[0];
+    assert_eq!(f.result, FightResult::Fled);
+    assert_eq!((f.rounds, f.taken, f.damage(), f.kills), (10, 200, 120, 0));
+    assert_eq!(f.hp_percent, Some(90));
+    assert_eq!(f.held(), "fire giant");
+    // The next fight is a row of its own.
+    s.ev(GameEvent::CombatEngaged, None);
+    s.line("You smack fire giant for 12 damage!");
+    s.now += Duration::from_secs(30);
+    let next = s.fights();
+    assert_eq!(next.len(), 1);
+    // It lapsed with the giant still here: left.
+    assert_eq!((next[0].rounds, next[0].result), (1, FightResult::Left));
+}
+
+#[test]
+fn overkill_is_kept_where_the_pack_gives_the_hit_points() {
+    let mut s = Script::new(&[]);
+    s.scene(&[("orc", Some(30)), ("kobold", None)]);
+    s.ev(GameEvent::CombatEngaged, None);
+    for d in [12, 12] {
+        s.line(&format!("You smack orc for {d} damage!"));
+        s.round();
+    }
+    // 6 left, a 10 kills it: 4 over.
+    s.line("You smack orc for 10 damage!");
+    s.death("orc", 40);
+    s.scene(&[("kobold", None)]);
+    s.round();
+    for _ in 0..2 {
+        s.line("You smack kobold for 20 damage!");
+        s.round();
+    }
+    s.death("kobold", 30);
+    s.scene(&[]);
+    let fights = s.fights();
+    assert_eq!(fights.len(), 1, "{fights:#?}");
+    let f = &fights[0];
+    assert_eq!((f.rounds, f.kills, f.exp), (5, 2, 70));
+    assert_eq!(f.held(), "kobold, orc");
+    let orc = &f.deaths[0];
+    assert_eq!((orc.dealt, orc.last, orc.hp), (34, 10, Some(30)));
+    // The kobold's hit points are not in the pack: nothing recorded for it, not zero.
+    assert_eq!(f.deaths[1].hp, None);
+    assert_eq!(f.overkill(), Some(4));
+    let stats = fight_stats(
+        "aldric",
+        false,
+        None,
+        vec!["aldric".into()],
+        &[("aldric".into(), f.clone())],
+        &[],
+    );
+    assert_eq!(stats.longer_rows[0].overkill, Some(4));
+}
+
+/// A fight row as the store keeps it: `n` of `name` (and `more`), its rounds, one source.
+#[allow(clippy::too_many_arguments)]
+fn row_of(
+    started_s: i64,
+    monsters: &[(&str, u32)],
+    rounds: u32,
+    source: &str,
+    damage: i64,
+    lines: u32,
+    kills: u32,
+    exp: u64,
+) -> Fight {
+    Fight {
+        started_ms: T0_MS + started_s * 1000,
+        ended_ms: T0_MS + started_s * 1000 + i64::from(rounds) * 5000,
+        room: Some(ROOM),
+        monsters: monsters
+            .iter()
+            .map(|(n, c)| ((*n).to_owned(), *c))
+            .collect(),
+        rounds,
+        sources: BTreeMap::from([(source.to_owned(), Source { damage, lines })]),
+        taken: 0,
+        kills,
+        exp,
+        result: FightResult::Cleared,
+        opener: Some(source.to_owned()),
+        opener_lines: lines,
+        first_ms: Some(T0_MS + started_s * 1000),
+        hp_percent: None,
+        deaths: Vec::new(),
+    }
+}
+
+#[test]
+fn the_rounds_and_the_one_round_groups_come_out_as_the_mock_up() {
+    // The mock-up's 61 fights: 38 of one round, 11 of two, 7 of three to five, 5 longer.
+    let mut rows = Vec::new();
+    let mut t = 0;
+    let mut add = |f: Fight| {
+        rows.push(("elsabet".to_owned(), f));
+    };
+    for _ in 0..14 {
+        t += 60;
+        add(row_of(
+            t,
+            &[("magma worm", 5)],
+            1,
+            "cast:earthquake",
+            742,
+            1,
+            5,
+            4600,
+        ));
+    }
+    for i in 0..11 {
+        t += 60;
+        let n = if i % 2 == 0 { 3 } else { 4 };
+        add(row_of(
+            t,
+            &[("magma worm", n)],
+            1,
+            "cast:earthquake",
+            604,
+            1,
+            n,
+            3220,
+        ));
+    }
+    for _ in 0..9 {
+        t += 60;
+        add(row_of(
+            t,
+            &[("lava elemental", 1)],
+            1,
+            "cast:elemental fury",
+            231,
+            2,
+            1,
+            1120,
+        ));
+    }
+    for _ in 0..4 {
+        t += 60;
+        add(row_of(t, &[("magma worm", 1)], 1, "swing", 171, 2, 1, 920));
+    }
+    for rounds in [2; 11]
+        .into_iter()
+        .chain([3, 4, 5, 3, 4, 5, 3])
+        .chain([6, 7, 10, 15, 6])
+    {
+        t += 60;
+        add(row_of(
+            t,
+            &[("fire giant", 2)],
+            rounds,
+            "swing",
+            100 * i64::from(rounds),
+            2,
+            2,
+            1000,
+        ));
+    }
+    let stats = fight_stats(
+        "elsabet",
+        false,
+        Some("2026-10-19T12:00:00Z".into()),
+        vec!["elsabet".into()],
+        &rows,
+        &[],
+    );
+    assert_eq!(stats.fights, 61);
+    let bins: Vec<(&str, u32)> = stats
+        .rounds
+        .iter()
+        .map(|b| (b.rounds.as_str(), b.fights))
+        .collect();
+    assert_eq!(bins, [("1", 38), ("2", 11), ("3-5", 7), ("6+", 5)]);
+
+    let groups: Vec<(&str, u32, i64, i64, u64)> = stats
+        .one_round
+        .iter()
+        .map(|g| (g.held.as_str(), g.times, g.damage, g.per_kill, g.exp_each))
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            ("5 magma worm", 14, 742, 148, 4600),
+            // 6 fights of three and 5 of four: 6644 over 38 kills.
+            ("3–4 magma worm", 11, 604, 175, 3220),
+            ("lava elemental", 9, 231, 231, 1120),
+            ("magma worm", 4, 171, 171, 920),
+        ]
+    );
+    let fury = stats.one_round[2].opened_by.as_ref().unwrap();
+    assert_eq!(
+        (
+            fury.member.as_str(),
+            fury.kind.as_str(),
+            fury.name.as_deref(),
+            fury.lines
+        ),
+        ("elsabet", "cast", Some("elemental fury"), 2)
+    );
+    let swings = stats.one_round[3].opened_by.as_ref().unwrap();
+    assert_eq!(
+        (swings.kind.as_str(), swings.name.as_deref(), swings.lines),
+        ("swing", None, 2)
+    );
+    // No deaths recorded: no overkill, not zero.
+    assert!(
+        stats
+            .one_round
+            .iter()
+            .all(|g| g.overkill_per_mille.is_none())
+    );
+
+    // The longer fights, newest first, with their average.
+    assert_eq!(stats.longer, 23);
+    assert_eq!(stats.longer_rows.len(), 23);
+    assert_eq!(stats.longer_rounds_tenths, (22 + 27 + 44) * 10 / 23);
+    let newest = &stats.longer_rows[0];
+    assert_eq!(
+        (newest.rounds, newest.per_round, newest.held.as_str()),
+        (6, 100, "2 fire giant")
+    );
+    assert!(
+        stats
+            .longer_rows
+            .windows(2)
+            .all(|w| w[0].started_at >= w[1].started_at)
+    );
+}
+
+#[test]
+fn a_partys_rows_are_one_fight_and_overkill_comes_from_the_summed_damage() {
+    let death = |dealt: i64, last: i64, last_s: i64| Death {
+        name: "orc".into(),
+        hp: Some(100),
+        dealt,
+        last,
+        last_ms: Some(T0_MS + last_s * 1000),
+        whole: true,
+    };
+    // Asa swings first and does 60; Riley's 50 a round later kills it: 10 over.
+    let mut asa = row_of(0, &[("orc", 1)], 2, "swing", 60, 3, 1, 50);
+    asa.deaths = vec![death(60, 20, 5)];
+    let mut riley = row_of(1, &[("orc", 1)], 2, "cast:fireball", 50, 1, 1, 50);
+    riley.first_ms = Some(T0_MS + 6000);
+    riley.deaths = vec![death(50, 50, 6)];
+    riley.result = FightResult::Fled;
+    riley.hp_percent = Some(27);
+    // Alone, neither accounts for the orc's hit points.
+    assert_eq!((asa.overkill(), riley.overkill()), (None, None));
+    let rows = vec![("asa".to_owned(), asa), ("riley".to_owned(), riley)];
+
+    let party = fight_stats(
+        "asa",
+        true,
+        None,
+        vec!["asa".into(), "riley".into()],
+        &rows,
+        &[],
+    );
+    assert_eq!(party.fights, 1);
+    let f = &party.longer_rows[0];
+    assert_eq!((f.damage, f.rounds, f.kills, f.exp), (110, 2, 1, 100));
+    assert_eq!(f.overkill, Some(10));
+    assert_eq!(
+        (f.result, f.who.as_deref(), f.hp_percent),
+        (FightResult::Fled, Some("riley"), Some(27))
+    );
+    let opener = f.opened_by.as_ref().unwrap();
+    assert_eq!(
+        (opener.member.as_str(), opener.kind.as_str()),
+        ("asa", "swing")
+    );
+    let members: Vec<(&str, i64)> = f
+        .members
+        .iter()
+        .map(|m| (m.member.as_str(), m.damage))
+        .collect();
+    assert_eq!(members, [("asa", 60), ("riley", 50)]);
+
+    // The session's own view keeps them apart.
+    let alone = fight_stats("asa", false, None, vec!["asa".into()], &rows, &[]);
+    assert_eq!(alone.fights, 2);
+    assert!(alone.longer_rows.iter().all(|r| r.overkill.is_none()));
 }

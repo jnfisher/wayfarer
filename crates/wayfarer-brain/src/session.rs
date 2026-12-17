@@ -750,6 +750,10 @@ impl Session {
             // remembered attacker hung Manuel up again at every entry).
             self.hung_up = false;
             self.presence.left_the_realm();
+            // A fight going on is over (C-160).
+            let now = self.clock.instant();
+            self.ledger.combat(now).left_the_realm(now);
+            self.ledger.write_fights(false);
             if self.character.state().in_combat == Some(true) {
                 self.character.combat_lapsed();
             }
@@ -1496,6 +1500,40 @@ impl Session {
             .find(|i| matches!(i.slot.as_deref(), Some("Weapon Hand" | "Two handed")))
             .map(|i| i.name.clone());
         let present = self.presence.here.len();
+        // The fights record's scene (C-160): the room, and what here is to be fought (the
+        // monsters the bot would go for and those attacking), with their hit points where the
+        // pack's records of the name agree on one.
+        let room = self.position.best();
+        let hp_pct = hp_percent(c.hp, c.hp_max);
+        let foes: Vec<(String, Option<i64>)> = match &self.atlas {
+            Some(a) => {
+                let base = |n: &str| {
+                    let records = a.monsters.by_name(n);
+                    let name = records
+                        .first()
+                        .map_or_else(|| n.trim().to_lowercase(), |m| m.name.to_lowercase());
+                    let hp = records
+                        .first()
+                        .map(|m| m.max_hp)
+                        .filter(|hp| *hp > 0 && records.iter().all(|m| m.max_hp == *hp));
+                    (name, hp)
+                };
+                let here = self
+                    .presence
+                    .here
+                    .iter()
+                    .filter(|n| crate::policy::hostile(&a.monsters, n, self.presence.hint(n)));
+                let mut foes: Vec<(String, Option<i64>)> = here.map(|n| base(n)).collect();
+                for n in &self.presence.attackers {
+                    let (name, hp) = base(n);
+                    if !foes.iter().any(|(f, _)| *f == name) {
+                        foes.push((name, hp));
+                    }
+                }
+                foes
+            }
+            None => Vec::new(),
+        };
         let foe = named.map(|n| {
             self.atlas
                 .as_ref()
@@ -1508,13 +1546,16 @@ impl Session {
         }
         tally.wield(wielded.as_deref());
         tally.present(present);
+        tally.scene(room, foes, hp_pct, now);
         tally.event(ev, fighting, now);
         tally.foe_event(ev, foe.as_deref(), now);
         if matches!(ev, GameEvent::MonsterDeath { .. }) {
             tally.kill();
         }
         tally.vitals(hp, mana);
-        tally.take_cast()
+        let cast = tally.take_cast();
+        self.ledger.write_fights(false);
+        cast
     }
 
     /// What the run counts: kills (`dead`, with the exp that follows), deaths, rests, and a
@@ -2093,6 +2134,18 @@ impl Session {
         });
     }
 
+    /// The character's fights that started at or after `since_ms` (unix ms; all kept
+    /// without), and the one going on (C-160).
+    pub fn fights(
+        &mut self,
+        since_ms: Option<i64>,
+    ) -> (
+        Vec<crate::combat_stats::Fight>,
+        Option<crate::combat_stats::Fight>,
+    ) {
+        self.ledger.fights(since_ms)
+    }
+
     /// `combat_detail_request` (C-125): the combat numbers over a window, with their histograms.
     pub fn combat_detail(
         &mut self,
@@ -2196,7 +2249,7 @@ impl Session {
             self.ledger
                 .event(EventKind::Flee, i64::from(hp), who.as_deref(), room);
             self.ledger.place(StoredPlace::Flee, who.as_deref(), room);
-            self.ledger.combat(now).flee();
+            self.ledger.combat(now).flee(now);
             let says = self.bot.leave();
             self.say(says, out);
             self.flee_out = true;
@@ -4058,7 +4111,7 @@ impl Session {
             self.ledger
                 .event(EventKind::Flee, i64::from(hp), who.as_deref(), room);
             self.ledger.place(StoredPlace::Flee, who.as_deref(), room);
-            self.ledger.combat(now).flee();
+            self.ledger.combat(now).flee(now);
         }
         match act {
             Some(Do::Send(action)) => match self.executor.submit(action) {

@@ -183,6 +183,67 @@ pub fn rfc3339(t: SystemTime) -> String {
     )
 }
 
+/// Unix seconds of an RFC 3339 time (`2026-10-19T12:00:05Z`, `2026-10-19T14:00:05+02:00`,
+/// fractions of a second dropped); `None` when it does not read.
+pub fn parse_rfc3339(text: &str) -> Option<i64> {
+    let t = text.trim();
+    // Byte-index slicing below assumes ASCII; anything else is not a timestamp.
+    if !t.is_ascii() {
+        return None;
+    }
+    let num = |s: &str| -> Option<i64> {
+        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse().ok())
+            .flatten()
+    };
+    let (date, rest) = t.split_once(['T', 't', ' '])?;
+    let mut d = date.splitn(3, '-');
+    let (year, month, day) = (num(d.next()?)?, num(d.next()?)?, num(d.next()?)?);
+    // Bounded so the arithmetic below cannot overflow on hostile input.
+    if !(0..=9999).contains(&year)
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || rest.len() < 8
+    {
+        return None;
+    }
+    let (hms, mut zone) = rest.split_at(8);
+    let mut h = hms.splitn(3, ':');
+    let (hour, min, sec) = (num(h.next()?)?, num(h.next()?)?, num(h.next()?)?);
+    if hour > 23 || min > 59 || sec > 60 {
+        return None;
+    }
+    if let Some(frac) = zone.strip_prefix('.') {
+        let digits = frac.bytes().take_while(u8::is_ascii_digit).count();
+        zone = &frac[digits..];
+    }
+    let offset = match zone {
+        "Z" | "z" => 0,
+        _ => {
+            let sign = match zone.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            let (oh, om) = zone[1..].split_once(':')?;
+            let (oh, om) = (num(oh)?, num(om)?);
+            if oh > 23 || om > 59 {
+                return None;
+            }
+            sign * (oh * 3600 + om * 60)
+        }
+    };
+    // Howard Hinnant's days_from_civil.
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + hour * 3600 + min * 60 + sec - offset)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +255,26 @@ mod tests {
         assert_eq!(rfc3339(t), "2026-10-19T12:00:05Z");
         let leap = UNIX_EPOCH + Duration::from_secs(951_782_400);
         assert_eq!(rfc3339(leap), "2000-02-29T00:00:00Z");
+    }
+
+    #[test]
+    fn reads_what_it_writes_and_offsets() {
+        for secs in [0, 951_782_400, 1_792_411_205, 1_798_761_599] {
+            let t = rfc3339(UNIX_EPOCH + Duration::from_secs(secs));
+            assert_eq!(parse_rfc3339(&t), Some(i64::try_from(secs).unwrap()), "{t}");
+        }
+        assert_eq!(
+            parse_rfc3339("2026-10-19T14:00:05.250+02:00"),
+            Some(1_792_411_205)
+        );
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:05"), None);
+        assert_eq!(parse_rfc3339("yesterday"), None);
+        // Untrusted input from a UI: none of these may panic.
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:0é"), None);
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:05.é"), None);
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:05+é:00"), None);
+        assert_eq!(parse_rfc3339("99999999999999999-10-19T12:00:05Z"), None);
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:05+9999999999999:00"), None);
     }
 
     #[tokio::test(start_paused = true)]

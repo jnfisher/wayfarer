@@ -158,6 +158,22 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE parties ADD COLUMN attack_last TEXT NOT NULL DEFAULT '';",
     // 19: the Combat switch is off (C-161): the bot attacks nothing and does not fight back.
     "ALTER TABLE bot_state ADD COLUMN combat_off INTEGER NOT NULL DEFAULT 0;",
+    // 20: a row per fight and character (C-160), written when the fight ends: the run it was
+    // in (none with the bot stopped), when, where, its rounds and how it ended, and the rest as
+    // the brain's JSON.
+    "CREATE TABLE fights (
+         id INTEGER PRIMARY KEY,
+         session TEXT NOT NULL,
+         run_id INTEGER REFERENCES runs (id),
+         started_at INTEGER NOT NULL,
+         room_map INTEGER,
+         room_room INTEGER,
+         rounds INTEGER NOT NULL,
+         result TEXT NOT NULL,
+         record TEXT NOT NULL
+     );
+     CREATE INDEX fights_session ON fights (session, started_at);
+     CREATE INDEX fights_run ON fights (run_id);",
 ];
 
 /// The items a bot collects as stored: a `count name` pair a line (C-102).
@@ -182,7 +198,7 @@ fn collect_from_text(text: &str) -> Vec<(String, u32)> {
 /// The schema version this build writes.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
 
-const TABLES: [&str; 14] = [
+const TABLES: [&str; 15] = [
     "bot_state",
     "runs",
     "events",
@@ -197,6 +213,7 @@ const TABLES: [&str; 14] = [
     "combat_snapshots",
     "run_time",
     "rule_sets",
+    "fights",
 ];
 
 #[derive(Debug)]
@@ -505,6 +522,21 @@ pub struct Run {
     /// `None` while it goes on.
     pub ended_at: Option<i64>,
     pub loop_id: Option<String>,
+}
+
+/// One fight of a character (C-160), as stored: the store reads only the columns it filters
+/// and sorts by; `record` is the brain's JSON.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredFight {
+    /// The run it was in; `None` with the bot stopped.
+    pub run: Option<i64>,
+    /// Unix seconds.
+    pub started_at: i64,
+    pub room: Option<Key>,
+    pub rounds: u32,
+    /// `cleared`, `fled`, `died` or `left`.
+    pub result: String,
+    pub record: String,
 }
 
 /// A run's events, counted.
@@ -1271,6 +1303,62 @@ impl Store {
             }
         }
         Ok(t)
+    }
+
+    /// Keep a fight of `session`'s that has ended.
+    pub fn add_fight(&self, session: &str, f: &StoredFight) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO fights (session, run_id, started_at, room_map, room_room, rounds, result,
+                                 record)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                session,
+                f.run,
+                f.started_at,
+                f.room.map(|r| r.0),
+                f.room.map(|r| r.1),
+                f.rounds,
+                f.result,
+                f.record
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// `session`'s fights that started at or after `since` (unix seconds), newest first, at
+    /// most `limit`.
+    pub fn fights(&self, session: &str, since: i64, limit: usize) -> Result<Vec<StoredFight>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT run_id, started_at, room_map, room_room, rounds, result, record FROM fights
+             WHERE session = ?1 AND started_at >= ?2 ORDER BY started_at DESC, id DESC LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(
+            params![session, since, i64::try_from(limit).unwrap_or(i64::MAX)],
+            |r| {
+                let map: Option<i64> = r.get(2)?;
+                let room: Option<i64> = r.get(3)?;
+                Ok(StoredFight {
+                    run: r.get(0)?,
+                    started_at: r.get(1)?,
+                    room: map.zip(room),
+                    rounds: r.get(4)?,
+                    result: r.get(5)?,
+                    record: r.get(6)?,
+                })
+            },
+        )?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Forget run `run` and everything kept with it: its events, samples, time and fights.
+    pub fn delete_run(&self, run: i64) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for table in ["events", "samples", "run_time", "fights"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE run_id = ?1"), [run])?;
+        }
+        tx.execute("DELETE FROM runs WHERE id = ?1", [run])?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// The last `limit` runs of `session`, newest first, with their totals.

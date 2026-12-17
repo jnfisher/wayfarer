@@ -15,6 +15,9 @@ use wayfarer_parse::typed::{Blow, GameEvent};
 use wayfarer_proto::{AttackRow, CombatStats, DamageRow, ElementDamage, FoeRow, HistRow, TakenRow};
 use wayfarer_world::{ELEMENT_NONE, Strikes};
 
+pub mod fights;
+pub use fights::{Fight, FightLog};
+
 /// A round's own lines arrive together, and rounds are 5 s apart (`kb/combat.md` "The round");
 /// a line this long after the round's first starts the next.
 pub const ROUND_SPAN: Duration = Duration::from_millis(2500);
@@ -652,6 +655,11 @@ pub struct CombatTally {
     /// The monster the character fought or was hit by last: whose spell a "You are engulfed
     /// in flames" is, while the character has struck it within [`FOUGHT_WITHIN`].
     last_foe: Option<String>,
+    /// The line just seen was one of the character's own: its source (an [`Tally::attacks`]
+    /// key, `opening` or `weave`) and damage, for the fights record (C-160).
+    own_src: Option<(String, i64)>,
+    /// Each fight's record (C-160).
+    fights: FightLog,
 }
 
 /// What the character started since the last line that was somebody else's act, each until
@@ -979,6 +987,7 @@ impl CombatTally {
         // it is a spell kill.
         let (element, cast, spell) = match source {
             Source::Cast(name) => {
+                self.own_src = Some((format!("{CAST_KEY}{name}"), damage));
                 let f = self.fact(&name);
                 let element = f.as_ref().map_or(ELEMENT_NONE, |f| f.element);
                 let present = self.present;
@@ -995,6 +1004,7 @@ impl CombatTally {
                 (element, true, true)
             }
             Source::Link(key, link) => {
+                self.own_src = Some((key.clone(), damage));
                 let f = self.fact(&link);
                 let element = f.as_ref().map_or(ELEMENT_NONE, |f| f.element);
                 let a = self.tally.attacks.entry(key.clone()).or_default();
@@ -1008,11 +1018,9 @@ impl CombatTally {
             }
             Source::Proc(weapon, proc) => {
                 let element = self.fact(&proc).map_or(ELEMENT_NONE, |f| f.element);
-                let a = self
-                    .tally
-                    .attacks
-                    .entry(format!("{PROC_KEY}{weapon}: {proc}"))
-                    .or_default();
+                let key = format!("{PROC_KEY}{weapon}: {proc}");
+                self.own_src = Some((key.clone(), damage));
+                let a = self.tally.attacks.entry(key).or_default();
                 a.hit(damage, false);
                 add_element(&mut a.elements, element, damage);
                 (element, false, true)
@@ -1020,6 +1028,7 @@ impl CombatTally {
             Source::Shield => {
                 // Another shield's line may answer the same blow.
                 self.whose.struck = true;
+                self.own_src = Some((SHIELD_KEY.to_owned(), damage));
                 let a = self.tally.attacks.entry(SHIELD_KEY.to_owned()).or_default();
                 a.hit(damage, false);
                 (ELEMENT_NONE, false, false)
@@ -1041,6 +1050,7 @@ impl CombatTally {
     pub fn event(&mut self, ev: &GameEvent, in_combat: bool, now: Instant) {
         self.own_line = None;
         self.cast_seen = None;
+        self.own_src = None;
         // A blow on the character is answered by its shield on the very next line or never:
         // any other line in between (another's blow, a party member's spell) ends it. A prompt
         // is no line of anybody's act.
@@ -1118,6 +1128,7 @@ impl CombatTally {
             } => {
                 t.last_spell = false;
                 t.openings.add(*damage);
+                self.own_src = Some(("opening".to_owned(), *damage));
                 self.in_round(*damage, now);
             }
             // The character's own weave (1.20): spell damage after a hit, or one resist roll
@@ -1136,6 +1147,7 @@ impl CombatTally {
                 } else {
                     t.weaves.add(*damage);
                 }
+                self.own_src = Some(("weave".to_owned(), if *resisted { 0 } else { *damage }));
                 self.in_round(*damage, now);
             }
             // The character intercepted a blow meant for its ward (1.20 `guard`).
@@ -1163,11 +1175,13 @@ impl CombatTally {
                 ..
             } => {
                 let key = self.blow_key(Some(*backstab), now);
+                self.own_src = Some((key.to_owned(), *damage));
                 let a = self.tally.attacks.entry(key.to_owned()).or_default();
                 a.hit(*damage, *crit);
             }
             GameEvent::YouMiss { dodged, .. } => {
                 let key = self.blow_key(None, now);
+                self.own_src = Some((key.to_owned(), 0));
                 self.tally
                     .attacks
                     .entry(key.to_owned())
@@ -1176,6 +1190,7 @@ impl CombatTally {
             }
             GameEvent::SwingGlanced { .. } => {
                 let key = self.blow_key(None, now);
+                self.own_src = Some((key.to_owned(), 0));
                 self.tally
                     .attacks
                     .entry(key.to_owned())
@@ -1208,6 +1223,10 @@ impl CombatTally {
     /// and casts at it, its blows at the character, its death in the character's fight and the
     /// exp after.
     pub fn foe_event(&mut self, ev: &GameEvent, foe: Option<&str>, now: Instant) {
+        // The fights record (C-160) sees every line, the character's own with their source.
+        let own = self.own_src.take();
+        self.fights
+            .line(ev, foe, own.as_ref().map(|(k, d)| (k.as_str(), *d)), now);
         // A spell line of the character's own (C-159) carries its element.
         let (dealt, element) = match ev {
             GameEvent::YouHit { damage, .. } => (Some(*damage), ELEMENT_NONE),
@@ -1389,9 +1408,50 @@ impl CombatTally {
             .collect()
     }
 
-    pub fn flee(&mut self) {
+    pub fn flee(&mut self, now: Instant) {
         self.tally.flees += 1;
+        self.fights.fled(now);
         self.dirty = true;
+    }
+
+    /// Where the character is, what here is to be fought (names without adjectives, lower
+    /// case, with their hit points in the pack where it gives them) and its HP in percent,
+    /// before the next line: for the fights record (C-160).
+    pub fn scene(
+        &mut self,
+        room: Option<fights::Key>,
+        foes: Vec<(String, Option<i64>)>,
+        hp_percent: Option<i32>,
+        now: Instant,
+    ) {
+        self.fights.scene(room, foes, hp_percent, now);
+    }
+
+    /// The character left the realm: its fight is over.
+    pub fn left_the_realm(&mut self, now: Instant) {
+        self.fights.left(now);
+    }
+
+    /// The fights over, to be written (times in unix ms by `to_ms`); with `all` the one just
+    /// over whose exp may still come too.
+    pub fn take_fights(
+        &mut self,
+        to_ms: &dyn Fn(Instant) -> i64,
+        all: bool,
+        now: Instant,
+    ) -> Vec<Fight> {
+        self.fights.due(now);
+        self.fights.take(to_ms, all, now)
+    }
+
+    /// The fight going on, its numbers so far.
+    pub fn fight_under_way(&self, to_ms: &dyn Fn(Instant) -> i64, now: Instant) -> Option<Fight> {
+        self.fights.under_way(to_ms, now)
+    }
+
+    /// When a fight goes quiet, or one over has had the time its exp could take.
+    pub fn fights_deadline(&self) -> Option<Instant> {
+        self.fights.deadline()
     }
 
     /// For the `stats` message: `None` when nothing has been counted since the reset.
@@ -1635,7 +1695,7 @@ mod tests {
         c.sent("bs rat", t0);
         c.sent("attack rat", t0);
         c.kill();
-        c.flee();
+        c.flee(t0);
         c.vitals(Some(40), Some(10));
         c.vitals(Some(55), Some(4));
         c.close_round_if_due(t0 + ROUND_SPAN);
