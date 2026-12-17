@@ -992,6 +992,11 @@ impl Brain {
                 under_way.extend(now.map(|f| (m.clone(), f)));
             }
         }
+        let atlas = self.world.atlas.clone();
+        let area_of = |key: wayfarer_world::Key| {
+            let room = atlas.as_ref()?.graph.room(key)?;
+            Some(wayfarer_world::area_name(&room.name).to_owned())
+        };
         out.push(ToGateway::Fights(crate::combat_stats::fights::fight_stats(
             &req.session,
             req.party,
@@ -999,6 +1004,7 @@ impl Brain {
             members,
             &rows,
             &under_way,
+            &area_of,
         )));
     }
 

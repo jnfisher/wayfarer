@@ -22,7 +22,7 @@ use wayfarer_brain::combat_stats::{CombatTally, Fight, KnownSpell};
 use wayfarer_parse::Parser;
 use wayfarer_parse::typed::Blow;
 use wayfarer_parse::typed::GameEvent;
-use wayfarer_proto::{AttackRow, CombatStats, ElementDamage, FightResult};
+use wayfarer_proto::{AttackRow, CombatStats, ElementDamage, FightMarkKind, FightResult};
 
 const RAT: &str = "giant rat";
 const ROOM: (i64, i64) = (1, 2150);
@@ -497,6 +497,7 @@ fn a_one_round_fight_of_three_worms_is_one_row() {
     ]);
     s.ev(GameEvent::CombatEngaged, None);
     s.tally.sent("cast quak", s.now);
+    s.tally.present(3);
     s.line("You make a sharp gesture!");
     s.line("An earthquake rocks the room for 60 damage!");
     s.line("You smack magma worm for 45 damage!");
@@ -513,16 +514,21 @@ fn a_one_round_fight_of_three_worms_is_one_row() {
         BTreeMap::from([
             (
                 "cast:earthquake".to_owned(),
+                // An area spell: 60 seen, about 60 on each of the three worms (C-172).
                 Source {
                     damage: 60,
-                    lines: 1
+                    lines: 1,
+                    area_lines: 1,
+                    area_damage: 60,
+                    area_about: 180,
                 }
             ),
             (
                 "swing".to_owned(),
                 Source {
                     damage: 45,
-                    lines: 1
+                    lines: 1,
+                    ..Source::default()
                 }
             ),
         ])
@@ -535,6 +541,8 @@ fn a_one_round_fight_of_three_worms_is_one_row() {
         (f.opener.as_deref(), f.opener_lines),
         (Some("cast:earthquake"), 1)
     );
+    assert_eq!(f.sources["cast:earthquake"].about(), Some(180));
+    assert_eq!(f.sources["swing"].about(), None);
     // The area spell's damage to each worm is not printed: no overkill.
     assert_eq!(f.overkill(), None);
     assert!(f.deaths.iter().all(|d| !d.whole));
@@ -611,6 +619,7 @@ fn overkill_is_kept_where_the_pack_gives_the_hit_points() {
         vec!["aldric".into()],
         &[("aldric".into(), f.clone())],
         &[],
+        &|_| None,
     );
     assert_eq!(stats.longer_rows[0].overkill, Some(4));
 }
@@ -636,7 +645,14 @@ fn row_of(
             .map(|(n, c)| ((*n).to_owned(), *c))
             .collect(),
         rounds,
-        sources: BTreeMap::from([(source.to_owned(), Source { damage, lines })]),
+        sources: BTreeMap::from([(
+            source.to_owned(),
+            Source {
+                damage,
+                lines,
+                ..Source::default()
+            },
+        )]),
         taken: 0,
         kills,
         exp,
@@ -725,6 +741,7 @@ fn the_rounds_and_the_one_round_groups_come_out_as_the_mock_up() {
         vec!["elsabet".into()],
         &rows,
         &[],
+        &|_| None,
     );
     assert_eq!(stats.fights, 61);
     let bins: Vec<(&str, u32)> = stats
@@ -818,6 +835,7 @@ fn a_partys_rows_are_one_fight_and_overkill_comes_from_the_summed_damage() {
         vec!["asa".into(), "riley".into()],
         &rows,
         &[],
+        &|_| None,
     );
     assert_eq!(party.fights, 1);
     let f = &party.longer_rows[0];
@@ -840,7 +858,96 @@ fn a_partys_rows_are_one_fight_and_overkill_comes_from_the_summed_damage() {
     assert_eq!(members, [("asa", 60), ("riley", 50)]);
 
     // The session's own view keeps them apart.
-    let alone = fight_stats("asa", false, None, vec!["asa".into()], &rows, &[]);
+    let alone = fight_stats("asa", false, None, vec!["asa".into()], &rows, &[], &|_| {
+        None
+    });
     assert_eq!(alone.fights, 2);
     assert!(alone.longer_rows.iter().all(|r| r.overkill.is_none()));
+}
+
+#[test]
+fn the_meter_the_minutes_and_the_marks_of_a_partys_fights() {
+    // Two party fights a minute apart in two areas, and a fight of Asa's alone in the second
+    // that Riley fled from (C-172).
+    let mut asa1 = row_of(0, &[("orc", 1)], 1, "swing", 60, 2, 1, 50);
+    asa1.taken = 10;
+    let mut riley1 = row_of(1, &[("orc", 1)], 1, "cast:fireball", 40, 1, 0, 0);
+    riley1.sources.get_mut("cast:fireball").unwrap().area_lines = 1;
+    riley1.sources.get_mut("cast:fireball").unwrap().area_damage = 40;
+    riley1.sources.get_mut("cast:fireball").unwrap().area_about = 80;
+    let mut asa2 = row_of(60, &[("ogre", 1)], 3, "swing", 90, 6, 1, 90);
+    asa2.room = Some((1, 9000));
+    let mut riley2 = row_of(61, &[("ogre", 1)], 2, "swing", 30, 3, 0, 0);
+    riley2.room = Some((1, 9000));
+    riley2.result = FightResult::Fled;
+    let rows = vec![
+        ("asa".to_owned(), asa1),
+        ("riley".to_owned(), riley1),
+        ("asa".to_owned(), asa2),
+        ("riley".to_owned(), riley2),
+    ];
+    let area_of = |k: (i64, i64)| {
+        Some(
+            if k == ROOM {
+                "Orc Barracks"
+            } else {
+                "Ogre Den"
+            }
+            .to_owned(),
+        )
+    };
+    let party = fight_stats(
+        "asa",
+        true,
+        None,
+        vec!["asa".into(), "riley".into()],
+        &rows,
+        &[],
+        &area_of,
+    );
+    assert_eq!(party.round_ms, 5000);
+    // One round and three: four rounds, each fight once.
+    assert_eq!(party.fought_rounds, 4);
+    let totals: Vec<(&str, i64, i64)> = party
+        .totals
+        .iter()
+        .map(|m| (m.member.as_str(), m.damage, m.taken))
+        .collect();
+    assert_eq!(totals, [("asa", 150, 10), ("riley", 70, 0)]);
+    let swing = &party.totals[0].sources[0];
+    assert_eq!(
+        (swing.kind.as_str(), swing.damage, swing.lines),
+        ("swing", 150, 8)
+    );
+    // The fireball's estimate: 30 swung, 40 seen of it, about 80.
+    let fb = party.totals[1]
+        .sources
+        .iter()
+        .find(|s| s.kind == "cast")
+        .unwrap();
+    assert_eq!((fb.damage, fb.about), (40, Some(80)));
+    assert_eq!(party.totals[0].sources[0].about, None);
+    // A minute each, the members' damage in the members' order.
+    let minutes: Vec<(u32, Vec<i64>)> = party
+        .minutes
+        .iter()
+        .map(|m| (m.rounds, m.damage.clone()))
+        .collect();
+    assert_eq!(minutes, [(1, vec![60, 40]), (3, vec![90, 30])]);
+    assert!(party.minutes[0].at < party.minutes[1].at);
+    // Moved to the Ogre Den, then Riley fled.
+    let marks: Vec<(FightMarkKind, Option<&str>, Option<&str>)> = party
+        .marks
+        .iter()
+        .map(|m| (m.kind, m.who.as_deref(), m.area.as_deref()))
+        .collect();
+    assert_eq!(
+        marks,
+        [
+            (FightMarkKind::Moved, None, Some("Ogre Den")),
+            (FightMarkKind::Fled, Some("riley"), None),
+        ]
+    );
+    // The newest fight.
+    assert_eq!(party.last.as_ref().map(|f| f.rounds), Some(3));
 }

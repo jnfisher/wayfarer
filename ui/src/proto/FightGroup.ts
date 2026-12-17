@@ -19,6 +19,11 @@ per_kill: number,
  */
 overkill_per_mille?: number, 
 /**
+ * How many of the `times` fights the overkill is from (C-172): fewer than `times` makes
+ * it an estimate for the group.
+ */
+overkill_of?: number, 
+/**
  * The commonest opener.
  */
 opened_by?: FightOpener, 

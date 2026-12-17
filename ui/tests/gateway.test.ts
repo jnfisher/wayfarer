@@ -315,6 +315,43 @@ describe("handshake", () => {
     expect(seen).toEqual([plan, detail]);
   });
 
+  it("asks for a character's or its party's fights and hands the answer on (C-172)", () => {
+    const seen: unknown[] = [];
+    const sockets: FakeSocket[] = [];
+    const client = new GatewayClient({
+      url: "ws://gateway.test/ws",
+      socket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+      events: { fights: (f) => seen.push(f) },
+    });
+    client.connect();
+    sockets[0].open();
+    sockets[0].receive(welcome(session("kasimir", 0)));
+    expect(client.requestFights("kasimir", true)).toBe(true);
+    expect(client.requestFights("kasimir", false, "2026-12-16T20:00:00Z")).toBe(true);
+    expect(sockets[0].sent.slice(-2)).toEqual([
+      { type: "fights_request", session: "kasimir", party: true },
+      { type: "fights_request", session: "kasimir", since: "2026-12-16T20:00:00Z" },
+    ]);
+    const answer: ToClient = {
+      type: "fights",
+      session: "kasimir",
+      members: ["kasimir"],
+      fights: 0,
+      rounds: [],
+      one_round: [],
+      longer: 0,
+      longer_rounds_tenths: 0,
+      longer_rows: [],
+      round_ms: 5000,
+    };
+    sockets[0].receive(answer);
+    expect(seen).toEqual([answer]);
+  });
+
   it("asks for a sheet and an exit's card and hands the answers on without their type (C-171)", () => {
     const seen: unknown[] = [];
     const sockets: FakeSocket[] = [];

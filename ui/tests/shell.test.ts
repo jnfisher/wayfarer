@@ -270,14 +270,16 @@ describe("the top bar", () => {
     return { onpauseall, onmenu, onview };
   }
 
-  it("has Command first, lit, and Play beside it", async () => {
+  it("has Command first, lit, and Play and Damage beside it", async () => {
     const { onview } = mount();
     const views = within(screen.getByRole("navigation", { name: "Views" })).getAllByRole("button");
-    expect(views.map((b) => b.textContent)).toEqual(["Command", "Play"]);
+    expect(views.map((b) => b.textContent)).toEqual(["Command", "Play", "Damage"]);
     expect(views[0].getAttribute("aria-current")).toBe("page");
     expect(views[1].getAttribute("aria-current")).toBeNull();
     await fireEvent.click(views[1]);
     expect(onview).toHaveBeenCalledWith("play");
+    await fireEvent.click(views[2]);
+    expect(onview).toHaveBeenCalledWith("damage");
   });
 
   it("shows the party's rate and Pause all", async () => {

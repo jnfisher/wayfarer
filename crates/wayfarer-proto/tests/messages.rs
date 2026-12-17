@@ -22,8 +22,8 @@ use wayfarer_proto::{
 };
 use wayfarer_proto::{CombatDetail, CombatDetailRequest, CombatWindow, HistRow};
 use wayfarer_proto::{
-    FightGroup, FightOpener, FightResult, FightRow, FightStats, FightsRequest, MemberDamage,
-    RoundsBin, SourceDamage,
+    FightGroup, FightMark, FightMarkKind, FightMinute, FightOpener, FightResult, FightRow,
+    FightStats, FightsRequest, MemberDamage, RoundsBin, SourceDamage,
 };
 
 fn kasimir(state: SessionState, last_seq: u64) -> SessionInfo {
@@ -633,6 +633,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                     damage: 160,
                     per_kill: 53,
                     overkill_per_mille: None,
+                    overkill_of: 0,
                     opened_by: Some(FightOpener {
                         member: "kasimir".into(),
                         kind: "cast".into(),
@@ -667,12 +668,48 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                             name: None,
                             damage: 120,
                             lines: 20,
+                            about: None,
                         }],
                     }],
                 }],
                 under_way: vec![],
+                round_ms: 5000,
+                fought_rounds: 11,
+                totals: vec![MemberDamage {
+                    member: "kasimir".into(),
+                    damage: 280,
+                    taken: 200,
+                    sources: vec![
+                        SourceDamage {
+                            kind: "cast".into(),
+                            name: Some("earthquake".into()),
+                            damage: 160,
+                            lines: 1,
+                            about: Some(480),
+                        },
+                        SourceDamage {
+                            kind: "swing".into(),
+                            name: None,
+                            damage: 120,
+                            lines: 20,
+                            about: None,
+                        },
+                    ],
+                }],
+                last: None,
+                minutes: vec![FightMinute {
+                    at: "2026-10-17T12:01:00Z".into(),
+                    rounds: 1,
+                    damage: vec![160],
+                }],
+                marks: vec![FightMark {
+                    at: "2026-10-17T12:03:50Z".into(),
+                    kind: FightMarkKind::Fled,
+                    who: Some("kasimir".into()),
+                    area: None,
+                }],
             }),
-            r#"{"type":"fights","session":"kasimir","since":"2026-10-17T12:00:00Z","members":["kasimir"],"fights":2,"rounds":[{"rounds":"1","fights":1},{"rounds":"2","fights":0},{"rounds":"3-5","fights":0},{"rounds":"6+","fights":1}],"one_round":[{"held":"3 magma worm","times":1,"damage":160,"per_kill":53,"opened_by":{"member":"kasimir","kind":"cast","name":"earthquake","lines":1},"exp_each":900}],"longer":1,"longer_rounds_tenths":100,"longer_rows":[{"started_at":"2026-10-17T12:03:00Z","held":"fire giant","room":{"map":1,"room":2150},"rounds":10,"damage":120,"per_round":12,"taken":200,"kills":0,"exp":0,"result":"fled","hp_percent":27,"members":[{"member":"kasimir","damage":120,"taken":200,"sources":[{"kind":"swing","damage":120,"lines":20}]}]}]}"#,
+            r#"{"type":"fights","session":"kasimir","since":"2026-10-17T12:00:00Z","members":["kasimir"],"fights":2,"rounds":[{"rounds":"1","fights":1},{"rounds":"2","fights":0},{"rounds":"3-5","fights":0},{"rounds":"6+","fights":1}],"one_round":[{"held":"3 magma worm","times":1,"damage":160,"per_kill":53,"opened_by":{"member":"kasimir","kind":"cast","name":"earthquake","lines":1},"exp_each":900}],"longer":1,"longer_rounds_tenths":100,"longer_rows":[{"started_at":"2026-10-17T12:03:00Z","held":"fire giant","room":{"map":1,"room":2150},"rounds":10,"damage":120,"per_round":12,"taken":200,"kills":0,"exp":0,"result":"fled","hp_percent":27,"members":[{"member":"kasimir","damage":120,"taken":200,"sources":[{"kind":"swing","damage":120,"lines":20}]}]}],"round_ms":5000,"fought_rounds":11,"totals":[{"member":"kasimir","damage":280,"taken":200,"sources":[{"kind":"cast","name":"earthquake","damage":160,"lines":1,"about":480},{"kind":"swing","damage":120,"lines":20}]}],"minutes":[{"at":"2026-10-17T12:01:00Z","rounds":1,"damage":[160]}],"marks":[{"at":"2026-10-17T12:03:50Z","kind":"fled","who":"kasimir"}]}"#,
         ),
         (
             ToGateway::MapSheet(MapSheet {

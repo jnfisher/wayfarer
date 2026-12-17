@@ -230,7 +230,7 @@ terminal's scrollback. With no theme chosen, the new page shows Modern and today
 What is in it so far:
 
 - **The top bar**: the name; the views (**Command**, first, where the new page opens, and
-  **Play**; Damage and Combat come later); whether the gateway is connected; the party's exp per hour, the sum of the run
+  **Play**, and **Damage**; Combat comes later); whether the gateway is connected; the party's exp per hour, the sum of the run
   rates of every character in the realm, with a small line of the last hour (sampled every
   minute while the page is open); **Pause all**; and the **Menu**.
 - **Pause all** (`Shift+F9`, on either page) pauses every bot that is running, as `F9` does for
@@ -254,8 +254,9 @@ What is in it so far:
   puts it on screen or takes it off, and the presets under the roster choose several at once
   ("Play" below).
 - **The middle** is the view chosen on the bar: Command ("Command" below), every character as a
-  card with the focused one's room, log and attacks; or Play ("Play" below), the characters'
-  panes and one input line. Switching between them keeps every terminal and its scrollback.
+  card with the focused one's room, log and attacks; Play ("Play" below), the characters'
+  panes and one input line; or Damage ("Damage" below), how the party fights. Switching
+  between them keeps every terminal and its scrollback.
 
 ## Command
 
@@ -321,6 +322,55 @@ member's own repeat, two rats dying in one round, is two). An area cast shows th
 **The input line** at the bottom is Play's, sending to the focused character with the same
 prefixes; `2:rest` names the second card. **Typing to** reads **focused card**, **every card**
 (those with a connection; an offline card is skipped) or **whole party**.
+
+## Damage
+
+How the party fights (`docs/plan/12-combat-numbers.md` "Fights, and units"). Many fights end
+in one round, so damage per second across a fight is noise: the view counts **per round** by
+default. **per second** is the same number over the round's length (5 s, from the brain's
+answer); the shares, the rounds and the fights do not change with it.
+
+**Across the top.** Whose fights: **Party**, the party of the character in focus (as on
+Command; `Alt+1` to `Alt+6` focus a character here too, and so change the party shown), or
+one member's own; a character in no party is a party of one and shows its name alone. Which:
+**This fight** (the meter on the fight going on, or the last one over; the rest of the view on
+the last ten minutes), **Last 10 min**, or **This run** (from the start of the earliest
+member's run; every fight kept, with no run). The view asks the brain every 15 s (5 s on This
+fight) and each member's run time every minute while it shows. A party fight is the members'
+rows joined ([brain.md](brain.md) "The fights record").
+
+- **The party meter**: a bar per member, split by the kind of source (area spells, single
+  spells, a weapon's or item's spells, swings with backstabs and openings, weaves, shields),
+  scaled to the top member; its damage per round, its share of the party's, and the damage it
+  took per round. The party's total is above. It is counted over the rounds in a fight only
+  (each party fight once), and says how much of the window that was ("in combat only · 1 h 6 m
+  of 1 h 42 m").
+- **Damage per round over time**: stacked by member in one-minute steps (a long run's minutes
+  are summed into steps of several, at most 120 on the chart), each step the damage of the
+  fights that started in it over their rounds. A step with no fight has no point: the bands
+  join their neighbours. A dashed line marks where the party moved to another area (a room's
+  name up to its first comma) and where a member fled or died.
+- **One-round fights**, grouped by what the room held (the brain's grouping: `3–4 magma worm`
+  for three or four): how many times, damage per fight, damage per kill, the overkill as a
+  share of the damage, who opened with what (`Elsabet earthquake`, `Waychecka 2 swings`) and
+  the exp per fight. Their worth is damage per kill and overkill, not a rate.
+- **Longer fights**, the newest 200 of two rounds or more: when, against what, the rounds, the
+  damage per round, the member that did the most (with its own per round, in a party), the
+  damage taken, and how it ended (cleared, `Thorne fled at 27%`, died, left).
+- **Rounds to clear a room**: the share of the fights that took one round, two, three to five,
+  six or more.
+- **Where the time goes**: resting, walking, waiting, fighting (fleeing with it) and upkeep,
+  the members' run time summed (paused and away left out), with one sentence on what it means
+  for the pace: when fighting is under half of it, the time between fights sets the pace more
+  than damage does.
+
+**Estimates** are marked "about" and their tooltip says why: an area spell's line shows the
+first monster's amount only, so its damage counted once for each monster in the room at the
+cast is shown beside the seen figure ("142 about 248"), never in a total; and an overkill known
+for only some of a group's fights (the rest had an area spell, two monsters of a name, or one
+whose hit points the pack lacks) reads "about 46%". What the game never shows (lasting damage,
+spells whose text has no number) is said once at the foot; healing is not counted yet. With
+no fights the panels show their frames with "No fights yet."
 
 ## Play
 
