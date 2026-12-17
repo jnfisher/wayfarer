@@ -34,6 +34,7 @@
     onhide,
     onalone,
     onmap,
+    onroute,
     onhelp,
     onkeys,
   }: {
@@ -63,6 +64,8 @@
     onhide: (id: string) => void;
     onalone: () => void;
     onmap: (id: string) => void;
+    /** Route… on a pane with no route: the map on its loops and Go to box. */
+    onroute: (id: string) => void;
     onhelp: () => void;
     /** Keys mode on for a pane, or off (null). */
     onkeys: (id: string | null) => void;
@@ -164,6 +167,7 @@
           onkeys={() => onkeys(keysId === id ? null : id)}
           onkey={(data) => onkey(id, data)}
           onmap={() => onmap(id)}
+          onroute={() => onroute(id)}
           {onalone}
           onhide={() => onhide(id)}
           {onhelp}
