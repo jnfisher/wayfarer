@@ -1540,6 +1540,58 @@ histogram. A reset forgets the kept numbers, and a window reaching back past it 
 since the reset. With the answer go the histograms of the round, every hit, the blows taken and
 each attack.
 
+### The fights record
+
+C-160 (`docs/plan/12-combat-numbers.md` "Fights, and units"): many fights end in a single
+round, so the Damage view counts in rounds and fights, and the brain keeps a row for every
+fight each character was in, whoever drove it.
+
+- **A fight** starts at the character's `*Combat Engaged*`, a monster's blow at it (hit or
+  miss), or its own first attack line, and ends when the room has nothing left to fight
+  (`cleared`: a death leaves none of the monsters the bot would go for, or any attacker, in
+  the room as the session sees it), when the character flees (`fled`), is killed (`died`), or
+  goes to another room or out of the realm (`left`). A fight with no line of the character's
+  and no blow at it for 15 s (three rounds) is over too: cleared with nothing left to fight,
+  else left (the character stopped fighting what is still there). One where nothing happened
+  (engaged, then gone) is not kept.
+- **Its row**: the run it was in (none with the bot stopped), when it started and ended, the
+  room, what it held (each name without adjectives, the most of it seen at once: `3 magma
+  worm`), its rounds (the character's lines and the blows at it, a new round 2.5 s after the
+  round's first, as the combat numbers' round), the character's damage and lines by source
+  (the C-159 kinds: `swing`, `backstab`, each spell by name, a weapon's spell, `shield`, and
+  `opening` and `weave` on 1.20), the damage taken (blows and monsters' spells), the deaths
+  and the exp within 5 s of them, how it ended and the character's HP then, and who opened it:
+  the source of the character's first line and that source's lines in its round (`2` swings,
+  elemental fury `×2`).
+- **Overkill**: at each death, the character's damage to that monster since the last death of
+  its name (its lines that named it) and its last line on it. The overkill is the damage beyond
+  the monster's hit points, where the pack's records of its name agree on them and those lines
+  add up: they reach the hit points and did not before the last line. Otherwise nothing is
+  recorded for that death, not zero. A line that names nobody (an area spell's) leaves every
+  monster in the room then unknown, since what each took is not printed. Hit points in the pack
+  are a monster's maximum: one that regenerated or was hurt before the fight (by a player not
+  of ours, say) makes the overkill wrong by that much.
+- **A party's fights** are the members' rows joined: rows of different members that started
+  in the same room within a round (5 s) of the first are one fight. Its damage and taken are
+  the members' summed, its rounds the most, its kills the most any member saw, its exp
+  summed. Who opened it is the member whose first line came first. The overkill of each death
+  comes from every member's damage to that monster summed (the deaths matched by name and
+  order), the killing line the last struck; a monster also hurt by a player who is not one of
+  ours makes it unknown or wrong, as above. A member that died or fled says how it ended
+  (`who`), else cleared if any member cleared it.
+- **Kept** in the store (`fights`, a row per fight and character, the record as JSON),
+  written when the fight is over (after the 5 s its exp may take), not per round; a run
+  deleted takes its fights. Without a store the last 5000 are kept in memory. A fight still
+  going when the brain stops is not kept.
+- **Asked for**: `fights_request {session, party?, since?}` ([protocol.md](protocol.md))
+  answers `fights` over the fights that started at or after `since`: the four bins of rounds
+  (1, 2, 3 to 5, 6 and more), the one-round fights grouped by what the room held (each name's
+  count binned 1, 2, 3–4, 5–8, more, the group showing the counts seen: `3–4 magma worm`) with
+  the times, the damage and exp per fight, the damage per kill, the overkill as a share of the
+  damage and the commonest opener, and the longer fights as rows, newest first, 200 at most.
+  The fight going on comes as `under_way`, its numbers so far, counted in none of the rest.
+  Where the time goes is the run's `time` in `stats`, as it is.
+
 ## Errands
 
 An errand is a one-shot job the player starts from the `[▼]` menu on a tile

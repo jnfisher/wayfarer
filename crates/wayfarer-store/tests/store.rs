@@ -3,7 +3,7 @@
 use rusqlite::Connection;
 use wayfarer_store::{
     BotRecord, BotState, CustomLoop, Error, Event, EventKind, Note, PartyRecord, Place, PlaceKind,
-    RuleRecord, SCHEMA_VERSION, Sample, Store, Totals,
+    RuleRecord, SCHEMA_VERSION, Sample, Store, StoredFight, Totals,
 };
 
 const T0: i64 = 1_792_411_200;
@@ -581,4 +581,106 @@ fn combat_snapshots_answer_a_window_and_age_out() {
         Some((T0, "f".to_owned())),
         "another session's are kept"
     );
+}
+
+fn fight(run: Option<i64>, at: i64, result: &str) -> StoredFight {
+    StoredFight {
+        run,
+        started_at: at,
+        room: Some((1, 2150)),
+        rounds: 1,
+        result: result.into(),
+        record: format!(r#"{{"at":{at}}}"#),
+    }
+}
+
+#[test]
+fn fights_are_kept_per_session_newest_first_from_a_time() {
+    let store = Store::in_memory().unwrap();
+    let run = store.start_run("penny", T0, None).unwrap();
+    store
+        .add_fight("penny", &fight(Some(run.id), T0 + 10, "cleared"))
+        .unwrap();
+    store
+        .add_fight("penny", &fight(Some(run.id), T0 + 20, "fled"))
+        .unwrap();
+    // With the bot stopped: no run.
+    let mut stopped = fight(None, T0 + 30, "left");
+    stopped.room = None;
+    store.add_fight("penny", &stopped).unwrap();
+    store
+        .add_fight("faye", &fight(None, T0 + 15, "cleared"))
+        .unwrap();
+
+    let all = store.fights("penny", 0, 100).unwrap();
+    let at: Vec<i64> = all.iter().map(|f| f.started_at).collect();
+    assert_eq!(at, [T0 + 30, T0 + 20, T0 + 10]);
+    assert_eq!(all[0], stopped);
+    assert_eq!(all[1], fight(Some(run.id), T0 + 20, "fled"));
+    // From a time on, and at most so many.
+    assert_eq!(store.fights("penny", T0 + 20, 100).unwrap().len(), 2);
+    assert_eq!(store.fights("penny", 0, 1).unwrap()[0].started_at, T0 + 30);
+    assert_eq!(store.fights("faye", 0, 100).unwrap().len(), 1);
+}
+
+#[test]
+fn a_run_deleted_takes_its_fights_and_other_rows() {
+    let store = Store::in_memory().unwrap();
+    let run = store.start_run("penny", T0, None).unwrap();
+    let other = store.start_run("penny", T0 + 100, None).unwrap();
+    store.record(run.id, &kill(T0 + 5, 10)).unwrap();
+    store
+        .sample(
+            run.id,
+            &Sample {
+                at: T0 + 60,
+                exp: Some(1),
+                hp: None,
+            },
+        )
+        .unwrap();
+    store.save_run_time(run.id, "{}", T0).unwrap();
+    store
+        .add_fight("penny", &fight(Some(run.id), T0 + 5, "cleared"))
+        .unwrap();
+    store
+        .add_fight("penny", &fight(Some(other.id), T0 + 105, "cleared"))
+        .unwrap();
+    store
+        .add_fight("penny", &fight(None, T0 + 50, "left"))
+        .unwrap();
+    store.delete_run(run.id).unwrap();
+    let left: Vec<Option<i64>> = store
+        .fights("penny", 0, 100)
+        .unwrap()
+        .iter()
+        .map(|f| f.run)
+        .collect();
+    assert_eq!(left, [Some(other.id), None]);
+    assert!(store.events(run.id).unwrap().is_empty());
+    assert!(store.samples(run.id).unwrap().is_empty());
+    assert_eq!(store.run_time(run.id).unwrap(), None);
+    assert_eq!(store.runs("penny", 10).unwrap().len(), 1);
+}
+
+#[test]
+fn a_store_from_before_the_fights_opens_and_gains_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    // A store as the build before C-160 left it: version 19, no `fights` table, a run in it.
+    let (store, _) = Store::open(&path).unwrap();
+    let run = store.start_run("penny", T0, None).unwrap();
+    drop(store);
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP TABLE fights; PRAGMA user_version = 19;")
+        .unwrap();
+    let (store, note) = Store::open(&path).unwrap();
+    assert_eq!(note, None);
+    assert_eq!(store.version().unwrap(), SCHEMA_VERSION);
+    assert_eq!(store.open_run("penny").unwrap().map(|r| r.id), Some(run.id));
+    store
+        .add_fight("penny", &fight(Some(run.id), T0 + 5, "cleared"))
+        .unwrap();
+    assert_eq!(store.fights("penny", 0, 10).unwrap().len(), 1);
 }

@@ -17,6 +17,10 @@ use wayfarer_proto::{
     ToClient, ToGateway, Walking, WorldPackInfo, protocol_mismatch,
 };
 use wayfarer_proto::{CombatDetail, CombatDetailRequest, CombatWindow, HistRow};
+use wayfarer_proto::{
+    FightGroup, FightOpener, FightResult, FightRow, FightStats, FightsRequest, MemberDamage,
+    RoundsBin, SourceDamage,
+};
 
 fn kasimir(state: SessionState, last_seq: u64) -> SessionInfo {
     SessionInfo {
@@ -604,6 +608,68 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
             r#"{"type":"combat_detail","session":"kasimir","window":"hour","hists":[{"kind":"round","values":[[0,3],[21,1],[84,2]]},{"kind":"cast","name":"god's wrath","values":[[30,1]]}]}"#,
         ),
         (
+            ToGateway::Fights(FightStats {
+                session: "kasimir".into(),
+                party: false,
+                since: Some("2026-10-17T12:00:00Z".into()),
+                members: vec!["kasimir".into()],
+                fights: 2,
+                rounds: ["1", "2", "3-5", "6+"]
+                    .iter()
+                    .zip([1, 0, 0, 1])
+                    .map(|(r, n)| RoundsBin {
+                        rounds: (*r).into(),
+                        fights: n,
+                    })
+                    .collect(),
+                one_round: vec![FightGroup {
+                    held: "3 magma worm".into(),
+                    times: 1,
+                    damage: 160,
+                    per_kill: 53,
+                    overkill_per_mille: None,
+                    opened_by: Some(FightOpener {
+                        member: "kasimir".into(),
+                        kind: "cast".into(),
+                        name: Some("earthquake".into()),
+                        lines: 1,
+                    }),
+                    exp_each: 900,
+                }],
+                longer: 1,
+                longer_rounds_tenths: 100,
+                longer_rows: vec![FightRow {
+                    started_at: "2026-10-17T12:03:00Z".into(),
+                    held: "fire giant".into(),
+                    room: Some(RoomKey { map: 1, room: 2150 }),
+                    rounds: 10,
+                    damage: 120,
+                    per_round: 12,
+                    taken: 200,
+                    kills: 0,
+                    exp: 0,
+                    result: FightResult::Fled,
+                    who: None,
+                    hp_percent: Some(27),
+                    overkill: None,
+                    opened_by: None,
+                    members: vec![MemberDamage {
+                        member: "kasimir".into(),
+                        damage: 120,
+                        taken: 200,
+                        sources: vec![SourceDamage {
+                            kind: "swing".into(),
+                            name: None,
+                            damage: 120,
+                            lines: 20,
+                        }],
+                    }],
+                }],
+                under_way: vec![],
+            }),
+            r#"{"type":"fights","session":"kasimir","since":"2026-10-17T12:00:00Z","members":["kasimir"],"fights":2,"rounds":[{"rounds":"1","fights":1},{"rounds":"2","fights":0},{"rounds":"3-5","fights":0},{"rounds":"6+","fights":1}],"one_round":[{"held":"3 magma worm","times":1,"damage":160,"per_kill":53,"opened_by":{"member":"kasimir","kind":"cast","name":"earthquake","lines":1},"exp_each":900}],"longer":1,"longer_rounds_tenths":100,"longer_rows":[{"started_at":"2026-10-17T12:03:00Z","held":"fire giant","room":{"map":1,"room":2150},"rounds":10,"damage":120,"per_round":12,"taken":200,"kills":0,"exp":0,"result":"fled","hp_percent":27,"members":[{"member":"kasimir","damage":120,"taken":200,"sources":[{"kind":"swing","damage":120,"lines":20}]}]}]}"#,
+        ),
+        (
             ToGateway::Settings {
                 session: "kasimir".into(),
                 layer: "character".into(),
@@ -872,6 +938,14 @@ fn control_messages() -> Vec<(ToGateway, &'static str)> {
                 window: CombatWindow::Hour,
             }),
             r#"{"type":"combat_detail_request","session":"kasimir","window":"hour"}"#,
+        ),
+        (
+            ToGateway::FightsRequest(FightsRequest {
+                session: "kasimir".into(),
+                party: true,
+                since: Some("2026-10-17T12:00:00Z".into()),
+            }),
+            r#"{"type":"fights_request","session":"kasimir","party":true,"since":"2026-10-17T12:00:00Z"}"#,
         ),
         (
             ToGateway::StatsReset {
@@ -1568,6 +1642,7 @@ fn families_say_who_may_send_what() {
             | "gear_plan_request"
             | "gear_detail_request"
             | "combat_detail_request"
+            | "fights_request"
             | "stats_reset"
             | "settings_request"
             | "settings_save"
@@ -1591,7 +1666,9 @@ fn families_say_who_may_send_what() {
             | "blessings_save" => Family::Control,
             "event" | "character" | "character_patch" | "brain_info" | "notice" | "warning"
             | "map_view" | "loops" | "stats" | "spell_plan" | "gear_plan" | "gear_detail"
-            | "combat_detail" | "settings" | "found" | "parties" | "blessings" => Family::Brain,
+            | "combat_detail" | "fights" | "settings" | "found" | "parties" | "blessings" => {
+                Family::Brain
+            }
             "ready_to_leave" | "arbitrate" | "position_trace" => Family::BrainToGateway,
             _ => Family::Gateway,
         };

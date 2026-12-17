@@ -34,6 +34,11 @@ pub const SNAPSHOTS_KEPT: i64 = 25 * 3600;
 pub const TIME_SAVE_EVERY: Duration = Duration::from_secs(30);
 /// How many places the snapshot lists.
 pub const PLACES_SHOWN: usize = 10;
+/// Fights kept in memory without a store (C-160): a few hours' worth.
+pub const FIGHTS_IN_MEMORY: usize = 5000;
+/// The most fights a `fights_request` reads of one member: a day of a character fighting
+/// 400 times an hour, and more.
+pub const FIGHTS_READ: usize = 20_000;
 /// The shortest time a run's exp per hour is taken over, so the first kill of a run is not
 /// thousands an hour.
 const RATE_FLOOR: i64 = 60;
@@ -117,13 +122,17 @@ pub(crate) struct Ledger {
     time: TimeTally,
     /// When the run's time goes to the store.
     time_save: Option<Instant>,
+    /// The fights over, newest last, without a store (C-160).
+    fights: Vec<crate::combat_stats::Fight>,
 }
 
-/// A session that goes keeps its last combat numbers and its run's time.
+/// A session that goes keeps its last combat numbers, its run's time and the fights over (a
+/// fight going on is not kept).
 impl Drop for Ledger {
     fn drop(&mut self) {
         self.save_combat();
         self.save_time(self.clock.instant());
+        self.write_fights(true);
     }
 }
 
@@ -147,6 +156,7 @@ impl Ledger {
             last_change: None,
             time: TimeTally::default(),
             time_save: None,
+            fights: Vec::new(),
         };
         ledger.saved = ledger.with(|s, id| s.bot(id)).flatten();
         let json = ledger.with(|s, id| s.combat_stats(id)).flatten();
@@ -526,6 +536,92 @@ impl Ledger {
         self.last_change = Some(at);
     }
 
+    /// Unix milliseconds of the moment `t` of the brain's timers.
+    fn to_ms(&self) -> impl Fn(Instant) -> i64 + use<> {
+        let wall = self
+            .clock
+            .now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let at = self.clock.instant();
+        move |t: Instant| {
+            let ms = |d: Duration| i64::try_from(d.as_millis()).unwrap_or(i64::MAX);
+            if t <= at {
+                wall - ms(at - t)
+            } else {
+                wall + ms(t - at)
+            }
+        }
+    }
+
+    /// Write the fights that are over (C-160): with the run going on, if one is (none with
+    /// the bot stopped); in memory without a store. With `all`, the one whose exp may still
+    /// come too.
+    pub fn write_fights(&mut self, all: bool) {
+        let to_ms = self.to_ms();
+        let now = self.clock.instant();
+        let done = self.combat.take_fights(&to_ms, all, now);
+        if done.is_empty() {
+            return;
+        }
+        if self.store.is_none() {
+            self.fights.extend(done);
+            let over = self.fights.len().saturating_sub(FIGHTS_IN_MEMORY);
+            self.fights.drain(..over);
+            return;
+        }
+        let run = self.run.as_ref().map(|r| r.id).filter(|id| *id != 0);
+        for f in done {
+            let row = wayfarer_store::StoredFight {
+                run,
+                started_at: f.started_ms.div_euclid(1000),
+                room: f.room,
+                rounds: f.rounds,
+                result: match f.result {
+                    wayfarer_proto::FightResult::Cleared => "cleared",
+                    wayfarer_proto::FightResult::Fled => "fled",
+                    wayfarer_proto::FightResult::Died => "died",
+                    wayfarer_proto::FightResult::Left | wayfarer_proto::FightResult::UnderWay => {
+                        "left"
+                    }
+                }
+                .to_owned(),
+                record: serde_json::to_string(&f).expect("a fight serializes"),
+            };
+            self.with(|s, id| s.add_fight(id, &row));
+        }
+    }
+
+    /// The fights that started at or after `since_ms` (unix ms; every one kept without), and
+    /// the fight going on (C-160).
+    pub fn fights(
+        &mut self,
+        since_ms: Option<i64>,
+    ) -> (
+        Vec<crate::combat_stats::Fight>,
+        Option<crate::combat_stats::Fight>,
+    ) {
+        self.write_fights(false);
+        let from = since_ms.unwrap_or(i64::MIN);
+        let over = if self.store.is_none() {
+            self.fights
+                .iter()
+                .filter(|f| f.started_ms >= from)
+                .cloned()
+                .collect()
+        } else {
+            self.with(|s, id| s.fights(id, from.div_euclid(1000), FIGHTS_READ))
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|row| serde_json::from_str(&row.record).ok())
+                .filter(|f: &crate::combat_stats::Fight| f.started_ms >= from)
+                .collect()
+        };
+        let to_ms = self.to_ms();
+        let now = self.clock.instant();
+        (over, self.combat.fight_under_way(&to_ms, now))
+    }
+
     /// The spells on the character's `spells` screen, for the combat numbers' casts (C-123).
     pub fn know_spells(&mut self, spells: Vec<crate::combat_stats::KnownSpell>) {
         self.combat.know_spells(spells);
@@ -547,6 +643,7 @@ impl Ledger {
         if self.combat_save.is_some_and(|t| now >= t) {
             self.save_combat();
         }
+        self.write_fights(false);
     }
 
     /// Save the combat numbers if they changed, a round that is over closed first.
@@ -599,6 +696,7 @@ impl Ledger {
             .chain(self.combat_save)
             .chain(self.time_save)
             .chain(self.combat.round_ends())
+            .chain(self.combat.fights_deadline())
             .min()
     }
 
