@@ -1,18 +1,12 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { Terminal } from "@xterm/xterm";
-  import { FitAddon } from "@xterm/addon-fit";
-  import { WebglAddon } from "@xterm/addon-webgl";
-  import "@xterm/xterm/css/xterm.css";
+  import Terminal from "./Terminal.svelte";
   import { RECOVER_TITLE, TOWNS, bossTitle, botButtons, combatTitle, fleeTitle, errandItems, linkButton, narrationLine, sysGotoTitle } from "./lib/bot";
   import { keyBytes, type GatewayClient } from "./lib/gateway";
   import { HEADER_CELL_PX, bar, barSize, expText, fitHeader, levelClass, roomText } from "./lib/header";
   import { badgeText, classBadge } from "./lib/classes";
   import { InputHistory } from "./lib/input";
   import { HELP_KEY } from "./lib/keys";
-  import { TERM_COLS, TERM_ROWS, fitFontSize, fitZoomedFontSize } from "./lib/layout";
   import type { TerminalSinks } from "./lib/sinks";
-  import { FONT_FAMILY, FONT_NAME, onThemeChange, terminalTheme } from "./lib/theme";
   import type { SpellPlan } from "./lib/spells";
   import { planRow, planTotals } from "./lib/spells";
   import { chipFor, chipMenu, followerErrands, followingName, leavesFirst, partySessions, type Names } from "./lib/parties";
@@ -48,6 +42,8 @@
     parties?: PartyStatus[];
     /** Display names by session id. */
     names?: Names;
+    /** The character's input history, shared with the new page's input line. */
+    history?: InputHistory;
   }
 
   let {
@@ -68,6 +64,7 @@
     onminimize,
     parties = [],
     names = {},
+    history = new InputHistory(),
   }: Props = $props();
 
   let headerWidth = $state(0);
@@ -103,109 +100,25 @@
     fitHeader(headerText, headerCols, party ? party.text.length + 3 : 0),
   );
 
-  let host: HTMLDivElement;
+  let terminal: Terminal | undefined = $state();
   let input: HTMLInputElement;
-  let term: Terminal | undefined;
-  let fit: FitAddon | undefined;
   let keys = $state(false);
   let line = $state("");
   let ready = $state(false);
-  const history = new InputHistory();
   /** A side of the frame: enough ║ for a tile 4,800 px tall. */
   const SIDE = "║\n".repeat(300);
-
-  onMount(() => {
-    let disposed = false;
-    let observer: ResizeObserver | undefined;
-    let detach: (() => void) | undefined;
-    // The terminal's colours follow the theme at once (the sixteen are the theme's).
-    const unTheme = onThemeChange(() => {
-      if (term) term.options.theme = terminalTheme();
-    });
-    (async () => {
-      // Measure with the VGA font, not the fallback.
-      await document.fonts.load(`16px "${FONT_NAME}"`).catch(() => undefined);
-      if (disposed) return;
-      const t = new Terminal({
-        cols: TERM_COLS,
-        rows: TERM_ROWS,
-        scrollback: 10_000,
-        fontFamily: FONT_FAMILY,
-        fontSize: 16,
-        lineHeight: 1,
-        fontWeight: "normal",
-        fontWeightBold: "normal",
-        drawBoldTextInBrightColors: true,
-        theme: terminalTheme(),
-        cursorBlink: false,
-        disableStdin: true,
-      });
-      term = t;
-      fit = new FitAddon();
-      t.loadAddon(fit);
-      t.open(host);
-      try {
-        const webgl = new WebglAddon();
-        webgl.onContextLoss(() => webgl.dispose());
-        t.loadAddon(webgl);
-      } catch {
-        // No WebGL: xterm's DOM renderer carries on.
-      }
-      t.onData((data) => {
-        if (keys) client.sendKeys(info.id, keyBytes(data));
-      });
-      refit();
-      observer = new ResizeObserver(() => refit());
-      observer.observe(host);
-      detach = sinks.attach(info.id, { write: (text) => t.write(text), reset: () => t.reset() });
-      ready = true;
-    })();
-    return () => {
-      disposed = true;
-      unTheme();
-      observer?.disconnect();
-      detach?.();
-      term?.dispose();
-    };
-  });
-
-  /** Size the font so 80 columns fill the tile's width (plus the zoom), rows to fill its height.
-   * Zoomed to the window, the font stops growing where fewer than `ZOOMED_ROWS` rows would show. */
-  function refit() {
-    if (!term || !fit || host.clientWidth === 0) return;
-    const fitted = full ? fitZoomedFontSize(host.clientWidth, host.clientHeight) : fitFontSize(host.clientWidth);
-    let size = Math.max(6, fitted + zoom);
-    term.options.fontSize = size;
-    if (zoom <= 0) {
-      // xterm rounds cells to device pixels and keeps room for its scrollbar: step down until
-      // all 80 columns really fit.
-      while (size > 6 && (fit.proposeDimensions()?.cols ?? TERM_COLS) < TERM_COLS) {
-        size -= 1;
-        term.options.fontSize = size;
-      }
-    }
-    const rows = Math.max(1, fit.proposeDimensions()?.rows ?? TERM_ROWS);
-    if (term.rows !== rows || term.cols !== TERM_COLS) term.resize(TERM_COLS, rows);
-  }
-
-  $effect(() => {
-    void zoom;
-    void full;
-    refit();
-  });
 
   $effect(() => {
     if (focused && ready) focusInput();
   });
 
   function focusInput() {
-    if (keys) term?.focus();
+    if (keys) terminal?.focus();
     else input?.focus();
   }
 
   function toggleKeys() {
     keys = !keys;
-    if (term) term.options.disableStdin = !keys;
     onfocus();
     focusInput();
   }
@@ -535,7 +448,16 @@
     <div class="narration {c?.bot?.state}" title={c?.bot?.reason ?? ""}>{narration}</div>
   {/if}
   <div class="screen">
-    <div class="term" class:full bind:this={host}></div>
+    <Terminal
+      bind:this={terminal}
+      session={info.id}
+      {sinks}
+      {zoom}
+      {full}
+      {keys}
+      onkey={(data) => client.sendKeys(info.id, keyBytes(data))}
+      onready={() => (ready = true)}
+    />
     {#if offline}
       <div class="offline">{offline}</div>
     {/if}
@@ -915,19 +837,6 @@
     flex: 1;
     min-height: 0;
     display: flex;
-  }
-  .term {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-    /* xterm's own layers (its scrollbar at z-index 11) stack inside the terminal, under the
-       full-screen views (the gear planner, the combat zoom) and the help. */
-    isolation: isolate;
-  }
-  /* Zoomed to the window, the 80 columns are narrower than it: in the middle, not at the left. */
-  .term.full :global(.xterm-screen) {
-    margin: 0 auto;
   }
   .offline {
     position: absolute;

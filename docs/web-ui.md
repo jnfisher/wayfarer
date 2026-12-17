@@ -122,8 +122,11 @@ but no pause sign, so pause is `[║]`.
 | `Enter` in a tile's input line | Sends the line (an empty line sends just Enter) |
 | `Up`, `Down` in the input line | That tile's command history |
 | `keys` button | Sends what you type in the terminal straight to the game, key by key; click it again to go back to the input line |
-| `Alt+1` to `Alt+6` | Focus a tile (on a Mac, `Option`) |
-| `Alt+Z` | Zoom the focused tile to fill the window, or back; the others keep playing, and `Alt+1` to `Alt+6` zoom another (on a Mac, `Option`). The font grows only as far as still shows 40 rows, so more of the game's text is on screen than at 80 columns across the whole window |
+| `Ctrl+K`, or a pane's `Keys` button | On the new page: keys mode for the focused pane: every key typed goes to its game, and the input line shows what was sent; `Ctrl+K` again, `Keys`, or `Esc` twice goes back to the input line |
+| `2:`, `kas:`, `party:`, `all:` before a line on the new page | Send that line alone to the second pane, to the one character whose name starts `kas`, to the focused character's party, or to everyone in the realm; a line starting `\` is sent without it, as typed |
+| The keypad with Num Lock off, on the new page's empty input line | Walk: 8 north, 2 south, 4 west, 6 east, 7, 9, 1 and 3 the diagonals |
+| `Alt+1` to `Alt+6` | Focus a tile; on the new page, the pane of that number (on a Mac, `Option`) |
+| `Alt+Z` | Zoom the focused tile to fill the window, or back; the others keep playing, and `Alt+1` to `Alt+6` zoom another (on a Mac, `Option`). The font grows only as far as still shows 40 rows, so more of the game's text is on screen than at 80 columns across the whole window. On the new page, the focused pane alone, or back |
 | `Ctrl +`, `Ctrl -` | Make the focused tile's font larger or smaller (a zoomed tile has its own setting, kept apart from the grid's) |
 | `Ctrl 0` | Back to "fit to tile" |
 | Drag the line between two tiles | Gives one tile more room and the other less; remembered per browser |
@@ -246,11 +249,93 @@ What is in it so far:
   with those in no party under "On their own". Each row has a small HP bar, the character's
   exp per hour for its run and one word for what it is doing (Fighting, Resting, Healing,
   Walking, Waiting, Paused, Manual with the bot off, or Offline, Connecting, At the menu,
-  Reconnecting when it is not in the realm). Clicking a row focuses that character, as
-  `Alt+1` to `Alt+6` do, and brings a minimised tile back.
-- **The middle** is today's tile grid, unchanged: each tile's header, bot buttons, flee and
-  boss switches, errands, connection badge, keys button and input line, resizing, minimising
-  (the dock under it), `Alt+Z` and the font keys.
+  Reconnecting when it is not in the realm). Clicking a row focuses that character; its tick
+  puts it on screen or takes it off, and the presets under the roster choose several at once
+  ("Play" below).
+- **The middle** is the Play view ("Play" below): the characters' panes and one input line.
+
+## Play
+
+The new page's middle, for playing. Each character on screen has a **pane**: its terminal,
+exactly as a tile's (80 columns of the VGA font fitted to the pane, the scrollback, selection,
+`Ctrl +`, `Ctrl -` and `Ctrl 0`), under a header. The terminal is the character's for as long
+as the page is open: taking a pane off screen, or switching to today's page and back, keeps
+its scrollback.
+
+**Who is on screen.** The roster's ticks choose, one to six, in the roster's order (by party,
+the leader first, then those on their own). One pane fills the view; two and three sit side
+by side; four is two by two; five and six are three across and two down. The last pane can't
+be unticked. Under the roster:
+
+| Preset | On screen |
+|---|---|
+| **1 up** | The focused character |
+| **Fighters** | Those in a fight or on a loop (the focused character, if nobody is) |
+| **Party** | The focused character's party (the character alone, out of one) |
+| **All** | Everyone, six at most |
+
+The choice is kept in this browser's `localStorage` under `wayfarer.panes`; a character the
+gateway no longer lists drops out of it. Clicking a roster row focuses that character, and
+puts it on screen if it was not.
+
+**Focus.** A click in a pane, or `Alt+1` to `Alt+6` for the pane of that number (the small
+number before its name), focuses it; the focused pane has the accent border. `Alt+Z` shows the
+focused pane alone, and again every pane (the `⋯` menu does the same); the font keys act on
+the focused pane, alone or not, as on a tile.
+
+**The pane's header** has three rows:
+
+1. A dot in the colour of what the bot is doing (running, fighting, resting, paused, off; or
+   the connection, out of the realm), the pane's number, the name, class and level, the HP bar
+   and numbers, the mana bar and numbers when the class has mana, the run's exp per hour, the
+   party chip (`Leading 4`, `Following Elsabet`, `Separated`; a click leaves the party or
+   joins one, as the tile's chip does), **Map** (the map panel on this character), **Keys**
+   and `⋯` (show alone, take off screen, help).
+2. Today's bot controls, from the same rules as the tile's: start, pause or off, resume and
+   drop the route (`F9`, `F10`), **Boss** (the whole party; `Shift`+click for this character
+   alone; `Alt+K`), the **Combat** and **Flee when low** switches, **Errands** (pick up all,
+   equip all, train, recover the death pile, the spell plan, sysop goto, cancel), and the
+   connection badge with log off, or connect and its "recover in Silvermere". The pane's own
+   controls replace this row later (`docs/plan/11-modern-ui.md` "The pane's controls").
+3. The room's title and the narration line (an errand in progress instead, while there is one).
+
+The bars move to their new length over about 300 ms; nothing blinks or pulses.
+
+**The input line** is one, under the panes. It sends to the focused character with every rule
+a tile's line has: `Enter` sends (an empty line sends just Enter), `Up` and `Down` go through
+the focused character's own history (shared with its tile on today's page), and `?` on an
+empty line opens the help. A line typed beside a running bot goes between its commands; a
+move ends its loop or Go to ("The bot" above). On an empty line the keypad, with Num Lock off,
+walks: 8 north, 2 south, 4 west, 6 east, 7, 9, 1 and 3 the diagonals.
+
+**Typing to** widens it: **focused pane**, **everyone shown**, or **whole party** (the focused
+character's). Who the line will reach is named beside it as you type. A prefix addresses one
+line without changing anything:
+
+| Typed | Goes to |
+|---|---|
+| `2:rest` | The second pane on screen |
+| `kas:n` | The one character whose name starts `kas` (any case) |
+| `party:n` | The focused character's party |
+| `all:rest` | Every character in the realm |
+| `\2:rest` | The line `2:rest`, by the reach, never read as a prefix |
+
+A prefix is one only when the text before the first colon is a pane's number, `party`, `all`,
+or the start of exactly one name; anything else (`ka:n` with Kara and Kasimir both on, a line
+with a space before its colon) is sent as typed. A line to several goes to each as if typed in
+its own line, a moment (150 ms) apart in the roster's order. Each character gets its lines in
+the order they were typed, whoever else they went to: a line waits behind that character's
+lines still on their way, and so do keys typed in keys mode. A line is kept, without its
+prefix, in the history of each character it went to. A line that reaches nobody stays in the
+input line, and the hint says so.
+
+**Keys mode** (a pane's **Keys**, or `Ctrl+K` for the focused pane; not while typing in
+another text box, such as the map's go box): as on a tile, what is typed
+goes to that pane's game key by key, for the character editor and `Hit any key`. The pane's
+border turns the warning colour with a **KEYS** tag, and the input line says "keys go to
+Kasimir: Esc Esc or Keys to leave" and shows the keys sent. `Esc` goes to the game; a second
+`Esc` straight after it leaves keys mode instead. One pane at a time: focusing another pane
+leaves it too.
 
 ## The drawer
 

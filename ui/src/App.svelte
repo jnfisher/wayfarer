@@ -4,6 +4,19 @@
   import Shell from "./shell/Shell.svelte";
   import TopBar from "./shell/TopBar.svelte";
   import Roster from "./shell/Roster.svelte";
+  import Play from "./play/Play.svelte";
+  import { Histories } from "./lib/input";
+  import {
+    loadPanes,
+    panesShown,
+    presetPanes,
+    PRESETS,
+    rosterOrder,
+    savePanes,
+    togglePane,
+    type Preset,
+  } from "./lib/panes";
+  import { keepTerminals } from "./lib/terminals";
   import { applyTheme, choosePage, initialTheme, savePage, type Page } from "./lib/theme";
   import {
     addSample,
@@ -40,6 +53,8 @@
     FOCUS_TILE_CODE,
     GEAR_CODE,
     GO_CODE,
+    KEYS_MODE_CODE,
+    inOtherTextField,
     MAP_PANEL_CODE,
     PARTIES_PANEL_CODE,
     BLESSINGS_PANEL_CODE,
@@ -203,6 +218,44 @@
     return () => clearInterval(timer);
   });
 
+  // The Play view (C-167): who is on screen (the roster's ticks, kept per browser), keys mode,
+  // and each character's input history, which today's tiles share.
+  const histories = new Histories();
+  let paneChoice = $state.raw<string[] | null>(loadPanes(browserStorage() as Storage | undefined));
+  const order = $derived(rosterOrder(sessions, brain.attached ? (parties ?? []) : []));
+  const shownPanes = $derived(panesShown(paneChoice, order, sessions[focused]?.id));
+  let keysId = $state<string | null>(null);
+  function choosePanes(ids: string[]) {
+    paneChoice = ids;
+    savePanes(browserStorage() as Storage | undefined, ids);
+  }
+  function togglePaneOf(id: string) {
+    choosePanes(togglePane(shownPanes, id, order));
+  }
+  function pickPreset(preset: Preset) {
+    choosePanes(presetPanes(preset, order, sessions[focused]?.id, characters, parties ?? []));
+  }
+  /** Focus a character on the new page: one not on screen is put on it. */
+  function focusPane(id: string | undefined) {
+    const i = sessions.findIndex((s) => s.id === id);
+    if (!id || i < 0) return;
+    if (!shownPanes.includes(id)) choosePanes(togglePane(shownPanes, id, order));
+    focused = i;
+  }
+  // On the new page the focus is always a pane on screen; keys mode is the focused pane's only.
+  $effect(() => {
+    if (page !== "new") return;
+    const id = sessions[focused]?.id;
+    if (id && !shownPanes.includes(id) && shownPanes.length > 0) {
+      const first = sessions.findIndex((s) => s.id === shownPanes[0]);
+      if (first >= 0) focused = first;
+    }
+  });
+  $effect(() => {
+    if (keysId !== null && (page !== "new" || keysId !== sessions[focused]?.id || !shownPanes.includes(keysId)))
+      keysId = null;
+  });
+
   /** The panel open now, for the menu's tick. */
   const activeMenu = $derived<MenuItem | null>(gearOpen ? "gear" : devPrefs.open ? devPrefs.panel : null);
 
@@ -291,7 +344,11 @@
       return;
     }
     const r = document
-      .querySelector(`.grid > .tile[data-session="${sessions[focused]?.id}"]`)
+      .querySelector(
+        page === "new"
+          ? `.panes > .pane[data-session="${sessions[focused]?.id}"]`
+          : `.grid > .tile[data-session="${sessions[focused]?.id}"]`,
+      )
       ?.getBoundingClientRect();
     helpArea = r
       ? { left: r.left, top: r.top, width: r.width, height: r.height }
@@ -422,6 +479,7 @@
       sessions: (list) => {
         sessions = list;
         if (focused >= list.length) focused = 0;
+        keepTerminals(list.map((s) => s.id));
         pruneCharacters(
           brain,
           list.map((s) => s.id),
@@ -620,6 +678,29 @@
       zoomedIn = !zoomedIn;
       return;
     }
+    if (
+      page === "new" &&
+      e.ctrlKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.shiftKey &&
+      e.code === KEYS_MODE_CODE &&
+      !inOtherTextField(e.target)
+    ) {
+      e.preventDefault();
+      const id = sessions[focused]?.id;
+      keysId = keysId === null && id ? id : null;
+      return;
+    }
+    if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && FOCUS_TILE_CODE.test(e.code)) {
+      // On the new page Alt+n is the nth pane on screen, as `n:` on the input line is.
+      const id = shownPanes[Number(e.code.slice(5)) - 1];
+      if (id) {
+        e.preventDefault();
+        focusPane(id);
+      }
+      return;
+    }
     if (e.altKey && !e.ctrlKey && !e.metaKey && FOCUS_TILE_CODE.test(e.code)) {
       const n = Number(e.code.slice(5)) - 1;
       if (n < sessions.length) {
@@ -649,13 +730,22 @@
 <svelte:window onkeydowncapture={onkeydown} />
 
 {#snippet roster()}
-  <Roster
-    {sessions}
-    parties={brain.attached ? (parties ?? []) : []}
-    characters={brain.attached ? brain.characters : null}
-    {focused}
-    onfocus={(i) => (minimized.has(sessions[i]?.id) ? restore(i) : (focused = i))}
-  />
+  <div class="roster">
+    <Roster
+      {sessions}
+      parties={brain.attached ? (parties ?? []) : []}
+      characters={brain.attached ? brain.characters : null}
+      {focused}
+      onfocus={(i) => focusPane(sessions[i]?.id)}
+      shown={shownPanes}
+      ontoggle={togglePaneOf}
+    />
+    <div class="presets" role="group" aria-label="Who is on screen">
+      {#each PRESETS as p (p.preset)}
+        <button title={p.title} onclick={() => pickPreset(p.preset)}>{p.label}</button>
+      {/each}
+    </div>
+  </div>
 {/snippet}
 
 <Shell side={page === "new" ? roster : undefined}>
@@ -710,64 +800,101 @@
     {/if}
   {/snippet}
   <div class="body">
-    <div
-      class="grid"
-      class:dragging
-      bind:clientWidth={gridWidth}
-      bind:clientHeight={gridHeight}
-      style:grid-template-columns={toTemplate(weights.cols)}
-      style:grid-template-rows={toTemplate(weights.rows)}
-    >
-      {#each sessions as info, i (info.id)}
-        <Tile
-          {info}
-          number={i + 1}
-          focused={i === focused}
-          zoom={zoomedIn && i === focused ? (fullZooms[info.id] ?? 0) : (zooms[info.id] ?? 0)}
-          full={zoomedIn && i === focused}
-          {offline}
-          {client}
-          {sinks}
-          onfocus={() => (focused = i)}
-          onhelp={toggleHelp}
-          character={brain.attached ? (brain.characters[info.id] ?? {}) : null}
-          plan={plansBySession[info.id]}
-          planRefusal={planRefusals[info.id]}
-          hidden={off.has(info.id)}
-          onminimize={() => minimize(i)}
-          parties={brain.attached ? (parties ?? []) : []}
-          {names}
-        />
-      {:else}
-        <p class="empty">
-          {status === "open" ? "No characters yet: add them in the accounts tab (Alt+A)." : offline}
-        </p>
-      {/each}
-      {#each weights.cols.slice(0, -1) as _, i}
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-        <div
-          class="handle cols"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize columns {i + 1} and {i + 2}"
-          style:left="{handleAt('cols', i)}px"
-          onpointerdown={(e) => startDrag(e, "cols", i)}
-          ondblclick={() => resetAxes(["cols"])}
-        ></div>
-      {/each}
-      {#each weights.rows.slice(0, -1) as _, i}
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
-        <div
-          class="handle rows"
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Resize rows {i + 1} and {i + 2}"
-          style:top="{handleAt('rows', i)}px"
-          onpointerdown={(e) => startDrag(e, "rows", i)}
-          ondblclick={() => resetAxes(["rows"])}
-        ></div>
-      {/each}
-    </div>
+    {#if page === "new"}
+      <Play
+        {sessions}
+        shown={shownPanes}
+        {order}
+        focusedId={sessions[focused]?.id}
+        characters={brain.attached ? brain.characters : null}
+        parties={brain.attached ? (parties ?? []) : []}
+        {names}
+        plans={plansBySession}
+        {planRefusals}
+        {offline}
+        {client}
+        {sinks}
+        {zooms}
+        {fullZooms}
+        alone={zoomedIn}
+        {keysId}
+        {histories}
+        onfocus={focusPane}
+        onhide={togglePaneOf}
+        onalone={() => (zoomedIn = !zoomedIn)}
+        onmap={(id) => {
+          focusPane(id);
+          gearOpen = false;
+          devPrefs.open = true;
+          devPrefs.panel = "map";
+        }}
+        onhelp={toggleHelp}
+        onkeys={(id) => {
+          if (id) focusPane(id);
+          keysId = id;
+        }}
+      />
+    {:else}
+      <div
+        class="grid"
+        class:dragging
+        bind:clientWidth={gridWidth}
+        bind:clientHeight={gridHeight}
+        style:grid-template-columns={toTemplate(weights.cols)}
+        style:grid-template-rows={toTemplate(weights.rows)}
+      >
+        {#each sessions as info, i (info.id)}
+          <Tile
+            {info}
+            number={i + 1}
+            focused={i === focused}
+            zoom={zoomedIn && i === focused ? (fullZooms[info.id] ?? 0) : (zooms[info.id] ?? 0)}
+            full={zoomedIn && i === focused}
+            {offline}
+            {client}
+            {sinks}
+            onfocus={() => (focused = i)}
+            onhelp={toggleHelp}
+            history={histories.of(info.id)}
+            character={brain.attached ? (brain.characters[info.id] ?? {}) : null}
+            plan={plansBySession[info.id]}
+            planRefusal={planRefusals[info.id]}
+            hidden={off.has(info.id)}
+            onminimize={() => minimize(i)}
+            parties={brain.attached ? (parties ?? []) : []}
+            {names}
+          />
+        {:else}
+          <p class="empty">
+            {status === "open" ? "No characters yet: add them in the accounts tab (Alt+A)." : offline}
+          </p>
+        {/each}
+        {#each weights.cols.slice(0, -1) as _, i}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
+          <div
+            class="handle cols"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize columns {i + 1} and {i + 2}"
+            style:left="{handleAt('cols', i)}px"
+            onpointerdown={(e) => startDrag(e, "cols", i)}
+            ondblclick={() => resetAxes(["cols"])}
+          ></div>
+        {/each}
+        {#each weights.rows.slice(0, -1) as _, i}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
+          <div
+            class="handle rows"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize rows {i + 1} and {i + 2}"
+            style:top="{handleAt('rows', i)}px"
+            onpointerdown={(e) => startDrag(e, "rows", i)}
+            ondblclick={() => resetAxes(["rows"])}
+          ></div>
+        {/each}
+      </div>
+    {/if}
     {#if devPrefs.open}
       <!-- A drawer on the right of the tiles, a third of the width at most; the tiles refit. -->
       <aside class="drawer" aria-label="{devPrefs.panel} panel">
@@ -892,7 +1019,7 @@
       />
     {/if}
   </div>
-  {#if docked.length > 0}
+  {#if docked.length > 0 && page !== "new"}
     <!-- The minimized tiles: one chip each, in their order; a click brings the tile back. -->
     <div class="dock" role="toolbar" aria-label="Minimized characters">
       {#each docked as info (info.id)}
@@ -988,6 +1115,32 @@
   .chip.bad {
     color: var(--text-on-danger);
     background: var(--state-danger-fill);
+  }
+  .roster {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+  .presets {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 8px 6px;
+    border-top: var(--border-panel) var(--line);
+  }
+  .presets button {
+    font: inherit;
+    font-size: var(--size-small);
+    padding: 4px 0;
+    color: var(--text);
+    background: transparent;
+    border: var(--border-panel) var(--line);
+    border-radius: var(--radius-small);
+    cursor: pointer;
+  }
+  .presets button:hover {
+    background: var(--surface-hover);
   }
   .body {
     flex: 1;
