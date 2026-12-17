@@ -92,6 +92,8 @@ export interface DevEvent {
   line: string;
   /** The line's colours, `[offset, SGR parameters]` (C-169: Reader draws them). */
   colours?: [number, string][];
+  /** When it arrived, `Date.now()` (C-170: the Command view's log shows it). */
+  at?: number;
 }
 
 export type DevNoteKind = "notice" | "warning" | "brain";

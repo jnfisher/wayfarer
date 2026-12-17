@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The new page's top bar (C-166, docs/web-ui.md "The new page"): the name, the views (Play
-  // alone for now), the party's exp per hour with a line of the last hour, Pause all and the
+  // The new page's top bar (C-166, docs/web-ui.md "The new page"): the name, the views (Command
+  // and Play, C-170), the party's exp per hour with a line of the last hour, Pause all and the
   // menu. The menu opens every panel today's bar opens, the theme switcher and the way back.
-  import { MENU, rate, sparkline, type ExpHistory, type MenuItem } from "../lib/shell";
+  import { MENU, rate, sparkline, VIEWS, type ExpHistory, type MenuItem, type View } from "../lib/shell";
   import { currentTheme, onThemeChange, setTheme, THEMES, type ThemeName } from "../lib/theme";
   import type { ConnectionStatus } from "../lib/gateway";
 
@@ -14,6 +14,8 @@
     pauseDisabled,
     status,
     active,
+    view,
+    onview,
     onpauseall,
     onmenu,
   }: {
@@ -27,6 +29,9 @@
     status: ConnectionStatus;
     /** The panel open now, ticked in the menu. */
     active: MenuItem | null;
+    /** The view showing. */
+    view: View;
+    onview: (view: View) => void;
     onpauseall: () => void;
     onmenu: (item: MenuItem) => void;
   } = $props();
@@ -60,7 +65,15 @@
 <header class="top">
   <span class="name">wayfarer</span>
   <nav class="views" aria-label="Views">
-    <button class="view on" aria-current="page">Play</button>
+    {#each VIEWS as v (v.view)}
+      <button
+        class="view"
+        class:on={view === v.view}
+        aria-current={view === v.view ? "page" : undefined}
+        title={v.title}
+        onclick={() => onview(v.view)}>{v.label}</button
+      >
+    {/each}
   </nav>
   <span class="spacer"></span>
   <span class="conn {status}" title="The connection to the gateway">{status === "open" ? "connected" : status}</span>

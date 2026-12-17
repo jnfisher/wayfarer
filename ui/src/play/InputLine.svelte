@@ -12,6 +12,7 @@
     focusedId,
     histories,
     reach,
+    reachLabels = {},
     targets,
     prefixed,
     hint,
@@ -27,6 +28,8 @@
     focusedId: string | undefined;
     histories: Histories;
     reach: Reach;
+    /** The reach buttons' words where the view has its own ("focused card" on Command). */
+    reachLabels?: Partial<Record<Reach, string>>;
     /** Who the line as typed goes to, in order. */
     targets: { id: string; name: string }[];
     /** The line has a prefix: the targets are its, not the reach's. */
@@ -105,7 +108,7 @@
       <span class="reach" role="group" aria-label="Typing to">
         {#each REACHES as r (r.reach)}
           <button class:on={reach === r.reach && !prefixed} aria-pressed={reach === r.reach} onclick={() => onreach(r.reach)}
-            >{r.label}</button
+            >{reachLabels[r.reach] ?? r.label}</button
           >
         {/each}
       </span>

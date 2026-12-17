@@ -122,10 +122,10 @@ but no pause sign, so pause is `[║]`.
 | `Enter` in a tile's input line | Sends the line (an empty line sends just Enter) |
 | `Up`, `Down` in the input line | That tile's command history |
 | `keys` button | Sends what you type in the terminal straight to the game, key by key; click it again to go back to the input line |
-| `Ctrl+K`, or a pane's `Keys` button | On the new page: keys mode for the focused pane: every key typed goes to its game, and the input line shows what was sent; `Ctrl+K` again, `Keys`, or `Esc` twice goes back to the input line |
+| `Ctrl+K`, or a pane's `Keys` button | On the new page, in Play: keys mode for the focused pane: every key typed goes to its game, and the input line shows what was sent; `Ctrl+K` again, `Keys`, or `Esc` twice goes back to the input line |
 | `2:`, `kas:`, `party:`, `all:` before a line on the new page | Send that line alone to the second pane, to the one character whose name starts `kas`, to the focused character's party, or to everyone in the realm; a line starting `\` is sent without it, as typed |
 | The keypad with Num Lock off, on the new page's empty input line | Walk: 8 north, 2 south, 4 west, 6 east, 7, 9, 1 and 3 the diagonals |
-| `Alt+1` to `Alt+6` | Focus a tile; on the new page, the pane of that number (on a Mac, `Option`) |
+| `Alt+1` to `Alt+6` | Focus a tile; on the new page, the card (Command) or pane (Play) of that number (on a Mac, `Option`) |
 | `Alt+Z` | Zoom the focused tile to fill the window, or back; the others keep playing, and `Alt+1` to `Alt+6` zoom another (on a Mac, `Option`). The font grows only as far as still shows 40 rows, so more of the game's text is on screen than at 80 columns across the whole window. On the new page, the focused pane alone, or back |
 | `Ctrl +`, `Ctrl -` | Make the focused tile's font larger or smaller (a zoomed tile has its own setting, kept apart from the grid's) |
 | `Ctrl 0` | Back to "fit to tile" |
@@ -229,8 +229,8 @@ terminal's scrollback. With no theme chosen, the new page shows Modern and today
 
 What is in it so far:
 
-- **The top bar**: the name; the views (Play alone for now; Command, Damage and Combat come
-  later); whether the gateway is connected; the party's exp per hour, the sum of the run
+- **The top bar**: the name; the views (**Command**, first, where the new page opens, and
+  **Play**; Damage and Combat come later); whether the gateway is connected; the party's exp per hour, the sum of the run
   rates of every character in the realm, with a small line of the last hour (sampled every
   minute while the page is open); **Pause all**; and the **Menu**.
 - **Pause all** (`Shift+F9`, on either page) pauses every bot that is running, as `F9` does for
@@ -245,14 +245,81 @@ What is in it so far:
   opened at the rules), Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme
   switcher; then **Old page**. The keys work as on today's page (`Alt+M`, `Alt+P`, `Alt+B`,
   `Alt+E`, `Alt+S`, `Alt+T`, `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line).
-- **The roster**, on the left: every character, grouped by party (the leader first, marked ★)
+- **The roster**, on the left of Play: every character, grouped by party (the leader first, marked ★)
   with those in no party under "On their own". Each row has a small HP bar, the character's
   exp per hour for its run and one word for what it is doing (Fighting, Resting, Healing,
   Walking, Waiting, Paused, Manual with the bot off, or Offline, Connecting, At the menu,
   Reconnecting when it is not in the realm). Clicking a row focuses that character; its tick
   puts it on screen or takes it off, and the presets under the roster choose several at once
   ("Play" below).
-- **The middle** is the Play view ("Play" below): the characters' panes and one input line.
+- **The middle** is the view chosen on the bar: Command ("Command" below), every character as a
+  card with the focused one's room, log and attacks; or Play ("Play" below), the characters'
+  panes and one input line. Switching between them keeps every terminal and its scrollback.
+
+## Command
+
+The new page opens here: one screen to watch everyone. It has no terminals; a **double click**
+on a card opens Play on that character alone.
+
+**Cards.** One per character: its class badge, its name (★ on a party's leader), class and
+level, its number (what `Alt+n` and `n:` name); the HP bar and numbers; the mana bar and numbers
+when the class has mana (a Warrior's card has none); the run's exp per hour and the next level at
+this pace ("L39 in 6 m", left out while it is not known: no run, or no exp yet); the narration
+line, the bot's own words (the reason on hover); and small tags: "guards Replay1", "guarded by
+Waychecka", "attacks last", the rank. The bars move to their new length over about 300 ms;
+nothing pulses, and there are no toasts, records or streaks.
+
+**Frames.** Each party is a frame headed "Party · Elsabet leads · Lava Cavern · both together"
+(the leader, then its loop and stop, its Go to, or its room, then who is together) with the
+party's exp per hour, its members' run rates summed. Its cards are in rank order, front to
+back, the leader first among equals and members with no rank after them. A member apart from
+its leader is last, drawn dashed, with where it is ("walking to Elsabet · 2 rooms N"), and the
+header says "4 of 5 together · Thorne separated"; a dead, hung-up or disconnected member is
+named there too. Characters in no party are in a dashed frame, "On their own". Frames wrap;
+six cards fit one row at 1440 pixels wide.
+
+**Alerts** change the card, not the page. The card takes the state's colour on its edge and HP
+bar, a line under the narration names the state, and the narration says what happened in the
+brain's own words. No sound.
+
+| Alert | When | Colour |
+|---|---|---|
+| Dying, Died | HP below zero; or the bot stopped because the character was killed | danger |
+| Hung up | The bot hung up at its line | danger |
+| Connection lost, Offline | The connection dropped and is retried; or it is closed (the card is dimmed and dashed) | danger; off |
+| Lost | The brain says it is lost ("lost in the dark", "lost the way"), or the party has the member lost in the dark | warning |
+| Under its flee line | HP under `health.flee_below_hp`, which the page asks each character's settings for while Command shows, while Flee when low is on (not in Boss) | fleeing |
+
+**Focus.** A click on a card, or `Alt+1` to `Alt+6` for the card of that number, focuses it;
+the focused card has the accent border and carries the pane's controls ("The pane's controls"
+below) under its narration; the others show none. Focusing a card does not change who is on
+screen in Play. Below the cards, for the character in focus:
+
+- **The room**: its title; what kind of room it is in a few words, from what the brain knows
+  ("a lair of fire giant · 4 inside", "spawns orc, goblin · nothing inside", "a shop"); who and
+  what is here as chips (hostile monsters in the fighting colour, the one being fought filled,
+  ☠ on a boss, our own characters in the party colour, items and coins on the floor); the
+  exits; and **Map · M**, the map panel on the character. The bar looks the same in every room.
+- **The party's log**: the last lines that matter from every member of the focused
+  character's party (the character alone, out of one), by the time they arrived, newest at the
+  bottom: kills and exp, the blows each member took, its casts with their amounts as chips (an
+  element's mark on each where the combat numbers know the spell's element), heals, loot,
+  deaths, and the brain's notices (flees among them). Each member's own lines are its own; a
+  line the whole room sees (a monster's death, coins dropped, a spell's strike that names no
+  caster) is shown once (another member's copy arriving within two seconds is the same line; a
+member's own repeat, two rats dying in one round, is two). An area cast shows the one amount the game showed. A line the log
+  does not know is left out; the terminal (Play) has everything. The log holds what arrived
+  since the page was opened. It stays at the bottom while you are there.
+- **Its attacks**: each source by its share of the character's damage (casts by name, the
+  swing, a weapon's spell), with its average per cast (a chain's links summed) or per swing
+  (misses among them), a bar coloured by element, and for an area spell an estimate across the
+  room, marked as one, apart from the numbers. They count since the combat numbers were last
+  reset (the stats panel). Above them, the damage per round; under them, the bar to the next
+  level with the time to it at this pace.
+
+**The input line** at the bottom is Play's, sending to the focused character with the same
+prefixes; `2:rest` names the second card. **Typing to** reads **focused card**, **every card**
+(those with a connection; an offline card is skipped) or **whole party**.
 
 ## Play
 

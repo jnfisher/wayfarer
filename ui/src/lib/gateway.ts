@@ -17,6 +17,7 @@ import type {
   CombatWindow,
   GearDetailRequest,
   GearPlanRequest,
+  MapRoomCard,
   MonsterRuleKind,
   PartyDef,
   PartyStatus,
@@ -111,6 +112,8 @@ export interface GatewayEvents {
   settings?(settings: SettingsMessage): void;
   /** What a `find` found, for the map panel's go box. */
   found?(found: FoundMessage): void;
+  /** A room's card (C-163): the Command view's room bar says what kind of room it is. */
+  mapRoom?(card: MapRoomCard): void;
   /** Every party and how its members stand, for the Parties panel and the tiles' chips. */
   parties?(parties: PartyStatus[]): void;
   /** Each character's lasting spells, ticked and on, for the Blessings panel. */
@@ -344,6 +347,11 @@ export class GatewayClient {
    * `combat_detail` answer, C-125); false when not connected. */
   requestCombatDetail(session: string, window: CombatWindow): boolean {
     return this.send({ type: "combat_detail_request", session, window });
+  }
+
+  /** Ask for a room's card (a `map_room` answer, C-163); false when not connected. */
+  requestMapRoom(session: string, map: number, room: number): boolean {
+    return this.send({ type: "map_room_request", session, map, room });
   }
 
   /** Ask for the character's last runs (a `stats` answer); false when not connected. */
@@ -593,6 +601,11 @@ export class GatewayClient {
       case "found":
         this.opts.events.found?.(message);
         break;
+      case "map_room": {
+        const { type: _, ...card } = message;
+        this.opts.events.mapRoom?.(card);
+        break;
+      }
       case "accounts":
         this.opts.events.accounts?.(message.accounts);
         break;

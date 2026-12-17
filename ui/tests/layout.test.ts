@@ -95,6 +95,18 @@ describe("TerminalSinks", () => {
     sinks.write("kasimir", "d");
     expect(got).toEqual(["ab", "c", "RESET"]);
   });
+
+  it("keeps only the newest text while nothing is attached, per session", () => {
+    const sinks = new TerminalSinks(10);
+    sinks.write("kasimir", "0123");
+    sinks.write("kasimir", "4567");
+    sinks.write("kasimir", "89ab");
+    sinks.write("thorne", "xyz");
+    const got: string[] = [];
+    sinks.attach("kasimir", { write: (t) => got.push(t), reset: () => {} });
+    sinks.attach("thorne", { write: (t) => got.push(t), reset: () => {} });
+    expect(got).toEqual(["23456789ab", "xyz"]);
+  });
 });
 
 describe("drag", () => {
