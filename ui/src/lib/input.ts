@@ -1,4 +1,5 @@
-// A tile's command history for its input line (Up and Down, like a shell).
+// The input line's rules: a command history per tile or character (Up and Down, like a shell),
+// and for the Play view's one line (C-167) a line to several, the keypad and keys mode.
 
 export class InputHistory {
   private readonly lines: string[] = [];
@@ -30,5 +31,114 @@ export class InputHistory {
   down(): string {
     if (this.pos < this.lines.length) this.pos += 1;
     return this.pos === this.lines.length ? this.draft : this.lines[this.pos];
+  }
+}
+
+/** Each character's history, for the Play view's one input line (C-167): Up and Down go
+ * through the focused character's lines, whoever else a line went to. */
+export class Histories {
+  private readonly byId = new Map<string, InputHistory>();
+
+  of(id: string): InputHistory {
+    let h = this.byId.get(id);
+    if (!h) {
+      h = new InputHistory();
+      this.byId.set(id, h);
+    }
+    return h;
+  }
+}
+
+/** How far apart a line to several goes to each (C-167): "a moment", in the roster's order. */
+export const SEND_GAP_MS = 150;
+
+export interface PlannedLine {
+  id: string;
+  text: string;
+  /** After the first, in ms. */
+  delay: number;
+}
+
+/** A line to several characters: one line each, as if typed in its own line, a moment apart in
+ * the order given. */
+export function planLines(ids: string[], text: string, gap = SEND_GAP_MS): PlannedLine[] {
+  return ids.map((id, i) => ({ id, text, delay: i * gap }));
+}
+
+/** The keypad without Num Lock (its keys read as arrows, Home, Page Up...): a direction on an
+ * empty line, as MegaMud's keypad walked (docs/plan/05-ui.md "Input"). With Num Lock on the
+ * keypad types digits, as any key does. */
+const KEYPAD: Record<string, string> = {
+  Numpad8: "n",
+  Numpad2: "s",
+  Numpad6: "e",
+  Numpad4: "w",
+  Numpad9: "ne",
+  Numpad7: "nw",
+  Numpad3: "se",
+  Numpad1: "sw",
+};
+
+/** The move a keypad key walks, or null (a digit typed, or any other key). */
+export function keypadMove(e: { code: string; key: string }): string | null {
+  const move = KEYPAD[e.code];
+  return move && !/^\d$/.test(e.key) ? move : null;
+}
+
+/** A key sent in keys mode, as the input line shows it. */
+export function keyLabel(data: string): string {
+  switch (data) {
+    case "\r":
+      return "Enter";
+    case "\x1b":
+      return "Esc";
+    case "\x1b[A":
+    case "\x1bOA":
+      return "↑";
+    case "\x1b[B":
+    case "\x1bOB":
+      return "↓";
+    case "\x1b[C":
+    case "\x1bOC":
+      return "→";
+    case "\x1b[D":
+    case "\x1bOD":
+      return "←";
+    case " ":
+      return "Space";
+    case "\t":
+      return "Tab";
+    case "\x7f":
+    case "\b":
+      return "Bksp";
+  }
+  if (data.length === 1) {
+    const code = data.charCodeAt(0);
+    if (code < 0x20) return `Ctrl+${String.fromCharCode(code + 0x40)}`;
+    return data;
+  }
+  // A paste, or a key xterm sends as a sequence: what it holds, shortened.
+  return data.length > 12 ? `${data.slice(0, 11)}…` : data;
+}
+
+/** Keys mode's way out by keyboard: Esc twice within `windowMs`. The first Esc goes to the game
+ * (an editor's cancel); the second leaves keys mode and is not sent. */
+export class EscEsc {
+  private last = -Infinity;
+
+  constructor(private readonly windowMs = 600) {}
+
+  /** A key typed in keys mode at `now`: true when it is the second Esc. */
+  press(data: string, now: number): boolean {
+    if (data !== "\x1b") {
+      this.last = -Infinity;
+      return false;
+    }
+    if (now - this.last <= this.windowMs) {
+      this.last = -Infinity;
+      return true;
+    }
+    this.last = now;
+    return false;
   }
 }
