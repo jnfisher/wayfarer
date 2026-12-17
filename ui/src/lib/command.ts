@@ -635,9 +635,11 @@ export interface AttackLine {
   elements: { element: number; share: number }[];
 }
 
-/** An attack row's damage: its hits' average times their count. */
+/** An attack row's damage: its lines' average times their count. A spell's average is of its
+ * lines (a chain's every link), so it goes by `lines`; a blow's by its hits. */
 export function attackDamage(a: AttackRow): number {
-  return (a.avg_tenths * a.hits) / 10;
+  const spell = a.kind === "cast" || a.kind === "proc";
+  return (a.avg_tenths * (spell && a.lines > 0 ? a.lines : a.hits)) / 10;
 }
 
 /**

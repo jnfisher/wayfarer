@@ -146,7 +146,7 @@ export const KEY_ROWS: KeyRow[] = [
   {
     group: "Bot",
     keys: "Alt+S, or the stats button",
-    does: "Open the drawer on the stats of the focused character's runs: exp per hour, kills, deaths and flees, now and for the last runs; or close it (on a Mac, Option)",
+    does: "Open the drawer on the stats of the focused character's runs: exp per hour, kills, deaths and flees, now and for the last runs; or close it (on a Mac, Option). On the new page it opens the Combat view on the focused character (\"Combat\" below)",
   },
   {
     group: "Bot",

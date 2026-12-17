@@ -7,6 +7,7 @@
   import Play from "./play/Play.svelte";
   import Command from "./command/Command.svelte";
   import Damage from "./damage/Damage.svelte";
+  import Combat from "./combat/Combat.svelte";
   import { fightsKey, type FightsMessage } from "./lib/damage";
   import { commandGroups, commandOrder, fleeLineOf, keepRoomCard, roomCardKey } from "./lib/command";
   import { Histories } from "./lib/input";
@@ -856,6 +857,14 @@
             : e.code === DEV_PANEL_CODE
               ? "dev"
               : null;
+    if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && drawer === "stats") {
+      // The new page's Alt+S is the Combat view on the focused character (C-173); the stats
+      // tab is in the menu.
+      e.preventDefault();
+      gearOpen = false;
+      view = "combat";
+      return;
+    }
     if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && drawer === "map") {
       // The new page's map is its own panel (C-171), not the drawer's.
       e.preventDefault();
@@ -916,8 +925,8 @@
       return;
     }
     if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && FOCUS_TILE_CODE.test(e.code)) {
-      // On the new page Alt+n is the nth pane on screen (Play) or card (Command; Damage counts
-      // as Command and shows that character's party), as `n:` on the input line is.
+      // On the new page Alt+n is the nth pane on screen (Play) or card (Command; Damage and
+      // Combat count as Command and show that character), as `n:` on the input line is.
       const n = Number(e.code.slice(5)) - 1;
       const id = view === "play" ? shownPanes[n] : commandIds[n];
       if (id) {
@@ -1056,6 +1065,20 @@
           openMap(true);
         }}
         onhelp={toggleHelp}
+      />
+    {:else if page === "new" && view === "combat"}
+      <Combat
+        parties={brain.attached ? (parties ?? []) : []}
+        {names}
+        characters={brain.attached ? brain.characters : null}
+        focusedId={sessions[focused]?.id}
+        {client}
+        details={combatDetails}
+        fights={fightsBy}
+        stats={statsBySession}
+        live={status === "open" && !!brain.attached}
+        {offline}
+        onfocus={focusCard}
       />
     {:else if page === "new" && view === "damage"}
       <Damage
