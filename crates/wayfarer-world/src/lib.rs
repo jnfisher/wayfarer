@@ -46,7 +46,7 @@ pub use layout::{Layout, Placed, Segment, SegmentKind, layout};
 pub use loops::{Area, HuntRoom, Loop, MmLoop, generate, hunt_rooms, megamud_loops};
 pub use monsters::{DEFAULT_RULES, MonsterRule, MonsterRules, Monsters, huntable, is_evil};
 pub use nav::{Category, DirSet, Edge, ExitType, Gate, Key, Lever, LockState, RoomGraph};
-pub use pack::WorldPack;
+pub use pack::{PlacesUpgrade, WorldPack};
 pub use route::{
     Costs, Passer, Purchase, Route, Step, Traveller, distances, distances_any, distances_buying,
     pocket_exits, route, route_buying, route_or_search, route_within, route_within_or_search,

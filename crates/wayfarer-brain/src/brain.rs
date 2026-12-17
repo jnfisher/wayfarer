@@ -14,7 +14,9 @@ use wayfarer_proto::{
 };
 use wayfarer_settings::{Settings, SettingsDir};
 use wayfarer_store::Store;
-use wayfarer_world::{Finder, Key, MmLoop, Monsters, PathKnowledge, RoomGraph, Spells, WorldPack};
+use wayfarer_world::{
+    Finder, Key, MmLoop, Monsters, PathKnowledge, PlacesUpgrade, RoomGraph, Spells, WorldPack,
+};
 
 use crate::clock::{Clock, rfc3339};
 use crate::link::Link;
@@ -281,7 +283,25 @@ impl World {
             path: path.display().to_string(),
             source,
         };
-        let pack = WorldPack::open(path).map_err(err)?;
+        // A pack built before the map's places gets them now, so the hash below is the
+        // upgraded file's and the UIs' sheet caches start afresh.
+        let (pack, upgrade) = WorldPack::ensure_places(path).map_err(err)?;
+        match upgrade {
+            PlacesUpgrade::Present => {}
+            PlacesUpgrade::Added { rooms, took } => tracing::info!(
+                "added map places to the world pack ({rooms} rooms, took {} ms)",
+                took.as_millis()
+            ),
+            PlacesUpgrade::InMemory {
+                rooms,
+                took,
+                reason,
+            } => tracing::info!(
+                "the world pack has no map places and cannot be written ({reason}): worked \
+                 them out for this run ({rooms} rooms, took {} ms)",
+                took.as_millis()
+            ),
+        }
         let hash = file_sha256(path).map_err(|source| {
             err(wayfarer_world::Error::Io {
                 path: path.to_path_buf(),
@@ -299,7 +319,8 @@ impl World {
     /// An open pack: its game texts and its atlas (no `info`).
     pub fn from_pack(pack: WorldPack) -> Result<Self, wayfarer_world::Error> {
         if !pack.has_places() {
-            // Said once, when the pack is loaded; the map works as before without them.
+            // Only a pack opened without `World::open`, which adds them: said once, when the
+            // pack is loaded; the map works as before without them.
             tracing::warn!("this world pack has no map places: rebuild it with import-world");
         }
         let texts = pack.game_texts()?;
