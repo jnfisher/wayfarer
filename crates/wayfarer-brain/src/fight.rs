@@ -502,6 +502,20 @@ impl Mode for Fight {
                 self.blind = true;
                 self.look = false;
             }
+            // A spell's strike that names no caster (C-157): ours or another's, the target can be
+            // hurt.
+            GameEvent::SpellStrike {
+                target: Some(hurt),
+                damage,
+                ..
+            } if *damage > 0 => {
+                if let Some(t) = &self.target {
+                    let (a, b) = (hurt.to_lowercase(), t.to_lowercase());
+                    if a == b || a.contains(&b) || b.contains(&a) {
+                        self.stall = Stall::default();
+                    }
+                }
+            }
             GameEvent::Other(e) => {
                 let hurt = match e.name.as_str() {
                     "other_hits" => e.text("target"),

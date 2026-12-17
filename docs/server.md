@@ -145,6 +145,10 @@ cp examples/dev.toml $D/wayfarer.toml
 - `world.sqlite`: the world pack the brain needs. Without it `serve` runs the gateway alone
   and prints the command that builds it. (A release box uses the pack in the release
   instead.)
+  The brain reads a spell's damage lines by their place in the spell's message, from the
+  spell records the pack keeps whole. If the log says "the world pack has no spell records",
+  the pack is missing them: rebuild it with the command `serve` prints.
+
 
   Besides the game's rooms, monsters, items and MegaMud's paths, the pack holds the map's
   fixed places (schema version 2, since C-162): every room's sheet, cell and level, each

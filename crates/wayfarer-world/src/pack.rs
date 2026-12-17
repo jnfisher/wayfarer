@@ -1007,7 +1007,8 @@ impl WorldPack {
                 })
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        let spell_msgs = raws("spells")?
+        let spell_rows = raws("spells")?;
+        let spell_msgs = spell_rows
             .iter()
             .map(|s| raw_i32(s, "spells", "msgnum"))
             .collect::<Result<Vec<_>, Error>>()?;
@@ -1022,18 +1023,47 @@ impl WorldPack {
                 .map(|a| a.iter().filter_map(serde_json::Value::as_i64).collect())
                 .unwrap_or_default()
         };
+        let item_rows = raws("items")?;
         let mut confuse_msgs = Vec::new();
-        for t in ["spells", "items"] {
-            for r in raws(t)?.iter() {
-                if let Some(n) =
-                    wayfarer_parse::confuse_msg(&ints(r, "abilities"), &ints(r, "abilvals"))
-                {
-                    confuse_msgs.push(n);
-                }
+        for r in spell_rows.iter().chain(&item_rows) {
+            if let Some(n) =
+                wayfarer_parse::confuse_msg(&ints(r, "abilities"), &ints(r, "abilvals"))
+            {
+                confuse_msgs.push(n);
             }
         }
+        // Each spell's texts by place, and the damage shields' messages (C-157). The pack keeps
+        // each record whole in `raw`, so a pack built before these were read has them too.
+        let int = |v: &Value, key: &str| v.get(key).and_then(Value::as_i64).unwrap_or(0);
+        let spells = spell_rows
+            .iter()
+            .map(|r| {
+                wayfarer_parse::spell_texts(
+                    int(r, "number"),
+                    r.get("name").and_then(Value::as_str).unwrap_or_default(),
+                    int(r, "msgnum"),
+                    int(r, "flags"),
+                    int(r, "target"),
+                    &ints(r, "abilities"),
+                    &ints(r, "abilvals"),
+                )
+            })
+            .collect();
+        let shield_msgs = spell_rows
+            .iter()
+            .chain(&item_rows)
+            .filter_map(|r| {
+                wayfarer_parse::ability_value(
+                    &ints(r, "abilities"),
+                    &ints(r, "abilvals"),
+                    wayfarer_parse::ABL_SHIELDMSG,
+                )
+            })
+            .collect();
         let mut texts = GameTexts::from_records(messages, monsters, items, spell_msgs, room_names);
         texts.confuse_msgs = confuse_msgs;
+        texts.spells = spells;
+        texts.shield_msgs = shield_msgs;
         Ok(texts)
     }
 

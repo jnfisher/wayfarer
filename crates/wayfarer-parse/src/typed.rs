@@ -461,6 +461,29 @@ pub enum GameEvent {
         target: Option<String>,
         damage: i64,
     },
+    /// `spell_strike`: a spell's damage line whose caster's text is, letter for letter, its
+    /// room's text (`Forked lightning streaks out and fries orc for 31 damage!`), so the line
+    /// cannot say whose cast it was: the character's or another's. `spells` are every spell
+    /// that prints this text; the brain settles whose it was from the lines before (C-159).
+    /// `target` is `None` for an area spell's line.
+    SpellStrike {
+        spells: Vec<String>,
+        target: Option<String>,
+        damage: i64,
+    },
+    /// `spell_start`: a spell's starting line to its caster (`You call down forked
+    /// lightning!`, ability 120), printed before its strikes. `spells` are every spell that
+    /// starts with this text.
+    SpellStart {
+        spells: Vec<String>,
+    },
+    /// `shield_hit`: the character's damage shield answering a blow (`The flames about you
+    /// burn orc for 6 damage!`, ability 137's first text). The damage another's shield does
+    /// to the character (its second text) is `TookDamage`.
+    ShieldHit {
+        target: String,
+        damage: i64,
+    },
     /// The character's own cast that did no damage: a blessing or a heal, by the spell's own
     /// message (`You cast ethereal shield, and a shimmering field forms about you.`) or the
     /// generic one (`You cast blur on Penny!`, message 17, which reads as `mon_hits_you`).
@@ -727,6 +750,14 @@ fn hidden_coins(item: &str) -> Option<(u64, String)> {
         .iter()
         .any(|c| coin.starts_with(c))
         .then(|| (n, coin.to_owned()))
+}
+
+/// A list field, empty when there is none.
+fn list(ev: &Event, name: &str) -> Vec<String> {
+    match ev.field(name) {
+        Some(Value::List(v)) => v.clone(),
+        _ => Vec::new(),
+    }
 }
 
 fn text(ev: &Event, name: &str) -> String {
@@ -1071,10 +1102,32 @@ impl GameEvent {
                 target: monster_name(ev, "target"),
             },
             "monster_death" => G::MonsterDeath {
-                monsters: match ev.field("monsters") {
-                    Some(Value::List(v)) => v.clone(),
-                    _ => Vec::new(),
+                monsters: list(ev, "monsters"),
+            },
+            "spell_strike" => match int(ev, "dmg") {
+                Some(damage) => G::SpellStrike {
+                    spells: list(ev, "spells"),
+                    target: ev
+                        .text("target")
+                        .map(str::to_owned)
+                        .filter(|t| !t.is_empty()),
+                    damage,
                 },
+                None => G::Other(ev.clone()),
+            },
+            "spell_start" => G::SpellStart {
+                spells: list(ev, "spells"),
+            },
+            "shield_hit" => match int(ev, "dmg") {
+                Some(damage) => G::ShieldHit {
+                    target: text(ev, "target"),
+                    damage,
+                },
+                None => G::Other(ev.clone()),
+            },
+            "shield_stings_you" => match int(ev, "dmg") {
+                Some(amount) => G::TookDamage { amount },
+                None => G::Other(ev.clone()),
             },
             "exp_gain" => match int(ev, "exp") {
                 Some(amount) => G::ExpGain { amount },

@@ -48,6 +48,63 @@ pub struct ItemTexts {
     pub destroy_msg: i32,
 }
 
+/// A spell record (WCCSPELS) as the spell texts need it (C-157).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpellTexts {
+    pub number: i32,
+    pub name: String,
+    /// The cast message (WCCMSG): the caster's, the target's and the room's text, in that
+    /// order.
+    pub msg: i32,
+    /// `SPF_ALTMSG` (flags & 1): the caster's and the room's texts are filled with (target,
+    /// amount) and the target's with (amount), not (spell, target, amount), (caster, spell,
+    /// target, amount) and (caster, spell, amount).
+    pub alt: bool,
+    /// The starting message (ability 120), 0 for none: "You call down forked lightning!" before
+    /// the strikes.
+    pub start_msg: i32,
+    /// The target kind prints no name (3, 9, 10, 11, 12, 13: the room, every monster, ...):
+    /// the line has an empty name where the target goes.
+    pub area: bool,
+}
+
+/// The Starting Message ability: its value is the WCCMSG record printed before the cast.
+pub const ABL_STARTMSG: i64 = 120;
+/// The Damage Shield message ability (on items and spells): its value is the WCCMSG record
+/// of the shield's texts.
+pub const ABL_SHIELDMSG: i64 = 137;
+/// The target kinds whose cast line names nobody.
+pub const AREA_TARGETS: [i64; 6] = [3, 9, 10, 11, 12, 13];
+
+/// The value of `abl` in a record with these `abilities` and `abilvals`, when it is not 0.
+pub fn ability_value(abilities: &[i64], abilvals: &[i64], abl: i64) -> Option<i32> {
+    let i = abilities.iter().position(|&a| a == abl)?;
+    abilvals
+        .get(i)
+        .and_then(|&v| i32::try_from(v).ok())
+        .filter(|&v| v != 0)
+}
+
+/// A spell record's texts from its fields.
+pub fn spell_texts(
+    number: i64,
+    name: &str,
+    msg: i64,
+    flags: i64,
+    target: i64,
+    abilities: &[i64],
+    abilvals: &[i64],
+) -> SpellTexts {
+    SpellTexts {
+        number: i32::try_from(number).unwrap_or(0),
+        name: name.to_owned(),
+        msg: i32::try_from(msg).unwrap_or(0),
+        alt: flags & 1 != 0,
+        start_msg: ability_value(abilities, abilvals, ABL_STARTMSG).unwrap_or(0),
+        area: AREA_TARGETS.contains(&target),
+    }
+}
+
 /// Everything the generated patterns are built from, in record order (order decides between
 /// equally good patterns, as in the prototype).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -66,6 +123,12 @@ pub struct GameTexts {
     /// (71): its first text is what a confused character sees when it loses an action
     /// ("You fumble in confusion!"; `LJNUTIL.C` `check_confusion`, C-095).
     pub confuse_msgs: Vec<i32>,
+    /// WCCSPELS, every record, for reading a spell's texts by their place (C-157). Empty for
+    /// texts from a source that has none: the registry then reads the spell texts by their
+    /// wording, as before.
+    pub spells: Vec<SpellTexts>,
+    /// The Damage Shield messages (ability 137) of the spells, then the items, that have one.
+    pub shield_msgs: Vec<i32>,
 }
 
 /// The Confusion ability.
@@ -106,6 +169,14 @@ struct ItemRow {
 
 #[derive(Deserialize)]
 struct SpellRow {
+    #[serde(default)]
+    number: i64,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    flags: i64,
+    #[serde(default)]
+    target: i64,
     msgnum: i32,
     #[serde(default)]
     abilities: Vec<i64>,
@@ -222,19 +293,42 @@ impl GameTexts {
                 destroy_msg: i.destroymsg,
             });
         let spells = read_table::<SpellRow>(dir, "WCCSPELS")?;
+        let item_abls = read_table::<ItemAbilities>(dir, "WCCITEMS")?;
         let mut confuse_msgs: Vec<i32> = spells
             .iter()
             .filter_map(|s| confuse_msg(&s.abilities, &s.abilvals))
             .collect();
         confuse_msgs.extend(
-            read_table::<ItemAbilities>(dir, "WCCITEMS")?
+            item_abls
                 .iter()
                 .filter_map(|i| confuse_msg(&i.abilities, &i.abilvals)),
         );
+        let shield_msgs: Vec<i32> = spells
+            .iter()
+            .map(|s| (&s.abilities, &s.abilvals))
+            .chain(item_abls.iter().map(|i| (&i.abilities, &i.abilvals)))
+            .filter_map(|(a, v)| ability_value(a, v, ABL_SHIELDMSG))
+            .collect();
+        let spell_texts: Vec<SpellTexts> = spells
+            .iter()
+            .map(|s| {
+                spell_texts(
+                    s.number,
+                    &s.name,
+                    s.msgnum.into(),
+                    s.flags,
+                    s.target,
+                    &s.abilities,
+                    &s.abilvals,
+                )
+            })
+            .collect();
         let spell_msgs = spells.into_iter().map(|s| s.msgnum);
         let room_names = read_room_names(dir)?;
         let mut texts = GameTexts::from_records(messages, monsters, items, spell_msgs, room_names);
         texts.confuse_msgs = confuse_msgs;
+        texts.spells = spell_texts;
+        texts.shield_msgs = shield_msgs;
         Ok(texts)
     }
 
@@ -254,6 +348,8 @@ impl GameTexts {
             spell_msgs: spell_msgs.into_iter().collect(),
             room_names: room_names.into_iter().collect(),
             confuse_msgs: Vec::new(),
+            spells: Vec::new(),
+            shield_msgs: Vec::new(),
         }
     }
 }

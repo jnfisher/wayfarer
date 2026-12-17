@@ -25,23 +25,25 @@ fn registry_matches_the_prototype() {
         .collect();
     assert_eq!(got.len(), want.len());
     let mut generated = 0;
-    let mut own_casts = 0;
+    // (the prototype's role, ours) -> texts
+    let mut respelled: std::collections::BTreeMap<(String, String), usize> = Default::default();
     for (p, w) in got.iter().zip(&want) {
         let what = format!("pattern {} ({} {:?})", w["order"], w["name"], w["text"]);
         assert_eq!(p.cat, w["cat"].as_str().unwrap(), "{what}");
         assert_eq!(p.prio as i64, w["prio"].as_i64().unwrap(), "{what}");
         assert_eq!(p.key.as_deref(), w["key"].as_str(), "{what}");
-        // wayfarer's own reading, kept from the prototype's: a spell message's first text that
-        // opens "Your ..." is the caster's line ("Your streaking %s strikes %s for %d damage!"
-        // is meteor swarm landing), where the prototype saw the room's or the target's text.
-        // Its captures are the caster's (spell, target, dmg), so its regex differs too.
-        if p.name == "spell_cast_you"
-            && w["name"] != "spell_cast_you"
-            && p.template
-                .as_deref()
-                .is_some_and(|t| t.starts_with("Your "))
+        // wayfarer's own reading of a spell's texts (C-157): by their place (caster, target,
+        // room), filled by the spell's flags, where the prototype read them by their wording;
+        // a caster's text that is the room's too is `spell_strike`. The text, its message, its
+        // priority and its index key are the prototype's; the role and the regex's group names
+        // may not be. (C-157's pull request lists them.)
+        if p.cat == "spell"
+            && p.template.is_some()
+            && (p.name != w["name"].as_str().unwrap() || p.source != w["rx"].as_str().unwrap())
         {
-            own_casts += 1;
+            *respelled
+                .entry((w["name"].as_str().unwrap().to_owned(), p.name.clone()))
+                .or_default() += 1;
             assert_eq!(p.template.as_deref(), w["text"].as_str(), "{what}");
             assert_eq!(p.msgnum.map(i64::from), w["msgnum"].as_i64(), "{what}");
             assert!(
@@ -100,11 +102,34 @@ fn registry_matches_the_prototype() {
         }
     }
     assert_eq!(generated, 6443);
+    let respelled: Vec<(&str, &str, usize)> = respelled
+        .iter()
+        .map(|((a, b), n)| (a.as_str(), b.as_str(), *n))
+        .collect();
+    eprintln!("spell texts read by place: {respelled:?}");
     assert_eq!(
-        own_casts, 16,
-        "the spell texts opening \"Your \" the prototype misread"
+        respelled, RESPELLED,
+        "the spell texts whose reading C-157 changed"
     );
 }
+
+/// The spell texts read by their place that the prototype read otherwise (C-157): its role,
+/// ours, how many texts. A same-role entry is a text whose groups are named by the spell's
+/// flags now (`SPF_ALTMSG`: the target, not a caster).
+const RESPELLED: &[(&str, &str, usize)] = &[
+    ("spell_cast_on_you", "spell_cast_on_you", 1),
+    ("spell_cast_on_you", "spell_cast_room", 1),
+    ("spell_cast_on_you", "spell_cast_you", 79),
+    ("spell_cast_on_you", "spell_strike", 2),
+    ("spell_cast_room", "spell_cast_on_you", 82),
+    ("spell_cast_room", "spell_cast_room", 89),
+    ("spell_cast_room", "spell_cast_you", 40),
+    ("spell_cast_room", "spell_strike", 155),
+    ("spell_cast_you", "spell_cast_on_you", 47),
+    ("spell_cast_you", "spell_cast_room", 3),
+    ("spell_cast_you", "spell_cast_you", 4),
+    ("spell_cast_you", "spell_strike", 1),
+];
 
 #[test]
 fn static_examples_match_their_own_pattern() {

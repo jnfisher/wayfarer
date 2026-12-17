@@ -200,6 +200,14 @@ Quicksilver database, whose messages are the stock ones plus eight.
   its caster's line straight after the wielder's hit line.
 - **Damage shields** (ability 137; 9 messages on 8 items and 6 spells) print a line per blow
   they answer: "The flames about you burn orc for 6 damage!".
+  Their three texts are the owner's (target, amount), the one stung (amount) and the room's
+  (target, amount). Two of them (1145 "%s is scorched for %d damage!", 1446 "%s is shocked
+  ...") are also a weapon spell's own texts (sunsword, shock hit), so their line does not say
+  whether a shield or an on-hit spell did it; two more ("The armour spikes stabs %s ...", "The
+  shield spike stabs %s ...") have the shape of the generic monster blow "The %s stabs %s for
+  %s damage!" (message 41) [C stock export, 2026-12-17, wayfarer C-157].
+- "Identical" above is letter for letter but for the amount: the caster's text has it as `%d`
+  and the room's as `%s`, which print the same [C stock export, 2026-12-17, wayfarer C-157].
 - Energy and repeats: magma blast 166 (six a round), eldritch fury 200 (five), meteor swarm 250
   (four), forked lightning 500 (two). Each is a real cast: its own roll, mana and line.
 - **Elements** (`spells.element`): 0 cold, 1 fire, 2 stone, 3 lightning, 4 none (1,137 of
