@@ -973,8 +973,9 @@ impl Session {
             }
             self.spell_event(&typed);
             self.guard.event(&typed, now);
-            if !silent {
-                self.count_combat(&typed, now);
+            if !silent && let Some((spell, strike)) = self.count_combat(&typed, now) {
+                // An area spell's casts are counted by the same attribution (C-159).
+                self.bot.own_cast(&spell, strike);
             }
             if let Resync::Waiting {
                 step,
@@ -1102,7 +1103,6 @@ impl Session {
                         .filter_map(|k| atlas.item_numbers.get(&k.to_lowercase()).copied())
                         .collect();
                 }
-                self.bot.line(&ev.line);
                 let says = self.bot.event(&typed, now);
                 self.say(says, out);
                 self.learn(now, out);
@@ -1460,8 +1460,10 @@ impl Session {
     }
 
     /// What the combat numbers count (C-050): the character's own blows and casts, kills, and
-    /// its lowest HP and mana. A failed cast counts as an attack's miss only in a fight.
-    fn count_combat(&mut self, ev: &GameEvent, now: Instant) {
+    /// its lowest HP and mana. A failed cast counts as an attack's miss only in a fight. The
+    /// cast the line was, if one of the character's (C-159): the spell, and whether the line
+    /// was a strike.
+    fn count_combat(&mut self, ev: &GameEvent, now: Instant) -> Option<(String, bool)> {
         let fighting = !self.quiet(now) || self.character.state().in_combat == Some(true);
         let c = self.character.state();
         let (hp, mana) = (c.hp.map(i64::from), c.mana.map(i64::from));
@@ -1470,10 +1472,30 @@ impl Session {
             GameEvent::YouHit { target, .. }
             | GameEvent::YouMiss { target, .. }
             | GameEvent::SwingGlanced { target } => Some(target.as_str()),
-            GameEvent::SpellCast { target, .. } => target.as_deref(),
+            GameEvent::SpellCast { target, .. } | GameEvent::SpellStrike { target, .. } => {
+                target.as_deref()
+            }
+            GameEvent::ShieldHit { target, .. } => Some(target.as_str()),
             GameEvent::AttackedBy { name, .. } => Some(name.as_str()),
+            // A monster's spell on the character that names its caster (C-159).
+            GameEvent::Other(e) if e.name == "spell_cast_on_you" => {
+                e.text("caster").filter(|c| !c.trim().is_empty())
+            }
             _ => None,
         };
+        // What whose a strike is needs (C-159): the pack's spells, the weapon in hand, and the
+        // monsters here for an area cast.
+        let strikes = self
+            .atlas
+            .as_ref()
+            .map(|a| a.spells_for(self.detect.rules()).strikes().clone());
+        let wielded = self
+            .character
+            .items
+            .iter()
+            .find(|i| matches!(i.slot.as_deref(), Some("Weapon Hand" | "Two handed")))
+            .map(|i| i.name.clone());
+        let present = self.presence.here.len();
         let foe = named.map(|n| {
             self.atlas
                 .as_ref()
@@ -1481,12 +1503,18 @@ impl Session {
                 .unwrap_or_else(|| n.trim().to_lowercase())
         });
         let tally = self.ledger.combat(now);
+        if let Some(s) = &strikes {
+            tally.know_strikes(s);
+        }
+        tally.wield(wielded.as_deref());
+        tally.present(present);
         tally.event(ev, fighting, now);
         tally.foe_event(ev, foe.as_deref(), now);
         if matches!(ev, GameEvent::MonsterDeath { .. }) {
             tally.kill();
         }
         tally.vitals(hp, mana);
+        tally.take_cast()
     }
 
     /// What the run counts: kills (`dead`, with the exp that follows), deaths, rests, and a

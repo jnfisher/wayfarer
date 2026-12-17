@@ -22,6 +22,14 @@ const ABILITY_REMOVE_SPELL: i64 = 122;
 const ABILITY_ONE_TIME_CAST: i64 = 43;
 const ABILITY_AUTO_USE: i64 = 114;
 const ABILITY_MIN_LEVEL: i64 = 135;
+/// A spell's starting line to its caster (its value a message whose first text is it, "You
+/// call down forked lightning!"), a chain's next spell (its value the spell cast when this one
+/// lands: elemental fury), and a damage shield (its value the shield's message), C-159.
+const ABILITY_START_MSG: i64 = 120;
+const ABILITY_CHAIN: i64 = 151;
+const ABILITY_SHIELD: i64 = 137;
+/// `spells.element` with no element (`kb/spells.md` "Damage lines a client must attribute").
+pub const ELEMENT_NONE: i64 = 4;
 /// Item types (`kb/game-data.md`): armour (worn) and weapon.
 const ITEM_ARMOUR: i64 = 0;
 const ITEM_WEAPON: i64 = 1;
@@ -198,9 +206,16 @@ pub struct SpellDef {
     max: (i64, i64, i64),
     level_cap: i64,
     /// How the line the caster sees for each cast starts, the spell's message up to its first
-    /// `%` ("The fireball explodes, "), when that is long enough to know it by: an area spell's
-    /// casts are counted by it (C-105).
+    /// `%` ("The fireball explodes, "), when that is long enough to know it by (C-105).
     pub cast_line: Option<String>,
+    /// The record's `element` (0 cold, 1 fire, 2 stone, 3 lightning, 4 none, 5 water, 6
+    /// poison), C-159.
+    pub element: i64,
+    /// The spell a cast of it casts when it lands (ability 151): elemental fury's next link.
+    pub chain: Option<String>,
+    /// The line its caster sees before its strikes (ability 120): "You call down forked
+    /// lightning!".
+    pub start_line: Option<String>,
 }
 
 impl SpellDef {
@@ -225,6 +240,9 @@ impl SpellDef {
             max: (hi, 0, 0),
             level_cap: 0,
             cast_line: None,
+            element: ELEMENT_NONE,
+            chain: None,
+            start_line: None,
         }
     }
 
@@ -426,6 +444,179 @@ fn buff_items(pack: &WorldPack) -> Result<Vec<BuffDef>, Error> {
     Ok(out)
 }
 
+/// What the combat numbers need to know of a spell that strikes (C-159): its element, the
+/// spell it chains to, whether it prints a starting line, its mana, whether it is an area spell
+/// and whether a player class casts it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StrikeSpell {
+    pub name: String,
+    pub element: i64,
+    /// The spell's name its landing casts next (ability 151).
+    pub chain: Option<String>,
+    /// It prints a starting line to its caster first (ability 120).
+    pub start: bool,
+    pub mana: i64,
+    /// An area attack: one caster's line a cast, with the first monster's amount.
+    pub area: bool,
+    /// A player class's spell (some magery), not a monster's or an item's.
+    pub class: bool,
+    /// Its caster's text is also a damage shield's (`%s is scorched for %d damage!`): the line
+    /// may be the shield's.
+    pub shield_text: bool,
+}
+
+/// Every spell of the pack by name, with what [`StrikeSpell`] says, and each weapon's on-hit
+/// spell (Auto Use 114 with One Time Cast 43 after it), C-159. Empty for a pack without spell
+/// records.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Strikes {
+    /// By the spell's name in lower case; of two records of one name, the class's.
+    spells: HashMap<String, StrikeSpell>,
+    /// By the weapon's name in lower case: the name of the spell it casts on a hit.
+    weapons: HashMap<String, String>,
+    /// By message number: the element of every spell that prints it, when they agree.
+    msg_elements: HashMap<i64, i64>,
+}
+
+impl Strikes {
+    pub fn is_empty(&self) -> bool {
+        self.spells.is_empty()
+    }
+
+    /// The spell named `name`, any case.
+    pub fn spell(&self, name: &str) -> Option<&StrikeSpell> {
+        self.spells.get(&name.trim().to_lowercase())
+    }
+
+    /// The spell the weapon named `name` casts on a hit.
+    pub fn weapon_spell(&self, name: &str) -> Option<&str> {
+        self.weapons
+            .get(&name.trim().to_lowercase())
+            .map(String::as_str)
+    }
+
+    /// The element of the spells whose message is `msgnum` (a monster's spell on the
+    /// character names no spell): none when they differ or there is none.
+    pub fn message_element(&self, msgnum: i64) -> i64 {
+        self.msg_elements
+            .get(&msgnum)
+            .copied()
+            .unwrap_or(ELEMENT_NONE)
+    }
+
+    /// For tests and callers without a pack: these spells, and these weapons with their
+    /// spells' names.
+    pub fn from_parts(spells: Vec<StrikeSpell>, weapons: &[(&str, &str)]) -> Strikes {
+        Strikes {
+            spells: spells
+                .into_iter()
+                .map(|s| (s.name.to_lowercase(), s))
+                .collect(),
+            weapons: weapons
+                .iter()
+                .map(|(w, s)| (w.to_lowercase(), (*s).to_owned()))
+                .collect(),
+            msg_elements: HashMap::new(),
+        }
+    }
+
+    fn load(pack: &WorldPack, rows: &[Spell]) -> Result<Strikes, Error> {
+        let records: Vec<(&Spell, Value)> = rows
+            .iter()
+            .filter_map(|s| Some((s, serde_json::from_str::<Value>(&s.raw).ok()?)))
+            .collect();
+        let names: HashMap<i64, &str> = rows.iter().map(|s| (s.number, s.name.as_str())).collect();
+        let pairs = |v: &Value| -> Vec<(i64, i64)> {
+            ints(v, "abilities")
+                .into_iter()
+                .zip(ints(v, "abilvals"))
+                .collect()
+        };
+        // Every damage shield's message: spells' and items' alike.
+        let mut shields: std::collections::HashSet<i64> = records
+            .iter()
+            .flat_map(|(_, v)| pairs(v))
+            .filter(|(a, _)| *a == ABILITY_SHIELD)
+            .map(|(_, n)| n)
+            .collect();
+        let mut weapons = HashMap::new();
+        for ty in [ITEM_ARMOUR, ITEM_WEAPON] {
+            for item in pack.items_of_type(ty)? {
+                let Ok(v) = serde_json::from_str::<Value>(&item.raw) else {
+                    continue;
+                };
+                let p = pairs(&v);
+                shields.extend(
+                    p.iter()
+                        .filter(|(a, _)| *a == ABILITY_SHIELD)
+                        .map(|(_, n)| *n),
+                );
+                if ty != ITEM_WEAPON {
+                    continue;
+                }
+                // What follows the first Auto Use fires after the weapon's blow lands.
+                let on_hit = p
+                    .iter()
+                    .skip_while(|(a, _)| *a != ABILITY_AUTO_USE)
+                    .find(|(a, _)| *a == ABILITY_ONE_TIME_CAST)
+                    .and_then(|(_, n)| names.get(n));
+                if let Some(spell) = on_hit {
+                    weapons.insert(item.name.to_lowercase(), (*spell).to_owned());
+                }
+            }
+        }
+        let mut spells: HashMap<String, StrikeSpell> = HashMap::new();
+        let mut msg_elements: HashMap<i64, Option<i64>> = HashMap::new();
+        for (s, v) in &records {
+            let int = |k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+            let element = v
+                .get("element")
+                .and_then(Value::as_i64)
+                .unwrap_or(ELEMENT_NONE);
+            if int("msgnum") > 0 {
+                msg_elements
+                    .entry(int("msgnum"))
+                    .and_modify(|e| {
+                        if *e != Some(element) {
+                            *e = None;
+                        }
+                    })
+                    .or_insert(Some(element));
+            }
+            let p = pairs(v);
+            let value = |ability: i64| p.iter().find(|(a, _)| *a == ability).map(|(_, n)| *n);
+            let def = StrikeSpell {
+                name: s.name.clone(),
+                element,
+                chain: value(ABILITY_CHAIN)
+                    .filter(|&n| n > 0)
+                    .and_then(|n| names.get(&n))
+                    .map(|n| (*n).to_owned()),
+                start: value(ABILITY_START_MSG).is_some_and(|n| n > 0),
+                mana: s.mana,
+                area: s.spell_type == 0 && matches!(s.target, 3 | 5 | 9 | 11 | 12),
+                class: int("magery") > 0,
+                shield_text: shields.contains(&int("msgnum")),
+            };
+            let key = s.name.to_lowercase();
+            // Of two records of one name (fireball, and its copy for dark casters), the
+            // class's.
+            if spells.get(&key).is_none_or(|old| !old.class && def.class) {
+                spells.insert(key, def);
+            }
+        }
+        let msg_elements = msg_elements
+            .into_iter()
+            .filter_map(|(n, e)| Some((n, e?)))
+            .collect();
+        Ok(Strikes {
+            spells,
+            weapons,
+            msg_elements,
+        })
+    }
+}
+
 /// The player spells of the pack, and each class's magery.
 #[derive(Clone, Debug, Default)]
 pub struct Spells {
@@ -438,6 +629,8 @@ pub struct Spells {
     items: Vec<BuffDef>,
     /// Class name → number, for an item's class list.
     class_numbers: HashMap<String, i64>,
+    /// Every spell that strikes and each weapon's on-hit spell, for the combat numbers (C-159).
+    strikes: std::sync::Arc<Strikes>,
 }
 
 impl Spells {
@@ -453,6 +646,7 @@ impl Spells {
     }
 
     fn from_rows(pack: &WorldPack, rows: Vec<Spell>, qs120: bool) -> Result<Spells, Error> {
+        let strikes = Strikes::load(pack, &rows)?;
         let mut spells = Vec::new();
         let mut buffs = Vec::new();
         for s in rows {
@@ -505,7 +699,25 @@ impl Spells {
                     .filter(|l| l.len() >= 8),
                 _ => None,
             };
+            let strike = strikes.spell(&s.name);
+            let start_line = match ints(&v, "abilities")
+                .into_iter()
+                .zip(ints(&v, "abilvals"))
+                .find(|(a, _)| *a == ABILITY_START_MSG)
+            {
+                Some((_, n)) if n > 0 => pack
+                    .message(n)?
+                    .map(|m| m[0].trim().to_owned())
+                    .filter(|l| !l.is_empty()),
+                _ => None,
+            };
             spells.push(SpellDef {
+                element: v
+                    .get("element")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(ELEMENT_NONE),
+                chain: strike.and_then(|d| d.chain.clone()),
+                start_line,
                 name: s.name,
                 short: s.short_name,
                 kind,
@@ -536,7 +748,13 @@ impl Spells {
             classes,
             items: buff_items(pack)?,
             class_numbers,
+            strikes: std::sync::Arc::new(strikes),
         })
+    }
+
+    /// Every spell that strikes and each weapon's on-hit spell (C-159).
+    pub fn strikes(&self) -> &std::sync::Arc<Strikes> {
+        &self.strikes
     }
 
     /// Whether the class casts at all.

@@ -27,6 +27,7 @@ export type { CombatDetailRequest } from "./CombatDetailRequest";
 export type { CombatStats } from "./CombatStats";
 export type { CombatWindow } from "./CombatWindow";
 export type { DamageRow } from "./DamageRow";
+export type { ElementDamage } from "./ElementDamage";
 export type { Encumbrance } from "./Encumbrance";
 export type { ExitKind } from "./ExitKind";
 export type { ExpSample } from "./ExpSample";

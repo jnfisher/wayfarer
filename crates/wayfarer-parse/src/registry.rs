@@ -715,6 +715,19 @@ impl Registry {
                             names.push(sp.name.clone());
                         }
                         b.add_own_args(&m[0], "spell_start", &target, "spell", 57, sp.start_msg);
+                        // The same start seen by its target and the room (C-159): somebody
+                        // else's cast, so a strike after it is not the character's.
+                        let caster = ["caster".to_owned()];
+                        for t in [&m[1], &m[2]] {
+                            b.add_own_args(
+                                t,
+                                "spell_start_other",
+                                &caster,
+                                "spell",
+                                57,
+                                sp.start_msg,
+                            );
+                        }
                     }
                 }
                 let hit = ["target".to_owned(), "dmg".to_owned()];

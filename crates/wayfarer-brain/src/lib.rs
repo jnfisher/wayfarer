@@ -25,7 +25,7 @@ mod boss;
 mod brain;
 pub mod character;
 mod clock;
-mod combat_stats;
+pub mod combat_stats;
 pub mod commands;
 mod custom;
 mod detect;

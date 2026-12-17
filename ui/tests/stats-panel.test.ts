@@ -172,9 +172,10 @@ describe("the combat numbers", () => {
     no_weave: [],
     attacks: [],
     monsters: [],
+    elements: [],
   };
 
-  const blow = { crits: 0, dodged: 0, glances: 0, resisted: 0, mana: 0, per_mana_hundredths: 0 };
+  const blow = { crits: 0, dodged: 0, glances: 0, resisted: 0, mana: 0, per_mana_hundredths: 0, casts: 0, lines: 0, elements: [], area_seen: 0 };
   const attacks = [
     { ...blow, kind: "swing", tries: 200, hits: 150, crits: 10, misses: 46, dodged: 6, glances: 4, min: 3, max: 40, avg_tenths: 181 },
     { ...blow, kind: "backstab", tries: 40, hits: 30, crits: 8, misses: 10, min: 60, max: 240, avg_tenths: 1325 },
@@ -217,7 +218,7 @@ describe("the combat numbers", () => {
   });
 
   it("says how the blows taken came out (C-124)", () => {
-    const taken = { blows: 200, hits: 90, misses: 60, dodged: 30, deflected: 20, min: 4, max: 61, avg_tenths: 183 };
+    const taken = { blows: 200, hits: 90, misses: 60, dodged: 30, deflected: 20, min: 4, max: 61, avg_tenths: 183, spell_hits: 0, spell_damage: 0, elements: [] };
     expect(takenLine(taken)).toBe(
       "took 200 blows · 45.0% hit · 30.0% missed · 15.0% dodged · 10.0% deflected · 4-61, avg 18.3",
     );

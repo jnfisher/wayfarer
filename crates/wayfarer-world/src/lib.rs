@@ -54,7 +54,8 @@ pub use route::{
 pub use rule_set::RuleSet;
 pub use sheets::{Area as MapArea, Place, Sheet, Sheets, area_name, place_rooms};
 pub use spells::{
-    BuffDef, BuffItem, ItemPlace, OFF_HAND, RegenTier, SpellDef, SpellKind, Spells, is_weapon_slot,
+    BuffDef, BuffItem, ELEMENT_NONE, ItemPlace, OFF_HAND, RegenTier, SpellDef, SpellKind, Spells,
+    StrikeSpell, Strikes, is_weapon_slot,
 };
 
 #[derive(Debug, thiserror::Error)]

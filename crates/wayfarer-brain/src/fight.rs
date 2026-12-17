@@ -1066,10 +1066,19 @@ impl Fight {
         ))
     }
 
-    /// A line from the game: a cast of the area spell auto-combat is casting.
-    pub fn line(&mut self, line: &str) {
-        if self.area.as_ref().is_some_and(|a| a.is_cast_line(line)) {
+    /// A cast of the character's own as the combat numbers took it (C-159): one of the area
+    /// spell auto-combat is casting counts towards its limit.
+    pub fn own_cast(&mut self, spell: &str, strike: bool) {
+        if self
+            .area
+            .as_ref()
+            .is_some_and(|a| a.name.eq_ignore_ascii_case(spell))
+        {
             self.area_casts += 1;
+        } else if strike && self.spell_fight {
+            // A strike names no caster, so the event alone did not count it (a `SpellCast`
+            // does).
+            self.casts += 1;
         }
     }
 
