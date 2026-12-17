@@ -2,20 +2,40 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, TransactionBehavior, params};
 use serde_json::Value;
 use wayfarer_parse::{GameTexts, ItemTexts, Message, MonsterAttack, MonsterTexts};
 
 use crate::Error;
-use crate::schema::{MIN_SCHEMA_VERSION, SCHEMA_VERSION};
-use crate::sheets::{Area, Place, Sheet};
+use crate::schema::{MIN_SCHEMA_VERSION, PLACES_SQL, SCHEMA_VERSION};
+use crate::sheets::{self, Area, ExitIn, Place, RoomIn, Sheet, Sheets};
 use crate::walk::Key;
 
 /// An open world pack, read only.
 pub struct WorldPack {
     conn: Connection,
     version: i64,
+    /// The map's places worked out for this run, for an older pack that could not be
+    /// upgraded ([`WorldPack::ensure_places`]).
+    memory: Option<Sheets>,
+}
+
+/// What [`WorldPack::ensure_places`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlacesUpgrade {
+    /// The pack had them: nothing changed.
+    Present,
+    /// They were added to the file, which is now schema version 2.
+    Added { rooms: usize, took: Duration },
+    /// The file could not be written: they are held in memory for this run.
+    InMemory {
+        rooms: usize,
+        took: Duration,
+        /// Why the file was not written.
+        reason: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -213,6 +233,51 @@ fn monster_row(r: &Row) -> rusqlite::Result<Monster> {
     })
 }
 
+/// Add the map's places to a version 1 pack in place: one transaction that adds the four
+/// tables, fills them and marks the pack version 2, so a reader sees all of it or none. A
+/// file whose permissions say read only is left alone, even for a user who could write it.
+fn write_places(path: &Path, placed: &Sheets) -> Result<(), Error> {
+    let meta = std::fs::metadata(path).map_err(|source| Error::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    if meta.permissions().readonly() {
+        return Err(Error::Format(format!(
+            "{}: the file is read only",
+            path.display()
+        )));
+    }
+    let mut conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version: Option<String> = tx
+        .query_row(
+            "SELECT value FROM pack_meta WHERE key = 'schema_version'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if version.as_deref() != Some("1") {
+        // Another process upgraded it while this one worked the places out.
+        return Ok(());
+    }
+    tx.execute_batch(PLACES_SQL)?;
+    crate::build::insert_places(&tx, placed)?;
+    tx.execute(
+        "UPDATE pack_meta SET value = ?1 WHERE key = 'schema_version'",
+        [SCHEMA_VERSION.to_string()],
+    )?;
+    tx.execute(
+        "INSERT OR REPLACE INTO pack_meta VALUES ('places_added_by', ?1)",
+        [format!("wayfarer-world {}", env!("CARGO_PKG_VERSION"))],
+    )?;
+    tx.commit()?;
+    conn.close().map_err(|(_, e)| e)?;
+    Ok(())
+}
+
 fn path_row(r: &Row) -> rusqlite::Result<MmPath> {
     let pair = |a: Option<i64>, b: Option<i64>| a.zip(b);
     Ok(MmPath {
@@ -270,7 +335,11 @@ impl WorldPack {
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        let mut pack = WorldPack { conn, version: 0 };
+        let mut pack = WorldPack {
+            conn,
+            version: 0,
+            memory: None,
+        };
         let version: Option<String> = pack.meta("schema_version")?;
         match version.as_deref().and_then(|v| v.parse::<i64>().ok()) {
             Some(v) if (MIN_SCHEMA_VERSION..=SCHEMA_VERSION).contains(&v) => pack.version = v,
@@ -290,15 +359,106 @@ impl WorldPack {
         self.version
     }
 
-    /// Whether the pack has the map's places (schema version 2 on). Without them,
-    /// [`Self::places`], [`Self::sheets`], [`Self::areas`] and [`Self::exit_misfits`] give
-    /// `None`: the pack needs rebuilding with `import-world`.
+    /// Whether the pack has the map's places: schema version 2 on, or worked out in memory by
+    /// [`Self::ensure_places`]. Without them, [`Self::places`], [`Self::sheets`],
+    /// [`Self::areas`] and [`Self::exit_misfits`] give `None`.
     pub fn has_places(&self) -> bool {
-        self.version >= 2
+        self.version >= 2 || self.memory.is_some()
+    }
+
+    /// Open a pack and make sure it has the map's places. A pack built before them (schema
+    /// version 1) gets them worked out from its own rooms and exits, by the same code
+    /// `import-world` runs, and written into the file in one transaction, which also makes it
+    /// version 2: the four tables then read the same as a fresh import's. A file that cannot
+    /// be written (read only, or in a read-only directory) is left alone and the places are
+    /// held in memory for this run. A pack that has them is not touched.
+    pub fn ensure_places(path: &Path) -> Result<(WorldPack, PlacesUpgrade), Error> {
+        let mut pack = Self::open(path)?;
+        if pack.has_places() {
+            return Ok((pack, PlacesUpgrade::Present));
+        }
+        let started = Instant::now();
+        let placed = pack.compute_places()?;
+        let rooms = placed.places.len();
+        match write_places(path, &placed) {
+            Ok(()) => {
+                drop(pack);
+                let pack = Self::open(path)?;
+                if !pack.has_places() {
+                    return Err(Error::Format(format!(
+                        "{}: the map places were written but the pack does not have them",
+                        path.display()
+                    )));
+                }
+                let took = started.elapsed();
+                Ok((pack, PlacesUpgrade::Added { rooms, took }))
+            }
+            Err(e) => {
+                pack.memory = Some(placed);
+                let took = started.elapsed();
+                let reason = e.to_string();
+                Ok((
+                    pack,
+                    PlacesUpgrade::InMemory {
+                        rooms,
+                        took,
+                        reason,
+                    },
+                ))
+            }
+        }
+    }
+
+    /// The map's places worked out from the pack's rooms and exits ([`sheets::place_rooms`]),
+    /// as `import-world` works them out from the export.
+    pub fn compute_places(&self) -> Result<Sheets, Error> {
+        let mut rooms: Vec<RoomIn> = Vec::new();
+        let mut index: HashMap<Key, usize> = HashMap::new();
+        {
+            let mut st = self
+                .conn
+                .prepare("SELECT map, room, name FROM rooms ORDER BY map, room")?;
+            let rows = st.query_map([], |r| {
+                Ok(((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?), r.get(2)?))
+            })?;
+            for row in rows {
+                let (key, name) = row?;
+                index.insert(key, rooms.len());
+                rooms.push(RoomIn {
+                    key,
+                    name,
+                    exits: Vec::new(),
+                });
+            }
+        }
+        let mut st = self.conn.prepare(
+            "SELECT from_map, from_room, dir, to_map, to_room, type_code FROM exits \
+             ORDER BY from_map, from_room, dir",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                (r.get::<_, i64>(0)?, r.get::<_, i64>(1)?),
+                ExitIn {
+                    dir: r.get(2)?,
+                    to: (r.get(3)?, r.get(4)?),
+                    type_code: r.get(5)?,
+                },
+            ))
+        })?;
+        for row in rows {
+            let (from, exit) = row?;
+            if let Some(&i) = index.get(&from) {
+                rooms[i].exits.push(exit);
+            }
+        }
+        Ok(sheets::place_rooms(&rooms))
     }
 
     /// Every room's fixed place, in (map, room) order; `None` for a pack built before them.
     pub fn places(&self) -> Result<Option<Vec<Place>>, Error> {
+        if let Some(m) = &self.memory {
+            return Ok(Some(m.places.clone()));
+        }
         if !self.has_places() {
             return Ok(None);
         }
@@ -319,6 +479,9 @@ impl WorldPack {
 
     /// The sheets by id (1 is the largest); `None` for a pack built before them.
     pub fn sheets(&self) -> Result<Option<Vec<Sheet>>, Error> {
+        if let Some(m) = &self.memory {
+            return Ok(Some(m.sheets.clone()));
+        }
         if !self.has_places() {
             return Ok(None);
         }
@@ -345,6 +508,9 @@ impl WorldPack {
     /// Each area's rooms per sheet and level, by (sheet, level, name); `None` for a pack built
     /// before them.
     pub fn areas(&self) -> Result<Option<Vec<Area>>, Error> {
+        if let Some(m) = &self.memory {
+            return Ok(Some(m.areas.clone()));
+        }
         if !self.has_places() {
             return Ok(None);
         }
@@ -367,6 +533,9 @@ impl WorldPack {
     /// (room, direction) of every exit that does not fit, in order; `None` for a pack built
     /// before them.
     pub fn exit_misfits(&self) -> Result<Option<Vec<(Key, u8)>>, Error> {
+        if let Some(m) = &self.memory {
+            return Ok(Some(m.misfits.clone()));
+        }
         if !self.has_places() {
             return Ok(None);
         }

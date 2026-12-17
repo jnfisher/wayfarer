@@ -381,7 +381,7 @@ fn insert_rooms(
 }
 
 /// Every room's place on the map, the sheets, their areas and the exits that do not fit.
-fn insert_places(tx: &Transaction, s: &Sheets) -> Result<(), Error> {
+pub(crate) fn insert_places(tx: &Transaction, s: &Sheets) -> Result<(), Error> {
     let mut st = tx.prepare("INSERT INTO places VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
     for p in &s.places {
         st.execute(params![p.key.0, p.key.1, p.sheet, p.x, p.y, p.level])?;

@@ -156,9 +156,12 @@ cp examples/dev.toml $D/wayfarer.toml
   out), and the exits that do not fit their direction (drawn as markers, never lines). They
   are worked out once by `import-world`, the same every time
   ([wayfarer-world's README](../crates/wayfarer-world/README.md#the-maps-places)). A pack
-  built before them still opens and the map works as before, but the brain logs "this world
-  pack has no map places: rebuild it with import-world" once: run the `import-world` line
-  above again. A release brings its own pack, rebuilt.
+  built before them upgrades itself the first time the brain loads it: the places are worked
+  out from the pack's own rooms and exits, by the same code as `import-world`, and written
+  into the file in one transaction (the log says "added map places to the world pack (N
+  rooms, took X ms)"). A pack the brain cannot write, such as one in a read-only directory or
+  a file marked read only, is left alone and gets its places in memory for that run, said once
+  in the log. A release brings its own pack, rebuilt.
 - Logs are kept under the same directory ([gateway.md](gateway.md)).
 
 ## 3. Token and bind
@@ -232,7 +235,8 @@ systemctl --user restart wayfarer          # everyone logs off and back on
 
 Rebuild `world.sqlite` with the `import-world` line of [step 2](#2-data-directory) after a pull
 that changes the pack's schema; the brain says so in its log when the pack is too old for
-something.
+something. A pack from before the map's places is the exception: it adds them itself when
+loaded.
 
 Back up the data directory (`tar czf wayfarer-backup.tgz -C ~/.local/share wayfarer`); it
 holds your credentials and token, so keep the archive private. (`--exclude wayfarer/releases`

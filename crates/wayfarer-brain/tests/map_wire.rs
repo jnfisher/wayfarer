@@ -293,9 +293,48 @@ async fn a_level_gate_says_the_level() {
     g.close(run).await;
 }
 
+/// SHA-256 of a file, as `WorldPackInfo.hash` gives it.
+fn file_hash(path: &std::path::Path) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(std::fs::read(path).unwrap());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("sha256:{hex}")
+}
+
+#[test]
+fn an_old_pack_loaded_by_path_gets_its_places_and_the_hash_of_the_upgraded_file() {
+    // A copy of the pack as it was before the places (C-162): their tables gone, version 1.
+    // Loading a second world and placing its rooms takes about a second and a half in a
+    // debug build.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("old.sqlite");
+    std::fs::copy(common::pack_path(), &path).unwrap();
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "DROP TABLE places; DROP TABLE sheets; DROP TABLE areas; DROP TABLE exit_misfits;
+             UPDATE pack_meta SET value = '1' WHERE key = 'schema_version';",
+        )
+        .unwrap();
+    }
+    let old_hash = file_hash(&path);
+    let world = wayfarer_brain::World::open(&path).unwrap();
+    let places = world.atlas.as_ref().unwrap().places.as_ref();
+    assert!(places.is_some(), "the map has its places");
+    assert_eq!(WorldPack::open(&path).unwrap().schema_version(), 2);
+    let info = world.info.unwrap();
+    assert_eq!(
+        info.hash,
+        file_hash(&path),
+        "the hash is the upgraded file's"
+    );
+    assert_ne!(info.hash, old_hash);
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_old_pack_answers_no_places_and_nothing_breaks() {
-    // A copy of the pack marked schema version 1: it opens without places. Loading a second
+    // A copy of the pack marked schema version 1, opened without `World::open` (which would
+    // add the places): it opens without them. Loading a second
     // world takes about a second in a debug build: the game texts' patterns and the room graph.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("old.sqlite");

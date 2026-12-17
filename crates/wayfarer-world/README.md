@@ -124,7 +124,7 @@ export's record order (`_id` in `raw`), which decides between equally good patte
 
 Also `rooms_by_name`, `room_raw`, `item`, `spell`, `shop` (with stock), `message`,
 `text_block`, `waypoints`, `paths`, `path_steps` and `meta`. The pack is opened read only and
-nothing is loaded up front.
+nothing is loaded up front; only `ensure_places` writes, once, to an old pack.
 
 ## The map's places
 
@@ -159,9 +159,23 @@ let areas = pack.areas()?;       // Option<Vec<sheets::Area>>
 let misfits = pack.exit_misfits()?;   // Option<Vec<((map, room), dir)>>
 ```
 
-A pack of schema version 1 still opens (`has_places()` is false and these give `None`); the
-brain logs "this world pack has no map places: rebuild it with import-world" once and maps as
-before.
+A pack of schema version 1 still opens (`has_places()` is false and these give `None`), and
+upgrades itself when loaded: `WorldPack::ensure_places(path)` opens a pack and, when it lacks
+the places, works them out from its own rooms and exits (`compute_places`, the same
+`place_rooms` as `import-world`, so the four tables read the same as a fresh import's) and
+writes them into the file in one transaction that also makes it version 2. A file that cannot
+be written (marked read only, or in a read-only directory) is left alone and the places are
+held in memory for the run. It says which in `PlacesUpgrade`: `Present`, `Added` or
+`InMemory`. The brain's `World::open` calls it and logs "added map places to the world pack (N
+rooms, took X ms)", or the in-memory case, once; the pack's hash is taken after. A pack opened
+with plain `WorldPack::open` and handed to the brain still maps as before without places.
+
+```rust
+let (pack, did) = WorldPack::ensure_places(path)?;   // did: PlacesUpgrade
+```
+
+`import-world` is still how to rebuild a pack after a pull that changes the export or the
+builder.
 
 ## Rooms in memory: graph, routes, belief, layout, monsters, go to, loops
 
