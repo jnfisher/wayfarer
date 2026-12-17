@@ -153,7 +153,7 @@ but no pause sign, so pause is `[║]`.
 | `Shift+F9`, or `Pause all` on the new page's top bar | Pause every bot that is running, as `F9` does for one; again puts back exactly the ones it paused (the button reads `Resume` and how many it holds) |
 | `Alt+K`, or `[-]` / `[☠]` in the tile's header, or a pane's Boss | Boss fight mode on or off for the focused character's whole party (or the character, out of one); `Shift`+click the button for that character only (on a Mac, `Option`) |
 | `Alt+S`, or the `stats` button | Open the drawer on the stats of the focused character's runs: exp per hour, kills, deaths and flees, now and for the last runs; or close it (on a Mac, `Option`). On the new page it opens the Combat view on the focused character ("Combat" below) |
-| `Alt+T`, or the `settings` button | Open the drawer on the focused character's settings (the form, "The settings" below), or close it (on a Mac, `Option`) |
+| `Alt+T`, or the `settings` button | Open the drawer on the focused character's settings (the form, "The settings" below), or close it (on a Mac, `Option`). On the new page it opens the settings view on the focused character, and again goes back |
 | `Alt+A`, or the `accounts` button | Open the drawer on the accounts: servers, characters, BBS users and passwords. Save writes wayfarer.toml and credentials.toml: a new character connects (its BBS account is made if the BBS doesn't know it, and it stops at the MajorMUD menu for you to make the character), a changed one logs on again, the rest keep playing (on a Mac, `Option`) |
 | `Alt+D`, or the `dev` button | Open the drawer on the dev panel: the focused character's events, unclassified lines and the brain; or close it (on a Mac, `Option`) |
 
@@ -242,11 +242,13 @@ What is in it so far:
   too. It is greyed while no bot runs and it holds none.
 - **The menu** opens every panel today's bar opens, each as it is today in today's drawer on
   the right or over the tiles, except the map, which has a panel of its own ("The new
-  page's map" below): Map, Parties, Blessings, Monster rules (the settings drawer,
-  opened at the rules), Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme
-  switcher; then **Old page**. The keys work as on today's page (`Alt+M`, `Alt+P`, `Alt+B`,
-  `Alt+E`, `Alt+T`, `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line), except `Alt+S`,
-  which opens the Combat view; Stats is in the menu.
+  page's map" below), and Settings and Monster rules, which open the settings view ("The
+  settings" below; Monster rules at its section of that name): Map, Parties, Blessings, Monster
+  rules, Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme switcher; then
+  **Old page**. The keys work as on today's page (`Alt+M`, `Alt+P`, `Alt+B`, `Alt+E`, `Alt+T`,
+  `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line), except `Alt+S`, which opens the
+  Combat view (Stats is in the menu), and `Alt+T`, which opens the settings view, and again
+  goes back to the view it was opened over.
 - **The roster**, on the left of Play: every character, grouped by party (the leader first, marked ★)
   with those in no party under "On their own". Each row has a small HP bar, the character's
   exp per hour for its run and one word for what it is doing (Fighting, Resting, Healing,
@@ -573,7 +575,8 @@ locked in boss fight mode, the reason on hover). Hovering either says what it do
 **Equip all**, **Train**, **Recover death pile** (greyed with no death on record), **Spell
 plan…**, **Cancel errand** (greyed with none under way); an errand under way greys the others,
 and a follower's walking errands say it leaves the party first. Then **Sysop goto** with its
-towns (the whole party goes), **Log off**, **Show alone** (`Alt+Z`), **Minimise** (takes the
+towns (the whole party goes), **Log off**, **Settings…** (`Alt+T`: the settings view on this
+character, "The settings" below), **Show alone** (`Alt+Z`), **Minimise** (takes the
 pane off screen; the roster puts it back) and **Help** (`?`).
 
 **Not in the realm** the row gives way to the connection's badge and **Connect**, with
@@ -1007,12 +1010,69 @@ Esc or **close** shuts it), for the character and its party:
 
 ## The settings
 
-The focused character's settings as a form (`docs/plan/04-settings.md`), from the brain's
-`settings` answer. Rows are grouped (Health, Combat, Spells, Coins, Movement, The bot), each
-with its label, a control that fits it (a number box with its range, a switch, a list of
-words), the unit, where the value in force comes from (`default`, `class & style`, `my
-defaults`, `this server`, `this character`) and the setting's help line. `all` (on by default)
-shows the standard and advanced settings too; untick it for the essential ones only.
+The focused character's settings, from the brain's `settings` answer (`docs/plan/04-settings.md`).
+
+### The settings view (the new page)
+
+On the new page the settings are a full view (C-174), opened from the bar's menu (Settings,
+or Monster rules at that section), `Alt+T`, or **Settings…** in a pane's `⋯` on that
+character. The same settings, the same three files, checked and saved the same way as below;
+what changes is finding one.
+
+- **The top**: the characters as chips (a click shows that one's settings, and focuses it);
+  **Search every setting**; **Essentials** (the essential settings alone) or **All** (the
+  default); and **Only what's set here**, which shows only the values the file being edited
+  sets.
+- **Editing**: which file, **This character** (default), **This server** or **My defaults**;
+  its path; how many values it sets ("not made yet" when there is no file); and the order a
+  value comes from: this character, this server, my defaults, class and style, default.
+- **Sections**, down the left, by what the player is trying to do, each with how many
+  settings it holds and, ringed, how many the file sets. Each fits a screen at 1440 by 900
+  with All shown. Every setting is in exactly one, as `Setting::section` in the catalogue
+  declares it (the files' tables and keys do not change):
+
+  | Section | Holds |
+  |---|---|
+  | Staying alive | Flee below, Rest below, Rest until, Walk to a quiet room to rest, Hang up when nearly dead, Hang up below, Style, Rooms to flee through; the HP ruler |
+  | Fighting | Sneak, Rest for mana below and until, Attack spells and the **Attack spell** list, Cast attack spells while mana is above, Most attack casts at one monster, Area spells and the **Area spell** list, Fewest monsters for an area spell, Cast area spells while mana is above, Most area casts in a fight, Open with a backstab, Attack with; the mana ruler |
+  | Healing and blessings | Healing spells, Heal while resting below, Heal in a fight below, Bless in a fight, Keep the regen spell up, Bless only above mana, Check blessings every; both rulers |
+  | Boss fights | Boss fight: hang up below, most attack casts at one monster, most area casts in a fight |
+  | Party | Wait for a separated member, Heal a party member in a fight below and while resting below, Use party heals, Party rank, Help the leader bash doors, Wait for a resting party |
+  | Coins and items | Pick up silver, gold, platinum, runic coins, Carry coins up to, Stash currency at the loop's start, and **Collect items** |
+  | Travel and the bot | Search for a hidden exit up to, Leave a passed-by stop alone for, Start the bot on entering the realm, Ask the server which rules it plays, Tries to reach a stop, Stops passed by before the bot checks where it is, Quiet time that clears a stop, Leaving the realm |
+  | Monster rules | The monster rules list (below) |
+
+- **A summary in words** heads each section, from the values in force: "Rests below 60% until
+  90%, where it stands. Flees below 30% through up to 6 rooms. Hangs up below 10%. Plays
+  bold." The right-hand column has the first sentence of every section (a click opens it)
+  and what each source badge means.
+- **Rulers.** The HP lines (hang up, flee, heal in a fight, rest below, heal while resting,
+  rest until) are marks on one bar from 0 to 100%, and the mana lines (attack, bless, area,
+  rest for mana below and until) on another. A mark is dragged, or focused and moved with the
+  arrow keys (Page Up and Down by 10, Home and End to its limits), and is saved when let go.
+  Where the brain enforces an order (flee < rest below ≤ rest until) a mark stops at its
+  neighbour, its tooltip says between which lines it may go, and a number typed past it is not
+  sent: the row says why ("Flee below must stay under Rest below (60%)"). A line that is off
+  (hanging up off, healing or attack or area spells off, rest for mana at 0) has no mark and is
+  listed as off under the bar.
+- **A setting** is a card: its label, a badge saying where its value comes from (`set here`
+  with **reset** where the file sets it), its help on one line (the whole help, MegaMud's name
+  and the key on hover), and its control: a stepper for a number (− and + or type it), a
+  switch, the words side by side (three or fewer) or a list.
+- **Search** reads every setting's label, help and key (every word typed must be there) and
+  the lists kept with the bot, across every section; the results say which section each is in
+  and are changed in place. `Escape` clears it.
+
+### Today's page
+
+On today's page the settings are a tab of the drawer (`Alt+T`, the `settings` button). Rows are
+grouped (Health, Combat, Spells, Coins, Movement, The bot), each with its label, a control that
+fits it (a number box with its range, a switch, a list of words), the unit, where the value in
+force comes from (`default`, `class & style`, `my defaults`, `this server`, `this character`)
+and the setting's help line. `all` (on by default) shows the standard and advanced settings
+too; untick it for the essential ones only.
+
+### Both
 
 - **Which file**: the buttons above the form choose the file being edited, `this character`
   (default), `this server` or `my defaults`; the line under them says which file that is and
@@ -1042,7 +1102,8 @@ keeps carried (`bot.collect_items`): a count box and × each, and a name and cou
 (`set_collect_items`); a name that is no item is refused with a warning naming the nearest ones. Kept with the bot, so the row
 says "this character" ([brain.md](brain.md) "Collecting items", C-102).
 
-At the end of the settings list, folded away under "monster rules (N)", the **monster rules** the bot plays by ([brain.md](brain.md) "Monster
+At the end of today's settings list, folded away under "monster rules (N)" (on the new page,
+the Monster rules section), the **monster rules** the bot plays by ([brain.md](brain.md) "Monster
 rules"): each rule (*ignore*, *avoid*, *attack first*: every boss seen, by default), its pattern and where it comes from (`default`, dim,
 its reason as the tooltip; `player`). Every rule has an `x`:
 the player's is removed, and a default switched off for this character,

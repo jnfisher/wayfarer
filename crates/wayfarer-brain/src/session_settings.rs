@@ -100,6 +100,7 @@ impl SettingsSource {
                 label: s.label.to_owned(),
                 help: s.help.to_owned(),
                 group: s.group.table().to_owned(),
+                section: s.section.id().to_owned(),
                 tier: s.tier.id().to_owned(),
                 kind: match s.kind {
                     Kind::Int { min, max } => SettingKind::Int { min, max },

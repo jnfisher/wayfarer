@@ -34,6 +34,31 @@ setting grouped, edited in the character's, the server's or your own file, with 
 reset. Not built yet: the essentials page (the HP bar with draggable markers) and the terminal and desktop forms (a saved file is read again within seconds and the change is a notice, see `docs/brain.md` "Settings"), the remote toggles, the docs page and the MegaMud import, and every
 setting in sections 3 and 4 other than those built.
 
+## Sections (C-174, 2026-12-17)
+
+The forms show the settings by what the player is trying to do, not by the file's tables. Each
+setting declares its section beside its group (`Setting::section` in `CATALOGUE`), the brain
+sends it with every row of the form, and a test holds that every setting has one and that no
+section holds more than 12 (so each fits a screen at 1440 by 900). The TOML tables and keys do
+not change: a setting's `group` is still its table. Where a setting fits two sections it is
+where a player in trouble would look first.
+
+| Section | Settings |
+|---|---|
+| Staying alive (8) | `health.flee_below_hp`, `health.rest_below_hp`, `health.rest_until_hp`, `health.rest_quiet_room`, `health.hangup`, `health.hangup_below_hp`, `bot.style`, `health.flee_rooms` |
+| Fighting (12) | `movement.sneak`, `health.rest_mana_below`, `health.rest_mana_until`, `spells.attack`, `spells.attack_mana_above`, `spells.max_casts_per_monster`, `spells.area`, `spells.area_min_monsters`, `spells.area_mana_above`, `spells.area_max_casts`, `combat.backstab`, `combat.attack_command`; the attack and area spell lists kept with the bot |
+| Healing and blessings (7) | `spells.heal`, `spells.heal_resting_below_hp`, `spells.heal_in_combat_below_hp`, `spells.bless_in_combat`, `spells.keep_regen_buff`, `spells.bless_mana_above`, `spells.bless_check_seconds` |
+| Boss fights (3) | `health.boss_hangup_below_hp`, `spells.boss_max_casts_per_monster`, `spells.boss_area_max_casts` |
+| Party (7) | `party.wait_separated_minutes`, `party.heal_member_in_combat_below_hp`, `party.heal_member_resting_below_hp`, `party.heals`, `party.rank`, `party.help_bash`, `party.wait_rest_minutes` |
+| Coins and items (6) | `cash.silver`, `cash.gold`, `cash.platinum`, `cash.runic`, `cash.max_encumbrance`, `cash.stash_on_loop`; the collect items list kept with the bot |
+| Travel and the bot (8) | `movement.search_limit`, `bot.passed_by_minutes`, `bot.start_on_logon`, `bot.ask_rules`, `bot.leg_tries`, `bot.give_ups`, `bot.stop_quiet_seconds`, `bot.log_off` |
+| Monster rules | No setting of the catalogue: the monster rules list kept with the bot |
+
+The HP lines (hang up, flee, rest below, rest until and the two heal lines) sit on one ruler
+and the mana lines (rest for mana below and until, attack, area and bless above) on another
+(`docs/web-ui.md` "The settings view"). The order the brain enforces, flee < rest below ≤ rest
+until, is enforced by the ruler too. No setting trains stats, in any section.
+
 ## 1. Declared once
 
 Every setting is declared once in `wayfarer-settings`:

@@ -93,6 +93,67 @@ impl Group {
     }
 }
 
+/// Where a setting is found in the settings view: grouped by what the player is trying to do
+/// (`docs/plan/04-settings.md` "Sections"). Only the forms use it; the TOML tables are the
+/// [`Group`]s and do not change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Section {
+    /// When to rest, when to run and when to hang up: the HP lines.
+    StayingAlive,
+    /// How a fight is fought: the attack, the spells and the mana lines.
+    Fighting,
+    /// Heals on yourself, and blessings.
+    Healing,
+    /// Boss fight mode's own lines.
+    BossFights,
+    /// Party rests, waits, ranks and healing members.
+    Party,
+    /// Coins picked up, carried and stashed.
+    Coins,
+    /// Loops, hidden exits, logging on and off.
+    Travel,
+}
+
+/// The sections in the order the view lists them (the monster rules, a list kept with the bot,
+/// are the view's last section and hold no setting of the catalogue).
+pub const SECTIONS: [Section; 7] = [
+    Section::StayingAlive,
+    Section::Fighting,
+    Section::Healing,
+    Section::BossFights,
+    Section::Party,
+    Section::Coins,
+    Section::Travel,
+];
+
+impl Section {
+    /// The section's name on the wire.
+    pub fn id(self) -> &'static str {
+        match self {
+            Section::StayingAlive => "staying_alive",
+            Section::Fighting => "fighting",
+            Section::Healing => "healing",
+            Section::BossFights => "boss_fights",
+            Section::Party => "party",
+            Section::Coins => "coins",
+            Section::Travel => "travel",
+        }
+    }
+
+    /// The section's title in the view.
+    pub fn label(self) -> &'static str {
+        match self {
+            Section::StayingAlive => "Staying alive",
+            Section::Fighting => "Fighting",
+            Section::Healing => "Healing and blessings",
+            Section::BossFights => "Boss fights",
+            Section::Party => "Party",
+            Section::Coins => "Coins and items",
+            Section::Travel => "Travel and the bot",
+        }
+    }
+}
+
 /// One setting, declared once. Everything the forms, the validation, the storage and the docs
 /// need comes from this.
 #[derive(Debug, Clone, Copy)]
@@ -109,6 +170,8 @@ pub struct Setting {
     pub unit: &'static str,
     pub tier: Tier,
     pub group: Group,
+    /// Where the settings view shows it.
+    pub section: Section,
     /// MegaMud's name for it, for the import and for players who know MegaMud.
     pub megamud: Option<&'static str>,
 }
@@ -141,6 +204,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Essential,
         group: Group::Health,
+        section: Section::StayingAlive,
         megamud: Some("HP Run If Below"),
     },
     Setting {
@@ -152,6 +216,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Essential,
         group: Group::Health,
+        section: Section::StayingAlive,
         megamud: Some("HP Rest If Below"),
     },
     Setting {
@@ -163,6 +228,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Essential,
         group: Group::Health,
+        section: Section::StayingAlive,
         megamud: Some("HP Rest Until"),
     },
     Setting {
@@ -174,6 +240,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Health,
+        section: Section::StayingAlive,
         megamud: None,
     },
     Setting {
@@ -185,6 +252,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Health,
+        section: Section::StayingAlive,
         megamud: None,
     },
     Setting {
@@ -196,6 +264,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Standard,
         group: Group::Health,
+        section: Section::StayingAlive,
         megamud: None,
     },
     Setting {
@@ -207,6 +276,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Standard,
         group: Group::Health,
+        section: Section::BossFights,
         megamud: None,
     },
     Setting {
@@ -218,6 +288,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Movement,
+        section: Section::Fighting,
         megamud: Some("Auto-Sneak"),
     },
     Setting {
@@ -229,6 +300,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "tries",
         tier: Tier::Standard,
         group: Group::Movement,
+        section: Section::Travel,
         megamud: Some("Search each room"),
     },
     Setting {
@@ -240,6 +312,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "minutes",
         tier: Tier::Advanced,
         group: Group::Bot,
+        section: Section::Travel,
         megamud: None,
     },
     Setting {
@@ -251,6 +324,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Bot,
+        section: Section::StayingAlive,
         megamud: None,
     },
     Setting {
@@ -262,6 +336,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Bot,
+        section: Section::Travel,
         megamud: None,
     },
     Setting {
@@ -273,6 +348,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Advanced,
         group: Group::Bot,
+        section: Section::Travel,
         megamud: None,
     },
     Setting {
@@ -284,6 +360,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "tries",
         tier: Tier::Advanced,
         group: Group::Bot,
+        section: Section::Travel,
         megamud: None,
     },
     Setting {
@@ -295,6 +372,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "stops",
         tier: Tier::Advanced,
         group: Group::Bot,
+        section: Section::Travel,
         megamud: None,
     },
     Setting {
@@ -306,6 +384,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "seconds",
         tier: Tier::Advanced,
         group: Group::Bot,
+        section: Section::Travel,
         megamud: None,
     },
     Setting {
@@ -317,6 +396,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Advanced,
         group: Group::Bot,
+        section: Section::Travel,
         megamud: None,
     },
     Setting {
@@ -328,6 +408,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "rooms",
         tier: Tier::Standard,
         group: Group::Health,
+        section: Section::StayingAlive,
         megamud: None,
     },
     Setting {
@@ -339,6 +420,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Essential,
         group: Group::Health,
+        section: Section::Fighting,
         megamud: Some("Mana Rest If Below"),
     },
     Setting {
@@ -350,6 +432,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Essential,
         group: Group::Health,
+        section: Section::Fighting,
         megamud: Some("Mana Rest Until"),
     },
     Setting {
@@ -361,6 +444,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Spells,
+        section: Section::Fighting,
         megamud: None,
     },
     Setting {
@@ -372,6 +456,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Advanced,
         group: Group::Spells,
+        section: Section::Fighting,
         megamud: None,
     },
     Setting {
@@ -383,6 +468,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "casts",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::Fighting,
         megamud: Some("Casts Per Monster"),
     },
     Setting {
@@ -394,6 +480,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "casts",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::BossFights,
         megamud: None,
     },
     Setting {
@@ -405,6 +492,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::Fighting,
         megamud: None,
     },
     Setting {
@@ -416,6 +504,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "monsters",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::Fighting,
         megamud: None,
     },
     Setting {
@@ -427,6 +516,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Advanced,
         group: Group::Spells,
+        section: Section::Fighting,
         megamud: None,
     },
     Setting {
@@ -438,6 +528,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "casts",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::Fighting,
         megamud: None,
     },
     Setting {
@@ -449,6 +540,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "casts",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::BossFights,
         megamud: None,
     },
     Setting {
@@ -460,6 +552,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Spells,
+        section: Section::Healing,
         megamud: None,
     },
     Setting {
@@ -471,6 +564,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "minutes",
         tier: Tier::Standard,
         group: Group::Party,
+        section: Section::Party,
         megamud: Some("Wait No Longer Than"),
     },
     Setting {
@@ -482,6 +576,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Standard,
         group: Group::Party,
+        section: Section::Party,
         megamud: Some("Heal Party Member If Below"),
     },
     Setting {
@@ -493,6 +588,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Standard,
         group: Group::Party,
+        section: Section::Party,
         megamud: None,
     },
     Setting {
@@ -504,6 +600,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Party,
+        section: Section::Party,
         megamud: None,
     },
     Setting {
@@ -515,6 +612,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Party,
+        section: Section::Party,
         megamud: Some("Party Rank"),
     },
     Setting {
@@ -526,6 +624,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Party,
+        section: Section::Party,
         megamud: Some("Help Leader Bash Doors"),
     },
     Setting {
@@ -537,6 +636,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "minutes",
         tier: Tier::Standard,
         group: Group::Party,
+        section: Section::Party,
         megamud: Some("Wait No Longer Than"),
     },
     Setting {
@@ -548,6 +648,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Combat,
+        section: Section::Fighting,
         megamud: Some("Do BS"),
     },
     Setting {
@@ -559,6 +660,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Combat,
+        section: Section::Fighting,
         megamud: Some("Attack"),
     },
     Setting {
@@ -570,6 +672,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Cash,
+        section: Section::Coins,
         megamud: Some("WantSilver"),
     },
     Setting {
@@ -581,6 +684,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Cash,
+        section: Section::Coins,
         megamud: Some("WantGold"),
     },
     Setting {
@@ -592,6 +696,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Cash,
+        section: Section::Coins,
         megamud: Some("WantPlat"),
     },
     Setting {
@@ -603,6 +708,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Cash,
+        section: Section::Coins,
         megamud: Some("WantRunic"),
     },
     Setting {
@@ -614,6 +720,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Cash,
+        section: Section::Coins,
         megamud: Some("DontBeHeavy"),
     },
     Setting {
@@ -625,6 +732,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Essential,
         group: Group::Cash,
+        section: Section::Coins,
         megamud: None,
     },
     Setting {
@@ -636,6 +744,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::Healing,
         megamud: None,
     },
     Setting {
@@ -647,6 +756,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Advanced,
         group: Group::Spells,
+        section: Section::Healing,
         megamud: None,
     },
     Setting {
@@ -658,6 +768,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::Healing,
         megamud: Some("Bless During Combat"),
     },
     Setting {
@@ -669,6 +780,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "",
         tier: Tier::Standard,
         group: Group::Spells,
+        section: Section::Healing,
         megamud: None,
     },
     Setting {
@@ -680,6 +792,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "%",
         tier: Tier::Advanced,
         group: Group::Spells,
+        section: Section::Healing,
         megamud: Some("Mana Bless If Above"),
     },
     Setting {
@@ -691,6 +804,7 @@ pub const CATALOGUE: &[Setting] = &[
         unit: "seconds",
         tier: Tier::Advanced,
         group: Group::Spells,
+        section: Section::Healing,
         megamud: None,
     },
 ];
@@ -1380,6 +1494,38 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_setting_has_a_section_and_no_section_is_over_twelve() {
+        // Each section fits a screen (`docs/plan/04-settings.md` "Sections"): at most 12
+        // settings, with the lists kept with the bot beside them.
+        let mut total = 0;
+        for section in SECTIONS {
+            let keys: Vec<&str> = CATALOGUE
+                .iter()
+                .filter(|s| s.section == section)
+                .map(|s| s.key)
+                .collect();
+            println!(
+                "{:<24} {:>2}  {}",
+                section.label(),
+                keys.len(),
+                keys.join(", ")
+            );
+            assert!(!keys.is_empty(), "{} holds no setting", section.label());
+            assert!(
+                keys.len() <= 12,
+                "{} holds {} settings, over 12",
+                section.label(),
+                keys.len()
+            );
+            total += keys.len();
+        }
+        // Every section a setting names is listed, so each setting is in exactly one shown.
+        assert_eq!(total, CATALOGUE.len());
+        let ids: std::collections::BTreeSet<_> = SECTIONS.iter().map(|s| s.id()).collect();
+        assert_eq!(ids.len(), SECTIONS.len(), "section ids are unique");
+    }
 
     #[test]
     fn every_setting_has_help_a_default_in_range_and_a_unique_key() {

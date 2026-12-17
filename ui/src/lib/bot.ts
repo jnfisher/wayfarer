@@ -293,7 +293,7 @@ export type PaneTone = "off" | "paused" | "stay" | "route" | "boss" | "errand";
 
 export interface PaneMenuItem {
   /** What the item is, for the page: `server` is a heading, the rest are clickable. */
-  kind: "server" | "errand" | "spell_plan" | "sysop" | "log_off" | "alone" | "minimise" | "help";
+  kind: "server" | "errand" | "spell_plan" | "sysop" | "log_off" | "settings" | "alone" | "minimise" | "help";
   label: string;
   title: string;
   disabled: boolean;
@@ -605,6 +605,14 @@ export function paneMenu(
       sends: [{ msg: "session_control", session: id, action: "log_off" }],
     });
   items.push(
+    {
+      kind: "settings",
+      label: "Settings…",
+      title: "This character's settings, as a full view",
+      disabled: false,
+      sends: [],
+      key: "Alt+T",
+    },
     { kind: "alone", label: more.alone ? "Back to every pane" : "Show alone", title: "", disabled: false, sends: [], key: "Alt+Z" },
     {
       kind: "minimise",

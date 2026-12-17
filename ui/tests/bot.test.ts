@@ -487,7 +487,7 @@ describe("the pane's controls", () => {
     expect(bot(paneControls(running, alone, realm, true)).errand).toBeNull();
   });
 
-  it("the ⋯ menu: the server, the errands, Sysop goto with its towns, Log off, Show alone, Minimise, Help", () => {
+  it("the ⋯ menu: the server, the errands, Sysop goto with its towns, Log off, Settings…, Show alone, Minimise, Help", () => {
     const c = paneControls(stopped, leader, realm, true, { places: [{ kind: "death", map: 1, room: 2, name: "x" } as never] });
     expect(c.menu.map((m) => `${m.label}${m.disabled ? " (grey)" : ""}`)).toEqual([
       "on 127.0.0.1:2323 (grey)",
@@ -499,6 +499,7 @@ describe("the pane's controls", () => {
       "Cancel errand (grey)",
       "Sysop goto",
       "Log off",
+      "Settings…",
       "Show alone",
       "Minimise",
       "Help",
@@ -529,7 +530,7 @@ describe("the pane's controls", () => {
     expect(c.link?.action).toBe("connect");
     expect(c.link?.sends).toEqual([{ msg: "session_control", session: "a", action: "connect" }]);
     expect(c.recover).toMatchObject({ label: "Connect and recover in Silvermere", sends: [{ msg: "recover_to", session: "a", town: "silvermere" }] });
-    expect(c.menu.map((m) => m.label)).toEqual(["on 127.0.0.1:2323", "Show alone", "Minimise", "Help"]);
+    expect(c.menu.map((m) => m.label)).toEqual(["on 127.0.0.1:2323", "Settings…", "Show alone", "Minimise", "Help"]);
     // At the menu: Log off on the row and in ⋯, no recover.
     const menu = paneControls(barracks, alone, { ...realm, state: "menu" }, true);
     expect(menu.kind === "connection" && menu.link?.action).toBe("log_off");
@@ -619,7 +620,15 @@ describe("the pane's header", () => {
       sysGoto: vi.fn(),
       requestSpellPlan: vi.fn(),
     };
-    const handlers = { onkeys: vi.fn(), onmap: vi.fn(), onalone: vi.fn(), onhide: vi.fn(), onhelp: vi.fn(), onroute: vi.fn() };
+    const handlers = {
+      onkeys: vi.fn(),
+      onmap: vi.fn(),
+      onalone: vi.fn(),
+      onhide: vi.fn(),
+      onhelp: vi.fn(),
+      onroute: vi.fn(),
+      onsettings: vi.fn(),
+    };
     const r = render(PaneHeader, {
       info,
       number: 1,
@@ -669,7 +678,7 @@ describe("the pane's header", () => {
     expect(client.botControl).toHaveBeenCalledWith("a", "cancel_errand");
   });
 
-  it("has the ⋯ menu: errands, sysop goto's towns, log off, minimise and help", async () => {
+  it("has the ⋯ menu: errands, sysop goto's towns, log off, settings, minimise and help", async () => {
     const h = header({ bot: stopped });
     await fireEvent.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByText("on 127.0.0.1:2323")).toBeTruthy();
@@ -689,6 +698,10 @@ describe("the pane's header", () => {
     await fireEvent.click(screen.getByRole("button", { name: "More" }));
     await fireEvent.click(screen.getByRole("menuitem", { name: /Spell plan/ }));
     expect(client.requestSpellPlan).toHaveBeenCalledWith("a");
+     // Settings…: the settings view on this character (C-174).
+    await fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await fireEvent.click(screen.getByRole("menuitem", { name: /Settings…/ }));
+    expect(h.onsettings).toHaveBeenCalledOnce();
   });
 
   it("gives way to the badge and Connect out of the realm", async () => {

@@ -814,6 +814,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                     label: "Flee below".into(),
                     help: "Leave the fight and run when HP falls below this.".into(),
                     group: "health".into(),
+                    section: "staying_alive".into(),
                     tier: "essential".into(),
                     kind: SettingKind::Int { min: 0, max: 90 },
                     unit: "%".into(),
@@ -824,7 +825,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                     megamud: Some("HP Run If Below".into()),
                 }],
             },
-            r#"{"type":"settings","session":"kasimir","layer":"character","files":[{"layer":"mine","path":"/data/settings.toml","exists":false},{"layer":"character","path":"/data/characters/kasimir.toml","exists":true}],"rows":[{"key":"health.flee_below_hp","label":"Flee below","help":"Leave the fight and run when HP falls below this.","group":"health","tier":"essential","kind":{"kind":"int","min":0,"max":90},"unit":"%","default":25,"value":35,"source":"character","own":35,"megamud":"HP Run If Below"}]}"#,
+            r#"{"type":"settings","session":"kasimir","layer":"character","files":[{"layer":"mine","path":"/data/settings.toml","exists":false},{"layer":"character","path":"/data/characters/kasimir.toml","exists":true}],"rows":[{"key":"health.flee_below_hp","label":"Flee below","help":"Leave the fight and run when HP falls below this.","group":"health","section":"staying_alive","tier":"essential","kind":{"kind":"int","min":0,"max":90},"unit":"%","default":25,"value":35,"source":"character","own":35,"megamud":"HP Run If Below"}]}"#,
         ),
         (
             ToGateway::Found {
@@ -1922,4 +1923,13 @@ fn room_here_leaves_out_what_is_empty_or_false() {
         r#"{"monsters":[{"name":"orc rogue","count":2,"hostile":true,"fought":true}],"players":[{"name":"Lexi"}],"items":[{"name":"darkwood ring","count":1}],"coins":[{"coin":"gold crowns","count":5}]}"#
     );
     assert_eq!(serde_json::from_str::<RoomHere>(&json).unwrap(), here);
+}
+
+#[test]
+fn a_setting_row_from_a_brain_older_than_the_sections_has_none() {
+    let row: SettingRow = serde_json::from_str(
+        r#"{"key":"health.flee_below_hp","label":"Flee below","help":"h.","group":"health","tier":"essential","kind":{"kind":"bool"},"unit":"","default":true,"value":true,"source":"default"}"#,
+    )
+    .unwrap();
+    assert_eq!(row.section, "");
 }

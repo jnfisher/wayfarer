@@ -42,6 +42,7 @@
     onmap,
     onroute,
     onhelp,
+    onsettings = () => {},
     onkeys,
   }: {
     sessions: SessionInfo[];
@@ -80,6 +81,8 @@
     /** Route… on a pane with no route: the map on its loops and Go to box. */
     onroute: (id: string) => void;
     onhelp: () => void;
+    /** Settings… in a pane's menu: the settings view on that character. */
+    onsettings?: (id: string) => void;
     /** Keys mode on for a pane, or off (null). */
     onkeys: (id: string | null) => void;
   } = $props();
@@ -188,6 +191,7 @@
           {onalone}
           onhide={() => onhide(id)}
           {onhelp}
+          onsettings={() => onsettings(id)}
         />
       {/if}
     {:else}
