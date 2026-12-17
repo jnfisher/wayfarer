@@ -1566,7 +1566,9 @@ impl Bot {
                 return says;
             }
             self.combat_off = true;
-            self.break_off = !held;
+            // Only a running bot is fighting a fight of its own; a stale flag would cut off
+            // the player's typed blow at the next Start.
+            self.break_off = !held && self.state == BotState::Running;
             self.fight.set_passive(true);
             let text = if self.boss {
                 "Combat off: it attacks nothing and does not fight back; boss fight mode: standing here, fighting nothing"
