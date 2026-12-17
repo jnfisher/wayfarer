@@ -6,6 +6,7 @@ import type { MapMarks } from "./MapMarks";
 import type { ParseCounts } from "./ParseCounts";
 import type { Place } from "./Place";
 import type { Position } from "./Position";
+import type { RoomHere } from "./RoomHere";
 import type { RuleSetView } from "./RuleSetView";
 import type { RunStats } from "./RunStats";
 import type { Stats } from "./Stats";
@@ -74,6 +75,12 @@ walking?: Walking,
  * loop's stops, the rooms visited and the exits barred to it; absent without a world pack.
  */
 map?: MapMarks, 
+/**
+ * What is in the room with the character (C-164): its monsters, players, items and coins
+ * as the game last showed them; absent in the dark, with the position unknown, or
+ * without a world pack.
+ */
+here?: RoomHere, 
 /**
  * The bot (M2's "fight here"); absent without a world pack.
  */

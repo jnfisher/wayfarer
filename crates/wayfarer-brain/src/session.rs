@@ -5360,11 +5360,81 @@ impl Session {
                 )
             });
             s.bot = Some(bot);
+            s.here = self.room_here();
             s.run = self.ledger.snapshot();
             s.places = Some(self.places());
             s.errand = self.errand.as_ref().map(Active::narration);
         }
         s
+    }
+
+    /// What is in the room with the character (C-164), from what the session keeps to fight
+    /// (`Presence`): no tracking of its own. `None` out of the realm, without a world pack,
+    /// with the position unknown, or in the dark (what was there is not known to be there).
+    fn room_here(&self) -> Option<wayfarer_proto::RoomHere> {
+        use wayfarer_proto::{CoinCount, HereItem, HereMonster, HerePlayer, RoomHere};
+        let atlas = self.atlas.as_deref()?;
+        if self.state != SessionState::Realm
+            || self.position.best().is_none()
+            || self.position.in_the_dark()
+        {
+            return None;
+        }
+        let p = &self.presence;
+        let fought = self.bot.fight_target();
+        let mut monsters: Vec<HereMonster> = Vec::new();
+        for name in &p.here {
+            if let Some(m) = monsters.iter_mut().find(|m| m.name == *name) {
+                m.count += 1;
+                continue;
+            }
+            let attacking = p.attackers.contains(name);
+            monsters.push(HereMonster {
+                name: name.clone(),
+                count: 1,
+                hostile: attacking || crate::policy::hostile(&atlas.monsters, name, p.hint(name)),
+                boss: atlas.monsters.boss_named(name),
+                fought: fought == Some(name.as_str()),
+            });
+        }
+        let ours = self.party_role.others();
+        let players = p
+            .players()
+            .iter()
+            .map(|name| {
+                let first = name
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or(name)
+                    .to_lowercase();
+                HerePlayer {
+                    name: name.clone(),
+                    ours: ours.contains(&first),
+                }
+            })
+            .collect();
+        let items = p
+            .floor_items
+            .iter()
+            .map(|c| HereItem {
+                name: c.name.clone(),
+                count: c.count,
+            })
+            .collect();
+        let coins = p
+            .floor
+            .iter()
+            .map(|(coin, &count)| CoinCount {
+                coin: coin.clone(),
+                count,
+            })
+            .collect();
+        Some(RoomHere {
+            monsters,
+            players,
+            items,
+            coins,
+        })
     }
 
     /// Send what changed since the UIs last heard: a patch, and a `map_view` if the believed
