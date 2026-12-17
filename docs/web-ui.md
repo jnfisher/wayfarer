@@ -152,7 +152,7 @@ but no pause sign, so pause is `[║]`.
 | `F9`, or `[║]` and `[►]` in the tile's header, or a pane's Off, Stay and paused route | Pause the focused character's loop or Go to and go on with it; with neither, turn the bot off and on where it stands (fight what comes, rest when low) |
 | `Shift+F9`, or `Pause all` on the new page's top bar | Pause every bot that is running, as `F9` does for one; again puts back exactly the ones it paused (the button reads `Resume` and how many it holds) |
 | `Alt+K`, or `[-]` / `[☠]` in the tile's header, or a pane's Boss | Boss fight mode on or off for the focused character's whole party (or the character, out of one); `Shift`+click the button for that character only (on a Mac, `Option`) |
-| `Alt+S`, or the `stats` button | Open the drawer on the stats of the focused character's runs: exp per hour, kills, deaths and flees, now and for the last runs; or close it (on a Mac, `Option`) |
+| `Alt+S`, or the `stats` button | Open the drawer on the stats of the focused character's runs: exp per hour, kills, deaths and flees, now and for the last runs; or close it (on a Mac, `Option`). On the new page it opens the Combat view on the focused character ("Combat" below) |
 | `Alt+T`, or the `settings` button | Open the drawer on the focused character's settings (the form, "The settings" below), or close it (on a Mac, `Option`) |
 | `Alt+A`, or the `accounts` button | Open the drawer on the accounts: servers, characters, BBS users and passwords. Save writes wayfarer.toml and credentials.toml: a new character connects (its BBS account is made if the BBS doesn't know it, and it stops at the MajorMUD menu for you to make the character), a changed one logs on again, the rest keep playing (on a Mac, `Option`) |
 | `Alt+D`, or the `dev` button | Open the drawer on the dev panel: the focused character's events, unclassified lines and the brain; or close it (on a Mac, `Option`) |
@@ -230,7 +230,7 @@ terminal's scrollback. With no theme chosen, the new page shows Modern and today
 What is in it so far:
 
 - **The top bar**: the name; the views (**Command**, first, where the new page opens, and
-  **Play**, and **Damage**; Combat comes later); whether the gateway is connected; the party's exp per hour, the sum of the run
+  **Play**, **Damage** and **Combat**); whether the gateway is connected; the party's exp per hour, the sum of the run
   rates of every character in the realm, with a small line of the last hour (sampled every
   minute while the page is open); **Pause all**; and the **Menu**.
 - **Pause all** (`Shift+F9`, on either page) pauses every bot that is running, as `F9` does for
@@ -245,7 +245,8 @@ What is in it so far:
   page's map" below): Map, Parties, Blessings, Monster rules (the settings drawer,
   opened at the rules), Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme
   switcher; then **Old page**. The keys work as on today's page (`Alt+M`, `Alt+P`, `Alt+B`,
-  `Alt+E`, `Alt+S`, `Alt+T`, `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line).
+  `Alt+E`, `Alt+T`, `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line), except `Alt+S`,
+  which opens the Combat view; Stats is in the menu.
 - **The roster**, on the left of Play: every character, grouped by party (the leader first, marked ★)
   with those in no party under "On their own". Each row has a small HP bar, the character's
   exp per hour for its run and one word for what it is doing (Fighting, Resting, Healing,
@@ -255,7 +256,8 @@ What is in it so far:
   ("Play" below).
 - **The middle** is the view chosen on the bar: Command ("Command" below), every character as a
   card with the focused one's room, log and attacks; Play ("Play" below), the characters'
-  panes and one input line; or Damage ("Damage" below), how the party fights. Switching
+  panes and one input line; Damage ("Damage" below), how the party fights; or Combat
+  ("Combat" below), how one character fights. Switching
   between them keeps every terminal and its scrollback.
 
 ## Command
@@ -371,6 +373,66 @@ for only some of a group's fights (the rest had an area spell, two monsters of a
 whose hit points the pack lacks) reads "about 46%". What the game never shows (lasting damage,
 spells whose text has no number) is said once at the foot; healing is not counted yet. With
 no fights the panels show their frames with "No fights yet."
+
+## Combat
+
+How one character fights (`docs/plan/12-combat-numbers.md` "The model"), laid out so that a
+spell's damage is as clear as a sword's. `Alt+S` opens it on the focused character. Its
+numbers are those of today's stats tab and combat zoom, all of them (C-173); those two stay
+for today's page.
+
+**Across the top.** The members of the focused character's party (a character in no party
+alone), each with its level: a click focuses that member, and `Alt+1` to `Alt+6` focus one
+here too. The window, as the combat zoom has it: **since reset** (the combat numbers' own
+**Reset combat**, beside, zeroes them; the run goes on), **last hour** or **last 24 h**,
+with since when the numbers really run (later than asked when they were reset in the
+window). Every member's numbers are asked for the window, and again every minute.
+
+- **The numbers on top**: damage a round (with the median round and how many), the damage
+  seen, the share from spells (casts, weapon spells, weaves), damage per mana over the
+  spells that cost mana, the casts and how many failed or were resisted, the swings with
+  their accuracy and crit rate, kills (by spell) and flees, and the damage taken with the
+  lowest HP.
+- **Sources**: a row per source, the most damage first: the swing, the backstab, each spell
+  cast, each weapon's or item's spell (named `item: spell`), the weave, the opening, the
+  shield. Its shape (single, chain ×links a cast, area with the monsters a cast on average,
+  weapon spell...), its share, its damage, its tries, and of them the hits, crits, misses
+  (with the dodges and the share glanced) and resists; least, average and most of a line;
+  and for a spell its casts and lines, its damage per cast, the mana spent and the damage per
+  mana (left empty with no mana counted: a weapon's spell, a blow). A chain is one cast and
+  a line a link: its row opens (▸) to its strikes by element, each with its share of the
+  cast's damage and its damage per cast. An area spell shows what was seen and, beside it,
+  "about" what it did to the room: the seen line counted once for each monster the room held
+  at each cast; its tooltip says why, and it is in no total. A row of fewer than 30 tries is
+  dim. A click on the swing's, the backstab's or a spell's name shows its histogram.
+- **By element**: the character's damage by element in the theme's element colours; blows
+  are physical, shields, weaves and spells with no element "no element".
+- **Histogram**, the combat zoom's, picked from a list: damage a round, every hit, each
+  attack's hits, the blows taken, with how many in all and the median.
+- **Taken**: the blows (how many, the share that hit, missed, were dodged and deflected by
+  the armour, the hits' range and average), the blows taken for a ward, the lowest HP and
+  mana; by kind (blows, then monsters' spells by element); and by attacker: its damage, its
+  share, its blows, the share that hit, and its damage a round.
+- **Monsters**: each fought, the most rounds first: its fights (from the fights record over
+  the same window; `12+` when the record lists only the newest of the longer fights, so the
+  count may be short), kills, rounds a kill, damage dealt and taken, and the elements that
+  hurt it most and least, as the element's share of the damage there over its share of the
+  character's spell damage everywhere (`stone 1.2×`, `fire 0.0× (immune?)`), where there is
+  enough to say: ten rounds or more, and two elements of the character's to compare. A row
+  opens to the combat zoom's numbers for it (damage dealt and taken a round, the share of its
+  blows that hit, exp a kill) and its damage by element. Fewer than 30 rounds is dim.
+- **The run**, as today's stats tab has it: exp per hour, exp gained, kills, deaths, flees,
+  rests, the exp line, where the time went with how efficient the run is, the coins stashed
+  and where, and the last runs; **Reset run**.
+- **The party**, side by side as in the combat zoom (shown in a party): damage a round, the
+  swing's and the backstab's hit rates, the backstab's average, how often monsters hit it,
+  and kills; a name shows that member.
+- **Combat tab**: the MegaMud table as today's stats tab has it (swings, accuracy, crits;
+  miss, hit, crit, bs, cast, glance and round, opening and weave on 1.20), and the kills,
+  flees, lowest HP and mana and the monsters never woven into.
+
+What the game never shows (lasting damage, spells whose text has no number) is said once at
+the foot.
 
 ## Play
 

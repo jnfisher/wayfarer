@@ -175,12 +175,13 @@ export function pauseAllLabel(characters: Record<string, CharacterState>, held: 
 }
 
 /** The new page's views (C-170): Command first, where the page opens; Play beside it. */
-export type View = "command" | "play" | "damage";
+export type View = "command" | "play" | "damage" | "combat";
 
 export const VIEWS: { view: View; label: string; title: string }[] = [
   { view: "command", label: "Command", title: "Every character as a card, by party; the focused one's room, log and attacks" },
   { view: "play", label: "Play", title: "The characters' terminals, one to six, and the input line" },
   { view: "damage", label: "Damage", title: "How the party fights: damage per round by source, rounds to clear a room, where the time goes" },
+  { view: "combat", label: "Combat", title: "One character's attacks by source and element, what it took, each monster, the run (Alt+S)" },
 ];
 
 /** What the new page's menu opens: today's drawer tabs and overlays, and the way back. */
@@ -204,7 +205,8 @@ export const MENU: { item: MenuItem; label: string; keys: string }[] = [
   { item: "blessings", label: "Blessings", keys: "Alt+B" },
   { item: "monster-rules", label: "Monster rules", keys: "" },
   { item: "gear", label: "Gear planner", keys: "Alt+E" },
-  { item: "stats", label: "Stats", keys: "Alt+S" },
+  // On the new page Alt+S opens the Combat view (C-173); the stats tab stays in the menu.
+  { item: "stats", label: "Stats", keys: "" },
   { item: "settings", label: "Settings", keys: "Alt+T" },
   { item: "accounts", label: "Accounts", keys: "Alt+A" },
   { item: "dev", label: "Dev", keys: "Alt+D" },
