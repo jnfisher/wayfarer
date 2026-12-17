@@ -224,6 +224,15 @@ Quicksilver database, whose messages are the stock ones plus eight.
   one player hitting another.
 - A hit verb may be several words: 36 weapons have one ("slice and dice", "hurl your chakram
   at"), and the opening and miss texts carry it whole.
+- In the stock export the slot kinds are 0 (unused, 3,232 slots), 1 (melee, 1,722), 2 (spell,
+  507) and 229 (44 slots, all with message 0 or 1: junk, no blow). Message 1 is blank, and an
+  item whose hit and miss messages are 1 (the severed purple tentacle) prints a verb of no
+  letters: "You  giant rat for 23 damage!", two spaces [C stock export; I how the line is
+  filled, from the damage-lines generator, wayfarer C-158].
+- A spell's amount is damage only when the spell does damage (ability 1, 8 or 17); 25 spells
+  have an amount that is not: the heals' "You cast %s on %s, healing %d damage!" (18, Heal)
+  and the like. Two texts are printed both by a damage spell and by one that does none ("%s
+  drains your %s for %d damage!", "%s %s %d") [C stock export, wayfarer C-158].
 
 ## Spell record (WCCSPELS, struct spell)
 - `type` 0 Auto-Combat (attack), 1 Poison, 3 General (heals, buffs, light).

@@ -231,6 +231,44 @@ fn alternation(verbs: &BTreeSet<String>, fallback: &str) -> String {
     v.join("|")
 }
 
+/// The verb group of Quicksilver 1.20's openings as its table has it: one word.
+const ONE_WORD_VERB: &str = r"(?P<verb>\S+)";
+
+/// The priority of a monster's hit text on the character (`mon_hits_you`): above `other_hits`
+/// (52), one player's blow on another, whose shape a monster's text that opens with its name
+/// has ("%s smashes you for %d damage!", the texts of the seventeen monsters whose name is one
+/// word with a capital, Thrag, and the barmaid's). All of them, not only those: a text that
+/// opens with more words ("A corpse held by the %s punches you ...") is more literal and wins
+/// over the shorter one on its words only at the same priority (C-158; the prototype has 55).
+const MON_HITS_YOU_PRIO: i32 = 51;
+
+/// A monster's name read from a hit text on the character that ends with a player's critical
+/// or backstab word ("Remik surprise", "Remik critically"): the line is a player's critical hit
+/// or backstab on the character ("Remik surprise slashes you for 400 damage!"), whose shape a
+/// monster's text that opens with its name has ("%s slashes you for %d damage!"). That text is
+/// above `other_hits` (`MON_HITS_YOU_PRIO`), so it gives the line up to it (C-158). A
+/// monster's own text with the word in it ("%s critically slashes you ...") keeps the word out
+/// of the name, and keeps its line.
+fn marked(mon: &str) -> bool {
+    mon.rsplit(' ')
+        .next()
+        .is_some_and(|w| w == "surprise" || w == "critically")
+        && mon.contains(' ')
+}
+
+/// wayfarer's changes to a static pattern of the prototype's table (C-158).
+///
+/// `you_miss`: a miss names no amount. A weapon's miss verb of several words ("hurl your
+/// chakram at") otherwise takes a spell's line that opens the same way ("You hurl your chakram
+/// at giant rat, striking them for 31 damage!", spell 428) as a miss, at a better priority
+/// than the spell's.
+fn static_fix(name: &str, rx: String) -> String {
+    match name {
+        "you_miss" => rx.replace("(?P<target>.+?)!", r"(?P<target>\D+?)!"),
+        _ => rx,
+    }
+}
+
 /// The patterns, their index and the game facts the fields need.
 pub struct Registry {
     patterns: Vec<Pattern>,
@@ -256,6 +294,8 @@ pub struct Registry {
     spell_names: HashMap<String, Vec<String>>,
     /// Each starting text: the names of the spells that print it first.
     start_names: HashMap<String, Vec<String>>,
+    /// Each spell's name (lower case): whether it does damage (C-158).
+    spell_damage: HashMap<String, bool>,
     pub(crate) join: Vec<(String, JoinRule)>,
     pub(crate) exit_tail: Vec<String>,
 }
@@ -426,6 +466,7 @@ impl Registry {
         let mut by_place = false;
         let mut spell_names: HashMap<String, Vec<String>> = HashMap::new();
         let mut start_names: HashMap<String, Vec<String>> = HashMap::new();
+        let mut spell_damage: HashMap<String, bool> = HashMap::new();
 
         if let Some(w) = texts {
             room_names = w.room_names.iter().cloned().collect();
@@ -461,7 +502,10 @@ impl Registry {
                         Some(&m.name),
                     );
                 }
-                for at in m.attacks.iter().filter(|a| a.kind != 0) {
+                // Melee slots only (kind 1): a slot of the spell kind (2) holds numbers that are
+                // not blow messages, some of them real messages of other things (17, 18, 20,
+                // 8502: a bard's songs, vampiric touch), and other kinds hold none (C-158).
+                for at in m.attacks.iter().filter(|a| a.kind == 1) {
                     if let Some(h) = msg(at.hit_msg) {
                         b.add_text(&h[0], "mon_hits_you", "combat", 55, at.hit_msg, None);
                         b.add_text(&h[1], "mon_hits_other", "combat", 56, at.hit_msg, None);
@@ -486,7 +530,14 @@ impl Registry {
                 }
             }
             // weapon verbs (struct item hitmsg/missmsg; LJNCOMBT.C:525-560)
+            // A blank text is a verb of no letters: an item whose hit message is blank
+            // (message 1, the severed purple tentacle's) prints "You  giant rat for 23
+            // damage!" (C-158).
             let split = |s: &str, into: &mut BTreeSet<String>| {
+                if py_strip(s).is_empty() {
+                    into.insert(String::new());
+                    return;
+                }
                 into.extend(
                     s.split('|')
                         .map(py_strip)
@@ -566,6 +617,31 @@ impl Registry {
                     roles["spell_cast_room"].clone(),
                 );
                 let (alt_you, alt_on_you) = (strs(&["target", "dmg"]), strs(&["dmg"]));
+                // A text's amount is damage when a spell that does damage prints it; otherwise
+                // (a heal) it is an `amount`, so the line is a cast with no damage (C-158: until
+                // then message 17's blow text took every "You cast %s on %s...!" line).
+                for sp in &w.spells {
+                    *spell_damage.entry(sp.name.to_lowercase()).or_default() |= sp.damage;
+                }
+                let damage_texts: HashSet<&str> = w
+                    .spells
+                    .iter()
+                    .filter(|sp| sp.damage)
+                    .filter_map(|sp| msg(sp.msg))
+                    .flat_map(|m| m.iter())
+                    .map(|t| t.trim_end_matches(is_py_space))
+                    .collect();
+                let no_dmg = |args: &[String]| -> Vec<String> {
+                    args.iter()
+                        .map(|a| {
+                            if a == "dmg" {
+                                "amount".to_owned()
+                            } else {
+                                a.clone()
+                            }
+                        })
+                        .collect()
+                };
                 for sp in &w.spells {
                     let Some(m) = msg(sp.msg) else { continue };
                     for t in m.iter() {
@@ -593,6 +669,13 @@ impl Registry {
                             (false, 0) => &you,
                             (false, 1) => &on_you,
                             (false, _) => &room,
+                        };
+                        let amount;
+                        let args = if damage_texts.contains(t.trim_end_matches(is_py_space)) {
+                            args
+                        } else {
+                            amount = no_dmg(args);
+                            &amount
                         };
                         b.add_text_args(t, role, args, "spell", 57, sp.msg, None);
                     }
@@ -651,12 +734,18 @@ impl Registry {
         let hit3 = alternation(&verbs.hit3, r"[a-z]+(?: [a-z]+)?");
         let miss = alternation(&verbs.miss, r"[a-z]+ at");
         let mut patterns: Vec<Pattern> = b.patterns.into_iter().flatten().collect();
+        // Raised once every text has its role, so a text another role has first keeps it (the
+        // pyrimera's arrival, "A %s swoops down upon you!", is its blow's text too).
+        for p in patterns.iter_mut().filter(|p| p.name == "mon_hits_you") {
+            p.prio = MON_HITS_YOU_PRIO;
+        }
         for s in &tbl.statics {
             let rx =
                 s.rx.replace("{HITV}", &hit)
                     .replace("{HITV3}", &hit3)
                     .replace("{MISSV3}", &miss3)
                     .replace("{MISSV}", &miss);
+            let rx = static_fix(&s.name, rx);
             let mut p = Pattern::new(&s.name, &s.cat, s.prio, rx);
             p.example = s.example.clone();
             p.seen = s.seen.clone();
@@ -727,7 +816,19 @@ impl Registry {
         // stock pattern keeps the index key the prototype gives it. Each has a prefix no stock
         // line has and a priority below every stock one (40, 39 for the `_victim` forms).
         for s in qs120() {
-            let mut p = Pattern::new(&s.name, &s.cat, s.prio, s.rx.clone());
+            // An opening carries the weapon's hit verb whole, of one word or several ("You
+            // find an opening and slice and dice giant rat ..."): the verbs the items name,
+            // as `you_hit` and `other_hits` have them (C-158).
+            let rx = match s.name.as_str() {
+                "opportunist_you" if !verbs.hit.is_empty() => {
+                    s.rx.replace(ONE_WORD_VERB, &format!("(?P<verb>{hit})"))
+                }
+                "opportunist_room" | "opportunist_victim" if !verbs.hit3.is_empty() => {
+                    s.rx.replace(ONE_WORD_VERB, &format!("(?P<verb>{hit3})"))
+                }
+                _ => s.rx.clone(),
+            };
+            let mut p = Pattern::new(&s.name, &s.cat, s.prio, rx);
             p.example = s.example.clone();
             p.seen = s.seen.clone();
             p.rules = Some(s.rules.clone());
@@ -782,6 +883,7 @@ impl Registry {
             by_place,
             spell_names,
             start_names,
+            spell_damage,
             join: tbl
                 .join
                 .iter()
@@ -798,6 +900,12 @@ impl Registry {
                 .collect(),
             exit_tail: tbl.exit_tail.clone(),
         }
+    }
+
+    /// Whether the spell of this name does damage (any spell of the name, when several share
+    /// it), from the spell records; `None` for a name they do not have, or with no records.
+    pub fn spell_does_damage(&self, name: &str) -> Option<bool> {
+        self.spell_damage.get(&name.trim().to_lowercase()).copied()
     }
 
     /// Every pattern, in the prototype's list order (generated, then static).
@@ -877,7 +985,9 @@ impl Registry {
                 (None, None) => return None,
             };
             let p = &self.patterns[self.by_rank[r as usize] as usize];
-            if let Some(c) = p.fullmatch(line) {
+            if let Some(c) = p.fullmatch(line)
+                && !(p.name == "mon_hits_you" && c.name("mon").is_some_and(|m| marked(m.as_str())))
+            {
                 return Some((p, c));
             }
         }
@@ -1127,6 +1237,7 @@ mod tests {
             alt,
             start_msg,
             area,
+            damage: true,
         };
         let mut t = GameTexts::from_records(messages, [], [], [500, 250, 100], []);
         t.spells = vec![

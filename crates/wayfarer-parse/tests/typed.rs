@@ -1082,8 +1082,8 @@ fn par_row_at_minus_100() {
 
 #[test]
 fn the_characters_own_cast_is_no_blow() {
-    // Message 17 ("You cast %s on %s!") is a spellcasting monster's hit message, so its first
-    // text is a generated `mon_hits_you`; it is the character's own cast.
+    // Message 17 ("You cast %s on %s!") is in a spellcasting monster's slot of the spell kind,
+    // which names no blow text (C-158): it is the character's own cast.
     for l in ["You cast bless on Aldric!", "You cast bless on yourself!"] {
         let evs = line(l);
         assert!(
@@ -1118,9 +1118,9 @@ fn a_cast_that_does_no_damage_is_the_characters_cast() {
 
 #[test]
 fn an_attack_spell_landing_is_the_characters_cast() {
-    // Message 18 ("You cast %s on %s for %d damage!") is a monster's hit message too, and wins
-    // over `you_cast_generic`: the line is still the character's cast, and counts as one (faye's
-    // stonestrike, 2026-10-26).
+    // Message 18 ("You cast %s on %s for %d damage!") is in a spellcasting monster's slot too,
+    // and was read as its blow until C-158: the line is the character's cast, and counts as one
+    // (faye's stonestrike, 2026-10-26).
     assert_eq!(
         line("You cast stonestrike on giant bat for 22 damage!"),
         [GameEvent::SpellCast {

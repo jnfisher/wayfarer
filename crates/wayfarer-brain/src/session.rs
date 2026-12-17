@@ -529,6 +529,20 @@ const OWN_COMBAT: [&str; 10] = [
 ];
 
 impl Session {
+    /// An event of the character's own fighting (`OWN_COMBAT`). A cast is one when its spell
+    /// does damage, or is not known: a heal or a blessing ("You cast bless on Aldric!") is no
+    /// fight. Those lines were a spell-casting monster's blow texts until C-158 and so never
+    /// counted.
+    fn own_combat(&self, ev: &Event) -> bool {
+        match ev.name.as_str() {
+            "you_cast_generic" | "spell_cast_you" => ev
+                .text("spell")
+                .and_then(|s| self.registry.spell_does_damage(s))
+                .unwrap_or(true),
+            name => OWN_COMBAT.contains(&name),
+        }
+    }
+
     /// A walk of the bot's that set off unsneaked can sneak here (C-135).
     fn sneak_due(&self) -> bool {
         self.bot
@@ -1016,7 +1030,7 @@ impl Session {
             }
             self.executor.event(&typed);
             combat |= typed == GameEvent::CombatEngaged;
-            if OWN_COMBAT.contains(&ev.name.as_str()) {
+            if self.own_combat(ev) {
                 self.last_combat = now;
             }
             match ev.name.as_str() {

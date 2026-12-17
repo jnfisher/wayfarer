@@ -24,7 +24,8 @@ pub struct Message {
 /// One attack slot of a known monster (struct monster, MAJORMUD.H:1530-1546).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MonsterAttack {
-    /// `atktypes`: 0 means the slot is unused.
+    /// `atktypes`: 0 means the slot is unused, 1 a melee blow, 2 a spell (C-158 reads blow
+    /// texts from the melee slots only).
     pub kind: u8,
     pub hit_msg: i32,
     pub defend_msg: i32,
@@ -66,6 +67,9 @@ pub struct SpellTexts {
     /// The target kind prints no name (3, 9, 10, 11, 12, 13: the room, every monster, ...):
     /// the line has an empty name where the target goes.
     pub area: bool,
+    /// The spell does damage (ability 1, 8 or 17): the amount in its texts is damage. A heal's
+    /// ("You cast mend on Aldric, regenerating 5 damage!") is not (C-158).
+    pub damage: bool,
 }
 
 /// The Starting Message ability: its value is the WCCMSG record printed before the cast.
@@ -73,6 +77,9 @@ pub const ABL_STARTMSG: i64 = 120;
 /// The Damage Shield message ability (on items and spells): its value is the WCCMSG record
 /// of the shield's texts.
 pub const ABL_SHIELDMSG: i64 = 137;
+/// The abilities that make a spell do damage: Damage Ignoring Armour (1), drain (8), Damage
+/// (17).
+pub const DAMAGE_ABILITIES: [i64; 3] = [1, 8, 17];
 /// The target kinds whose cast line names nobody.
 pub const AREA_TARGETS: [i64; 6] = [3, 9, 10, 11, 12, 13];
 
@@ -102,6 +109,7 @@ pub fn spell_texts(
         alt: flags & 1 != 0,
         start_msg: ability_value(abilities, abilvals, ABL_STARTMSG).unwrap_or(0),
         area: AREA_TARGETS.contains(&target),
+        damage: abilities.iter().any(|a| DAMAGE_ABILITIES.contains(a)),
     }
 }
 

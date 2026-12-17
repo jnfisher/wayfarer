@@ -27,23 +27,11 @@ fn read(text: &str) -> Vec<Event> {
     evs
 }
 
-/// Spells whose lines a monster's blow text takes before the spell's own, left to C-158: a
-/// spell-casting monster's attack slot is read as a blow, so its spell message's texts are
-/// blow texts at a better priority than the spell's (the bard songs, message 8502; vampiric
-/// touch, 17; swarm's "You cast swarm on the room ...", 18, which names "the room" as the
-/// target; blizzard's, a monster's "%s smashes %s" blow, 8472). And the chakram, whose verb
-/// of several words an opening does not know yet (C-158, too).
-const LOST_TO_BLOWS: &[&str] = &[
-    "blizzard",
-    "chakram",
-    "song of blasting",
-    "song of discord",
-    "song of draining",
-    "song of pain",
-    "song of sonic blast",
-    "swarm",
-    "vampiric touch",
-];
+/// Spells whose lines a monster's blow text takes before the spell's own. Blizzard's caster's
+/// text ("A storm of freezing hail smashes your %sfoes for %d damage!") is also a melee blow's
+/// "%s smashes %s for %s damage!" (message 8472, a named monster's blow on another, priority
+/// 56 to the spell's 57); C-158 left it (its pull request says why).
+const LOST_TO_BLOWS: &[&str] = &["blizzard"];
 
 /// Damage shields whose first text is also a spell's own strike (`%s is scorched for %d
 /// damage!` is sunsword's too, `%s is shocked ...` shock hit's): the line reads as the
@@ -67,8 +55,7 @@ fn show(evs: &[Event]) -> String {
         .join("; ")
 }
 
-/// A blow, by its typed reading: a spell-casting monster's slot message 18 ("You cast %s on
-/// %s for %d damage!") is a blow text, but its typed reading is the character's `SpellCast`.
+/// A blow, by its typed reading.
 fn is_blow(g: &GameEvent, e: &Event) -> bool {
     match g {
         GameEvent::AttackedBy { .. } | GameEvent::YouHit { .. } | GameEvent::YouMiss { .. } => true,
@@ -90,6 +77,8 @@ fn took(g: &GameEvent, e: &Event, dmg: i64) -> bool {
     }
 }
 
+// About a second: it reads every one of the fixture's spell and damage-shield lines through a
+// registry built from the whole stock export.
 #[test]
 fn damage_lines() {
     let lines: Vec<Json> =
@@ -211,10 +200,10 @@ fn damage_lines() {
         eprintln!("{k}: {ok} of {n}");
     }
     for (k, n) in &lost {
-        eprintln!("lost to a blow (C-158): {k}: {n}");
+        eprintln!("lost to a blow: {k}: {n}");
     }
     eprintln!("own_spell read as: {readings:?}");
-    assert_eq!(readings.get("SpellCast"), Some(&48));
+    assert_eq!(readings.get("SpellCast"), Some(&56));
     assert_eq!(readings.get("SpellStrike"), Some(&59));
     assert!(
         bad.is_empty(),
@@ -224,9 +213,9 @@ fn damage_lines() {
     );
     // The counts this card reaches: a later card may raise them, never lower them unsaid.
     let got = |k: &str| counts.get(k).copied().unwrap_or_default();
-    assert_eq!(got("own_spell"), (116, 107));
+    assert_eq!(got("own_spell"), (116, 115));
     assert_eq!(got("own_spell, no amount"), (27, 27));
-    assert_eq!(got("spell_on_you"), (352, 347));
+    assert_eq!(got("spell_on_you"), (352, 352));
     assert_eq!(got("room_spell"), (143, 143));
     assert_eq!(got("shield_you_sting"), (9, 9));
     assert_eq!(got("shield_stings_you"), (9, 9));
@@ -236,8 +225,277 @@ fn damage_lines() {
         "shield texts that are a spell's strike too"
     );
     assert_eq!(
-        lost.values().sum::<usize>(),
-        14,
-        "lines left to C-158: {lost:?}"
+        lost,
+        BTreeMap::from([("own_spell blizzard".to_owned(), 1)]),
+        "spell lines lost to a blow"
     );
+}
+
+fn lines_of(file: &str) -> Vec<Json> {
+    common::read_gz_lines(&common::fixtures().join("damage-lines").join(file))
+        .iter()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+/// The one event of a line, typed.
+fn typed(line: &str) -> (Event, GameEvent) {
+    let evs = read(line);
+    assert_eq!(evs.len(), 1, "{line:?}: {}", show(&evs));
+    let g = GameEvent::from_event(&evs[0]);
+    (evs[0].clone(), g)
+}
+
+/// Every monster's every hit text on the character is a blow on it by that monster, with the
+/// amount (C-158): the seventeen named monsters of one word and the barmaid too.
+#[test]
+fn monster_blows() {
+    let lines = lines_of("monster-blows.jsonl.gz");
+    assert_eq!(lines.len(), 1553);
+    let mut bad = Vec::new();
+    for l in &lines {
+        let line = str_of(l, "line");
+        let (e, g) = typed(line);
+        let ok = matches!(
+            &g,
+            GameEvent::AttackedBy { name, blow: Some(Blow::Hit(n)) }
+                if name.eq_ignore_ascii_case(str_of(l, "mon")) && *n == l["dmg"].as_i64().unwrap()
+        );
+        if !ok {
+            bad.push(format!("{line:?} ({}): {}", str_of(l, "src"), show(&[e])));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} blows misread:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}
+
+/// The character's own weapon hits, in all four forms, are `YouHit` on the fixture's target,
+/// whatever the verb (of several words, or none: an item whose hit message is blank); its
+/// openings name the fixture's target; its misses are misses (C-158).
+#[test]
+fn own_blows() {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut bad = Vec::new();
+    let lines = lines_of("lines.jsonl.gz");
+    for l in &lines {
+        let kind = str_of(l, "kind");
+        let target = str_of(l, "target");
+        let dmg = l["dmg"].as_i64();
+        let line = str_of(l, "line");
+        let want_crit = kind.contains("crit");
+        let want_bs = kind.contains("backstab");
+        let ok = match kind {
+            "own_hit" | "own_crit" | "own_backstab" | "own_crit_backstab" => matches!(
+                typed(line).1,
+                GameEvent::YouHit { target: t, damage, crit, backstab }
+                    if t == target && Some(damage) == dmg && crit == want_crit && backstab == want_bs
+            ),
+            "own_opening" | "room_opening" => matches!(
+                typed(line).1,
+                GameEvent::Opening { target: Some(t), verb, damage, .. }
+                    if t == target && verb == str_of(l, "verb") && Some(damage) == dmg
+            ),
+            "own_miss" | "own_dodged" => matches!(
+                typed(line).1,
+                GameEvent::YouMiss { target: t, dodged }
+                    if t == target && dodged == (kind == "own_dodged")
+            ),
+            _ => continue,
+        };
+        *counts.entry(kind).or_default() += 1;
+        if !ok {
+            bad.push(format!("{kind} {line:?}: {}", show(&[typed(line).0])));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} lines misread:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+    assert_eq!(
+        counts,
+        BTreeMap::from([
+            ("own_backstab", 74),
+            ("own_crit", 74),
+            ("own_crit_backstab", 74),
+            ("own_dodged", 21),
+            ("own_hit", 74),
+            ("own_miss", 21),
+            ("own_opening", 74),
+            ("room_opening", 74),
+        ])
+    );
+}
+
+/// Message 18 ("You cast %s on %s for %d damage!") is in a spell-casting monster's slot of the
+/// spell kind, not a blow text: the line is the character's cast (C-158).
+#[test]
+fn message_18_on_a_spell_slot_is_a_cast() {
+    let (e, g) = typed("You cast stonestrike on giant bat for 22 damage!");
+    assert_eq!(e.name, "spell_cast_you");
+    assert_eq!(
+        g,
+        GameEvent::SpellCast {
+            spell: "stonestrike".into(),
+            target: Some("giant bat".into()),
+            damage: 22
+        }
+    );
+    // and the target's text, a monster's cast on the character, is no blow on another
+    let (e, _) = typed("Dark priest casts unholy force on you for 12 damage!");
+    assert_eq!(e.name, "spell_cast_on_you");
+}
+
+/// A named monster of one word hitting the character is a blow on it; a player hitting
+/// another player stays `other_hits` (C-158).
+#[test]
+fn thrag_smashes_you() {
+    assert_eq!(
+        typed("Thrag smashes you for 17 damage!").1,
+        GameEvent::AttackedBy {
+            name: "Thrag".into(),
+            blow: Some(Blow::Hit(17))
+        }
+    );
+    assert_eq!(
+        typed("Thrag kicks you with a huge foot for 9 damage!").1,
+        GameEvent::AttackedBy {
+            name: "Thrag".into(),
+            blow: Some(Blow::Hit(9))
+        }
+    );
+    let (e, _) = typed("Thornwyn smashes Aldric for 17 damage!");
+    assert_eq!(e.name, "other_hits");
+    assert_eq!(e.text("who"), Some("Thornwyn"));
+    assert_eq!(e.text("target"), Some("Aldric"));
+}
+
+/// An opening carries a verb of several words whole (C-158).
+#[test]
+fn an_opening_with_slice_and_dice() {
+    assert_eq!(
+        typed("You find an opening and slice and dice giant rat for 23 damage!").1,
+        GameEvent::Opening {
+            who: None,
+            target: Some("giant rat".into()),
+            verb: "slice and dice".into(),
+            damage: 23
+        }
+    );
+    assert_eq!(
+        typed("Thornwyn finds an opening and slices and dices giant rat for 23 damage!").1,
+        GameEvent::Opening {
+            who: Some("Thornwyn".into()),
+            target: Some("giant rat".into()),
+            verb: "slices and dices".into(),
+            damage: 23
+        }
+    );
+}
+
+/// The chakram's line is a hit with its amount, not a miss: the spell's text (spell 428), not
+/// the miss verb "hurl your chakram at"; and the weapon's own hit verb is a hit (C-158).
+#[test]
+fn the_chakram_hits() {
+    let (e, g) = typed("You hurl your chakram at giant rat, striking them for 9 damage!");
+    assert!(
+        !matches!(g, GameEvent::YouMiss { .. }),
+        "{}",
+        show(std::slice::from_ref(&e))
+    );
+    assert_eq!(
+        g,
+        GameEvent::SpellCast {
+            spell: "chakram".into(),
+            target: Some("giant rat".into()),
+            damage: 9
+        }
+    );
+    assert_eq!(
+        typed("You hurl your chakram and strike giant rat for 9 damage!").1,
+        GameEvent::YouHit {
+            target: "giant rat".into(),
+            damage: 9,
+            crit: false,
+            backstab: false
+        }
+    );
+    // a plain miss is still one
+    assert_eq!(
+        typed("You hurl your chakram at giant rat!").1,
+        GameEvent::YouMiss {
+            target: "giant rat".into(),
+            dodged: false
+        }
+    );
+}
+
+/// A player's backstab or critical hit on the character is `other_hits` with the player, the
+/// backstab and the critical marked, not a blow by a monster named "Remik surprise": a
+/// monster's text that opens with its name, above `other_hits` since C-158, has the same shape.
+#[test]
+fn a_players_backstab_on_you_is_other_hits() {
+    for (line, crit) in [
+        ("Remik surprise slashes you for 400 damage!", false),
+        (
+            "Remik critically surprise slashes you for 400 damage!",
+            true,
+        ),
+    ] {
+        let (e, g) = typed(line);
+        assert_eq!(
+            e.name,
+            "other_hits",
+            "{line:?}: {}",
+            show(std::slice::from_ref(&e))
+        );
+        assert_eq!(e.text("who"), Some("Remik"), "{line:?}");
+        assert_eq!(e.text("surprise"), Some("surprise"), "{line:?}");
+        assert_eq!(
+            e.text("crit").is_some_and(|c| !c.is_empty()),
+            crit,
+            "{line:?}"
+        );
+        assert_eq!(e.text("verb"), Some("slashes"), "{line:?}");
+        assert_eq!(e.text("target"), Some("you"), "{line:?}");
+        assert_eq!(e.text("dmg"), Some("400"), "{line:?}");
+        assert!(
+            !matches!(g, GameEvent::AttackedBy { .. }),
+            "{line:?}: {g:?}"
+        );
+    }
+    // a critical hit alone too (by a verb no monster's own critical text has: "%s critically
+    // slashes you ..." is the monster Sylk's)
+    let (e, _) = typed("Remik critically smashes you for 40 damage!");
+    assert_eq!(e.name, "other_hits");
+    assert_eq!(e.text("who"), Some("Remik"));
+    assert_eq!(e.text("crit"), Some("critically"));
+}
+
+/// A heal's amount is no damage (C-158): the caster's line is the character's cast, and the
+/// target's text carries an `amount`, not a `dmg`.
+#[test]
+fn a_heal_is_a_cast_with_an_amount() {
+    let (e, g) = typed("You cast minor healing on Aldric, healing 5 damage!");
+    assert_eq!(
+        g,
+        GameEvent::YouCast {
+            spell: "minor healing".into()
+        },
+        "{}",
+        show(&[e])
+    );
+    let (e, _) = typed("Aldric casts healing rain on you, healing 5 damage!");
+    assert_eq!(
+        e.text("amount"),
+        Some("5"),
+        "{}",
+        show(std::slice::from_ref(&e))
+    );
+    assert_eq!(e.text("dmg"), None, "{}", show(std::slice::from_ref(&e)));
 }
