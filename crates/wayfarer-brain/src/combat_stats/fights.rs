@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use wayfarer_parse::typed::{Blow, GameEvent};
 use wayfarer_proto::{
-    FIGHT_MARKS, FIGHT_ROWS, FightGroup, FightMark, FightMarkKind, FightMinute, FightOpener,
-    FightResult, FightRow, FightStats, MemberDamage, ROUND_MS, RoomKey, RoundsBin, SourceDamage,
+    FIGHT_MARKS, FIGHT_POINTS, FIGHT_ROWS, FightGroup, FightMark, FightMarkKind, FightMinute,
+    FightOpener, FightResult, FightRow, FightStats, MemberDamage, ROUND_MS, RoomKey, RoundsBin,
+    SourceDamage,
 };
 
 use super::{EXP_AFTER_KILL, ROUND_SPAN, split_key};
@@ -625,7 +626,7 @@ pub fn fight_stats(
     let mut fights = join(rows, party);
     // Oldest first, for the minutes and the marks.
     fights.sort_by_key(|j| j.started_ms());
-    let minutes = minutes(&fights, &members);
+    let (minutes, minute_step) = minutes(&fights, &members);
     let marks = marks(&fights, area_of);
     let fought_rounds: u64 = fights.iter().map(|j| u64::from(j.rounds())).sum();
     let totals = totals(rows, &members);
@@ -681,6 +682,7 @@ pub fn fight_stats(
         totals,
         last: fights.first().map(|j| j.row()),
         minutes,
+        minute_step,
         marks,
     }
 }
@@ -732,13 +734,25 @@ fn totals(rows: &[(String, Fight)], members: &[String]) -> Vec<MemberDamage> {
     out
 }
 
-/// The fights (oldest first) by the minute they started in: their rounds and each member's
-/// damage, in the order of `members`.
-fn minutes(fights: &[Joined], members: &[String]) -> Vec<FightMinute> {
+/// The fights (oldest first) by the step they started in: their rounds and each member's
+/// damage, in the order of `members`; and the step in minutes. A step is a minute, or as many
+/// as keep the steps from the first fight's minute to the last's at [`FIGHT_POINTS`] or fewer
+/// (the chart's rule), so a long run does not send thousands of minutes every poll.
+fn minutes(fights: &[Joined], members: &[String]) -> (Vec<FightMinute>, u32) {
+    let first = fights
+        .first()
+        .map_or(0, |j| j.started_ms().div_euclid(60_000));
+    let last = fights
+        .last()
+        .map_or(0, |j| j.started_ms().div_euclid(60_000));
+    let span = u64::try_from(last - first + 1).unwrap_or(1).max(1);
+    let step = span.div_ceil(FIGHT_POINTS as u64).max(1);
+    let step_i = i64::try_from(step).unwrap_or(i64::MAX);
     let mut by: BTreeMap<i64, (u64, Vec<i64>)> = BTreeMap::new();
     for j in fights {
+        let minute = j.started_ms().div_euclid(60_000);
         let (rounds, damage) = by
-            .entry(j.started_ms().div_euclid(60_000))
+            .entry(first + (minute - first).div_euclid(step_i) * step_i)
             .or_insert_with(|| (0, vec![0; members.len()]));
         *rounds += u64::from(j.rounds());
         for (m, f) in &j.parts {
@@ -747,13 +761,15 @@ fn minutes(fights: &[Joined], members: &[String]) -> Vec<FightMinute> {
             }
         }
     }
-    by.into_iter()
+    let out = by
+        .into_iter()
         .map(|(minute, (rounds, damage))| FightMinute {
             at: crate::stats::rfc3339_at(minute * 60),
             rounds: u32::try_from(rounds).unwrap_or(u32::MAX),
             damage,
         })
-        .collect()
+        .collect();
+    (out, u32::try_from(step).unwrap_or(u32::MAX))
 }
 
 /// The marks between the fights (oldest first): a fight in another area than the one before

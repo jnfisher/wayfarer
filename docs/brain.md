@@ -1653,7 +1653,9 @@ fight each character was in, whoever drove it.
 - **For the Damage view** (C-172) the answer also carries the round's length (`round_ms`,
   5000), the rounds of the fights over (each party fight once), each member's damage, damage
   taken and sources summed over them (`totals`), the newest fight over (`last`), the fights by
-  the minute they started in with each member's damage (`minutes`), and the marks between
+  the minute they started in with each member's damage (`minutes`; over a span longer than
+  120 minutes, by steps of as many minutes as keep it to 120 entries, `minute_step`, the
+  chart's limit, so a run's poll every 15 s stays small), and the marks between
   them (`marks`): a fight in another area than the one before it (the area is a room's name
   up to its first comma, as on the map), a member that fled or died.
 - **Area lines.** A line of an area spell (one whose record hits the room) shows the first

@@ -697,6 +697,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                     ],
                 }],
                 last: None,
+                minute_step: 1,
                 minutes: vec![FightMinute {
                     at: "2026-10-17T12:01:00Z".into(),
                     rounds: 1,

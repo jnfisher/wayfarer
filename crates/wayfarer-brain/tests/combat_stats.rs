@@ -951,3 +951,39 @@ fn the_meter_the_minutes_and_the_marks_of_a_partys_fights() {
     // The newest fight.
     assert_eq!(party.last.as_ref().map(|f| f.rounds), Some(3));
 }
+
+#[test]
+fn a_long_run_comes_in_steps_of_several_minutes() {
+    // A fight a minute for 1,000 minutes: at most 120 entries, each 9 minutes (C-172).
+    let rows: Vec<(String, Fight)> = (0..1000)
+        .map(|i| {
+            (
+                "asa".to_owned(),
+                row_of(i * 60, &[("orc", 1)], 1, "swing", 10, 1, 1, 5),
+            )
+        })
+        .collect();
+    let stats = fight_stats("asa", false, None, vec!["asa".into()], &rows, &[], &|_| {
+        None
+    });
+    assert!(stats.minutes.len() <= wayfarer_proto::FIGHT_POINTS);
+    assert_eq!(stats.minute_step, 9);
+    assert_eq!(stats.minutes.len(), 112);
+    assert_eq!(stats.minutes[0].rounds, 9);
+    assert_eq!(stats.minutes.iter().map(|m| m.rounds).sum::<u32>(), 1000);
+    assert_eq!(
+        stats.minutes.iter().map(|m| m.damage[0]).sum::<i64>(),
+        10_000
+    );
+    // A short span stays a minute a step.
+    let short = fight_stats(
+        "asa",
+        false,
+        None,
+        vec!["asa".into()],
+        &rows[..120],
+        &[],
+        &|_| None,
+    );
+    assert_eq!((short.minute_step, short.minutes.len()), (1, 120));
+}

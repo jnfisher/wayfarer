@@ -55,10 +55,15 @@ totals?: Array<MemberDamage>,
  */
 last?: FightRow, 
 /**
- * The fights over by the minute they started in (C-172), oldest first; minutes with no
- * fight are left out.
+ * The fights over by the step of `minute_step` minutes they started
+ * in (C-172), oldest first, at most [`FIGHT_POINTS`]; steps with no fight are left out.
  */
 minutes?: Array<FightMinute>, 
+/**
+ * How many minutes each of `minutes` covers (C-172): 1, more when the fights span more
+ * than [`FIGHT_POINTS`] minutes. The steps count from the first fight's minute.
+ */
+minute_step?: number, 
 /**
  * What happened between the fights (C-172), oldest first: the party moved to another
  * area, a member fled or died. The newest [`FIGHT_MARKS`].

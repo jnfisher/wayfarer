@@ -120,7 +120,7 @@ export interface Meter {
   /** With area spells' unseen damage estimated (per unit); absent with no area spell. */
   about?: number;
   rounds: number;
-  /** The kinds any member used, in the legend's order. */
+  /** The kinds any member did damage with, in the legend's order. */
   kinds: SourceKind[];
 }
 
@@ -144,7 +144,7 @@ export function meter(
       let about: number | undefined;
       for (const s of m.sources) {
         const k = sourceKind(s);
-        used.add(k);
+        if (s.damage > 0) used.add(k);
         by.set(k, (by.get(k) ?? 0) + s.damage);
         if (s.about !== undefined) about = (about ?? 0) + (s.about - s.damage);
       }
@@ -230,19 +230,23 @@ export interface TimeSeries {
   to: number;
 }
 
-/** At most this many points on the chart: a long run's minutes are summed into steps. */
+/** At most this many points on the chart: a long run's minutes are summed into steps. The
+ * brain sends no more (`FIGHT_POINTS`), already in steps of `minute_step` minutes; this sums an
+ * older brain's minutes the same way. */
 export const MAX_POINTS = 120;
 
-/** The minutes as points of damage per unit, stacked by member. A step with no fight has no
- * point: damage per round there is not zero but nothing. */
+/** The brain's steps (`minutes`, each `minute_step` minutes) as points of damage per unit,
+ * stacked by member. A step with no fight has no point: damage per round there is not zero
+ * but nothing. */
 export function timeSeries(f: FightsMessage, units: Units, names: Record<string, string>): TimeSeries {
   const roundMs = f.round_ms || ROUND_MS;
   const minutes = (f.minutes ?? []).map((m) => ({ at: Date.parse(m.at), rounds: m.rounds, damage: m.damage }));
   const members = f.members;
   const from = minutes.length ? minutes[0].at : 0;
-  const to = minutes.length ? minutes[minutes.length - 1].at + 60_000 : 0;
+  const sent = Math.max(1, f.minute_step ?? 1);
+  const to = minutes.length ? minutes[minutes.length - 1].at + sent * 60_000 : 0;
   const span = Math.max(1, Math.round((to - from) / 60_000));
-  const step = Math.max(1, Math.ceil(span / MAX_POINTS));
+  const step = Math.max(sent, Math.ceil(span / MAX_POINTS));
   const steps = new Map<number, { rounds: number; damage: number[] }>();
   for (const m of minutes) {
     const i = Math.floor((m.at - from) / (step * 60_000));

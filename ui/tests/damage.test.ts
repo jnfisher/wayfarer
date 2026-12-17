@@ -147,6 +147,11 @@ describe("the meter", () => {
     expect(m.kinds).toEqual(["area", "single", "proc", "swings"]);
   });
 
+  it("leaves a kind out of the legend when it did no damage", () => {
+    const missed = { ...WAYCHECKA, sources: [...WAYCHECKA.sources, { kind: "weave", damage: 0, lines: 2 }] };
+    expect(meter([missed, ELSABET], 10, "round", 5000, names).kinds).toEqual(["area", "single", "proc", "swings"]);
+  });
+
   it("marks the area spell's estimate apart, in no total", () => {
     const m = meter([ELSABET, WAYCHECKA], 10, "round", 5000, names);
     // 300 seen; the earthquake about 500 rather than 200: about 600 over 10 rounds.
@@ -283,6 +288,19 @@ describe("damage per round over time", () => {
     expect(s.step).toBe(3);
     expect(s.points).toHaveLength(100);
     expect(s.points[0].values).toEqual([10, 0]);
+  });
+
+  it("keeps the brain's steps of several minutes as they come", () => {
+    const minutes = Array.from({ length: 112 }, (_, i) => ({
+      at: new Date(Date.parse("2026-12-16T20:00:00Z") + i * 9 * 60_000).toISOString().replace(".000", ""),
+      rounds: 9,
+      damage: [90, 0],
+    }));
+    const s = timeSeries(fights({ minutes, minute_step: 9 }), "round", names);
+    expect(s.step).toBe(9);
+    expect(s.points).toHaveLength(112);
+    expect(s.points[0].values).toEqual([10, 0]);
+    expect(s.to - s.from).toBe(112 * 9 * 60_000);
   });
 });
 

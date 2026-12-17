@@ -75,7 +75,9 @@
     (who === "party" ? party : [who]).map((id) => characters?.[id]?.run?.run_started_at ?? "").join(","),
   );
   /** The window's starts asked for under the current who and when, so an answer to an
-   * earlier window is not shown as this one's. */
+   * earlier window is not shown as this one's. Only the last few: "Last 10 min" asks with a
+   * new start every poll. */
+  const SINCES_KEPT = 4;
   let sinces = new Set<string>();
   let since = $state<string | undefined>(undefined);
   let now = $state(Date.now());
@@ -91,6 +93,7 @@
       now = t;
       const q = fightsQuery(w, t, starts);
       sinces.add(q.since ?? "");
+      if (sinces.size > SINCES_KEPT) sinces.delete(sinces.values().next().value ?? "");
       since = q.since;
       client.requestFights(session, isParty, q.since);
     };

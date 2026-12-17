@@ -735,11 +735,16 @@ pub struct FightStats {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last: Option<FightRow>,
-    /// The fights over by the minute they started in (C-172), oldest first; minutes with no
-    /// fight are left out.
+    /// The fights over by the step of `minute_step` minutes they started
+    /// in (C-172), oldest first, at most [`FIGHT_POINTS`]; steps with no fight are left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<FightMinute>>", optional)]
     pub minutes: Vec<FightMinute>,
+    /// How many minutes each of `minutes` covers (C-172): 1, more when the fights span more
+    /// than [`FIGHT_POINTS`] minutes. The steps count from the first fight's minute.
+    #[serde(default = "one_u32", skip_serializing_if = "is_one_u32")]
+    #[ts(as = "Option<u32>", optional)]
+    pub minute_step: u32,
     /// What happened between the fights (C-172), oldest first: the party moved to another
     /// area, a member fled or died. The newest [`FIGHT_MARKS`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -747,10 +752,11 @@ pub struct FightStats {
     pub marks: Vec<FightMark>,
 }
 
-/// One minute's fights (C-172), in a [`FightStats`].
+/// One step's fights (C-172), in a [`FightStats`]: a minute, or
+/// [`FightStats::minute_step`] minutes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct FightMinute {
-    /// The minute's start (RFC 3339).
+    /// The step's start (RFC 3339), on a whole minute.
     pub at: String,
     /// The rounds of the fights that started in it.
     pub rounds: u32,
@@ -787,11 +793,23 @@ pub struct FightMark {
 /// How many marks a [`FightStats`] carries.
 pub const FIGHT_MARKS: usize = 100;
 
+/// At most this many entries in [`FightStats::minutes`]: a longer span is summed into steps
+/// of several minutes (the Damage view's chart has as many points).
+pub const FIGHT_POINTS: usize = 120;
+
 /// The game's round in milliseconds (`kb/combat.md` "The round").
 pub const ROUND_MS: u32 = 5000;
 
 fn round_ms() -> u32 {
     ROUND_MS
+}
+
+fn one_u32() -> u32 {
+    1
+}
+
+fn is_one_u32(n: &u32) -> bool {
+    *n == 1
 }
 
 fn is_zero_u32(n: &u32) -> bool {
