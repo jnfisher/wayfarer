@@ -511,7 +511,9 @@ export function paneControls(
       : bossTitle(boss, inParty),
     ...both((alone) => {
       if (lit === "boss") return [];
-      if (bossKept) return [ctl(id, "resume")];
+      // Paused in boss fight mode the brain is Stopped (a pause with no route stops), and
+      // resume only acts on Paused: start then, as F9 does.
+      if (bossKept) return [ctl(id, bot.state === "stopped" ? "start" : "resume")];
       return bossTo(alone ? [id] : party.sessions, true);
     }),
   };

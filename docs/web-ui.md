@@ -343,7 +343,7 @@ below).
 
 | State | What it means | A click on it |
 |---|---|---|
-| **Off** | The bot sends nothing: you play | Pauses (`F9`). A loop or Go to is kept and shown "· paused"; boss fight mode too |
+| **Off** | The bot sends nothing: you play | Pauses (`F9`). A loop or Go to is kept and shown "· paused"; a click here ends boss fight mode, which is kept only when the bot is turned off with `F9` |
 | **Stay** (**Follow** for a party follower) | On with no route: it heals, blesses, rests and fights where it stands | Off: starts it (`F9`; a kept route is dropped first). On a route: drops the route and stays on (`F10`) |
 | The route | A loop, "⟳ Orc Barracks 53/104", or a Go to, "→ Newhaven, Arena" | Paused: goes on with it (`F9`). `✕` drops it (`F10`): the bot stays on, or stays off if it was off. With no route it reads **Route…** and opens the map on its loops and Go to box (as `Alt+G`) |
 | **Boss** | Boss fight mode, with its rules ("The bot" above) | Turns it on for the whole party; `Shift`+click for this character alone (`Alt+K`). Kept while off: goes on with it |

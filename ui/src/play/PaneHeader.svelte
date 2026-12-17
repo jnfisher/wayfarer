@@ -271,7 +271,7 @@
         >
       {/if}
     {:else if row.kind === "connection" && c?.bot}
-      <span class="narration off">The bot comes back as it was when the character is back in the realm</span>
+      <span class="narration off">The bot comes back when the character is back in the realm, with Flee when low off</span>
     {/if}
   </div>
 

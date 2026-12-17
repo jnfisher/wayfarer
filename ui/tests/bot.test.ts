@@ -464,6 +464,10 @@ describe("the pane's controls", () => {
     expect(seg(p, "boss").sends).toEqual([ctl("resume")]);
     expect(seg(p, "stay").sends).toEqual([...boss(false, "a", "b"), ctl("resume")]);
     expect(bot(p).flee.locked).toBe(true);
+    // Stopped in boss fight mode (how the brain leaves a pause with no route): Boss starts it.
+    const st = paneControls({ ...b, state: "stopped" }, leader, realm, true);
+    expect(words(st)).toBe("[Off] Stay Route… Boss*");
+    expect(seg(st, "boss").sends).toEqual([ctl("start")]);
   });
 
   it("an errand: on the narration line with Cancel errand, and in the menu", () => {
