@@ -650,7 +650,7 @@ pub struct CombatTally {
     /// and whether the line was a strike (that names no caster).
     cast_seen: Option<(String, bool)>,
     /// The monster the character fought or was hit by last: whose spell a "You are engulfed
-    /// in flames" is.
+    /// in flames" is, while the character has struck it within [`FOUGHT_WITHIN`].
     last_foe: Option<String>,
 }
 
@@ -664,15 +664,14 @@ struct Whose {
     hit: Option<(String, String, Instant)>,
     /// A chain of its own under way: the row it counts in, and the next link's spell.
     chain: Option<(String, String, Instant)>,
-    /// A blow that landed on it: a damage shield answers it.
-    struck: Option<Instant>,
+    /// The line just seen was a blow that landed on it, or its shield's answer to one: a
+    /// damage shield's line answers it on the very next line only.
+    struck: bool,
 }
 
 impl Whose {
     fn clear(&mut self) {
-        let struck = self.struck.take();
         *self = Whose::default();
-        self.struck = struck;
     }
 }
 
@@ -778,6 +777,7 @@ impl CombatTally {
         self.cast_sent = None;
         self.fought.clear();
         self.last_kill = None;
+        self.last_foe = None;
         self.whose = Whose::default();
         self.dirty = true;
     }
@@ -885,8 +885,9 @@ impl CombatTally {
 
     /// Whose a strike naming `spells` is (C-159): the character's when it continues its
     /// chain, follows its start of one of the spells, follows its hit with a weapon that casts
-    /// one, or (a shield's text) follows a blow that landed on it. `None`: somebody else's.
-    fn whose_strike(&self, spells: &[String], now: Instant) -> Option<Source> {
+    /// one, or (a shield's text) comes straight after a blow that landed on it (`struck`).
+    /// `None`: somebody else's.
+    fn whose_strike(&self, spells: &[String], struck: bool, now: Instant) -> Option<Source> {
         let names: Vec<String> = spells.iter().map(|s| s.trim().to_lowercase()).collect();
         if let Some((key, next, until)) = &self.whose.chain
             && *until > now
@@ -912,7 +913,7 @@ impl CombatTally {
         {
             return Some(Source::Proc(weapon, spell));
         }
-        if self.whose.struck.is_some_and(|until| until > now)
+        if struck
             && names
                 .iter()
                 .any(|n| self.fact(n).is_some_and(|f| f.shield_text))
@@ -923,8 +924,9 @@ impl CombatTally {
     }
 
     /// The character's spell lines (C-159): its cast, a strike, a starting line, its shield's
-    /// line. Whether `ev` was one.
-    fn spell_event(&mut self, ev: &GameEvent, now: Instant) -> bool {
+    /// line. Whether `ev` was one. `struck`: the line before was a blow that landed on the
+    /// character (or its shield's answer to one).
+    fn spell_event(&mut self, ev: &GameEvent, struck: bool, now: Instant) -> bool {
         match ev {
             GameEvent::SpellStart { spells } => {
                 let ours: Vec<String> = spells
@@ -953,11 +955,18 @@ impl CombatTally {
                 };
                 self.own(source, *damage, false, now);
             }
-            GameEvent::SpellStrike { spells, damage, .. } => match self.whose_strike(spells, now) {
-                Some(source) => self.own(source, *damage, true, now),
-                None => self.whose.clear(),
-            },
-            GameEvent::ShieldHit { damage, .. } => self.own(Source::Shield, *damage, false, now),
+            GameEvent::SpellStrike { spells, damage, .. } => {
+                match self.whose_strike(spells, struck, now) {
+                    Some(source) => self.own(source, *damage, true, now),
+                    None => self.whose.clear(),
+                }
+            }
+            // Most shields print the same text to the owner and the room: the line is the
+            // character's only straight after a blow that landed on it, else a party member's.
+            GameEvent::ShieldHit { damage, .. } if struck => {
+                self.own(Source::Shield, *damage, false, now);
+            }
+            GameEvent::ShieldHit { .. } => self.whose.clear(),
             _ => return false,
         }
         true
@@ -1009,6 +1018,8 @@ impl CombatTally {
                 (element, false, true)
             }
             Source::Shield => {
+                // Another shield's line may answer the same blow.
+                self.whose.struck = true;
                 let a = self.tally.attacks.entry(SHIELD_KEY.to_owned()).or_default();
                 a.hit(damage, false);
                 (ELEMENT_NONE, false, false)
@@ -1030,7 +1041,14 @@ impl CombatTally {
     pub fn event(&mut self, ev: &GameEvent, in_combat: bool, now: Instant) {
         self.own_line = None;
         self.cast_seen = None;
-        if self.spell_event(ev, now) {
+        // A blow on the character is answered by its shield on the very next line or never:
+        // any other line in between (another's blow, a party member's spell) ends it. A prompt
+        // is no line of anybody's act.
+        if matches!(ev, GameEvent::Prompt { .. }) {
+            return;
+        }
+        let struck = std::mem::take(&mut self.whose.struck);
+        if self.spell_event(ev, struck, now) {
             return;
         }
         if is_others_act(ev) {
@@ -1040,7 +1058,7 @@ impl CombatTally {
             GameEvent::AttackedBy {
                 blow: Some(Blow::Hit(_)),
                 ..
-            } => self.whose.struck = Some(now + ROUND_SPAN),
+            } => self.whose.struck = true,
             // A hit with a weapon that casts: its spell's line may follow.
             GameEvent::YouHit { .. } => {
                 let proc = self.wielded.as_ref().and_then(|w| {
@@ -1235,7 +1253,14 @@ impl CombatTally {
                     None => ELEMENT_NONE,
                 };
                 self.tally.taken.spell(d, element);
-                let from = foe.map(str::to_owned).or_else(|| self.last_foe.clone());
+                // The monster fought last, only while the fight lasts (as a death's).
+                let from = foe.map(str::to_owned).or_else(|| {
+                    self.last_foe.clone().filter(|f| {
+                        self.fought
+                            .get(f)
+                            .is_some_and(|at| now.duration_since(*at) <= FOUGHT_WITHIN)
+                    })
+                });
                 if let Some(from) = from {
                     self.tally
                         .foes

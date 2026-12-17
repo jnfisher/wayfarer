@@ -1474,7 +1474,9 @@ member's opening or weave) and within the round (2.5 s), the character has had o
   is one of them;
 - a strike already taken as its own whose spell chains (ability 151) to one of them;
 - for a strike whose text is also a damage shield's (`%s is scorched for %d damage!` is
-  sunsword's and a shield's), a blow that landed on it: that is its shield answering.
+  sunsword's and a shield's), a blow that landed on it on the line just before (or its
+  shield's answer to that blow): that is its shield answering. Any other line in between,
+  even another's blow, ends it; a prompt does not.
 
 The chain is tried first, then the start (of two spells that fit, the one on the screen), then
 the weapon, then the shield. Otherwise the strike is not the character's and changes none of
@@ -1494,7 +1496,9 @@ on its own session's numbers; nothing moves between sessions.
 - **Sources.** A weapon's spell is a `proc` row, `<weapon>: <spell>`: no mana, no tries beyond
   its lines, and not in the `cast` damage row (its kill is a spell kill all the same). A
   damage shield's line (`The collar spikes stab orc for 9 damage!`, or a shared text as above)
-  is a `shield` row; its kill is no spell kill.
+  is a `shield` row when it comes straight after a blow that landed on the character, as
+  above; its kill is no spell kill. Most shields print the same text to their owner and the
+  room, so the line anywhere else is a party member's shield and counts nothing.
 - **Element.** Each own spell line's damage is kept by its spell's element, on its row, on the
   monster it hit, and in the character's total (none, 4, is not sent).
 - **Area.** An area cast is one cast and one line with the amount seen; the row also keeps the
@@ -1503,7 +1507,8 @@ on its own session's numbers; nothing moves between sessions.
 - **Taken.** A monster's spell on the character with an amount (`A tower of flame engulfs you
   for 14 damage!`) is damage taken: in `taken` apart from the blows, by element (its spell's,
   or that of every spell printing the text when they agree), and from the caster it names or
-  else the monster the character fought or was hit by last.
+  else the monster the character fought or was hit by last, if the character struck it in the
+  last 60 s (as a death's); otherwise from no monster, in `taken` alone.
 - Fight counts an area spell's casts (its limit, C-105) from the same attribution: the casts
   of the area spell the numbers took as the character's; a strike of the attack spell counts
   towards a spell fight's casts too.

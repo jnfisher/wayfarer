@@ -344,6 +344,7 @@ fn a_monsters_spell_on_the_character_is_damage_taken_by_element() {
 #[test]
 fn a_shields_line_is_a_shield_row() {
     let mut s = Script::new(&[]);
+    s.line("The giant rat bites you for 2 damage!");
     let hit = s.line("The collar spikes stab giant rat for 9 damage!");
     assert!(matches!(&hit[..], [GameEvent::ShieldHit { .. }]), "{hit:?}");
     // A shield whose text is also a weapon's spell's (sunsword): after a blow on the
@@ -365,6 +366,57 @@ fn a_shields_line_is_a_shield_row() {
         row(&w, "proc", Some("sunsword: sunsword")).elements,
         [el(FIRE, 6)]
     );
+}
+
+#[test]
+fn a_party_members_shield_line_is_not_ours() {
+    // The same text to the owner and the room, with no blow on the character before it.
+    let mut s = Script::new(&[]);
+    s.line("You smack giant rat for 4 damage!");
+    let hit = s.line("The collar spikes stab giant rat for 9 damage!");
+    assert!(matches!(&hit[..], [GameEvent::ShieldHit { .. }]), "{hit:?}");
+    let w = s.wire();
+    assert!(
+        w.attacks.iter().all(|r| r.kind != "shield"),
+        "{:#?}",
+        w.attacks
+    );
+    let rat = w.monsters.iter().find(|m| m.name == RAT).unwrap();
+    assert_eq!(rat.dealt, 4);
+}
+
+#[test]
+fn a_shield_answers_only_the_line_straight_after_the_blow() {
+    // A blow on the character, a party member's blow, then the party member's sunsword: the
+    // shield text comes, but not straight after the blow.
+    let mut s = Script::new(&[]);
+    s.line("You smack giant rat for 4 damage!");
+    s.line("The giant rat bites you for 3 damage!");
+    let other = s.line("Thornwyn whaps giant rat for 4 damage!");
+    assert!(!other.is_empty(), "the party member's blow is a line read");
+    s.line("giant rat is scorched for 6 damage!");
+    // And a shield's own line after another's act.
+    s.line("The giant rat bites you for 3 damage!");
+    s.line("Thornwyn whaps giant rat for 4 damage!");
+    s.line("The collar spikes stab giant rat for 9 damage!");
+    let w = s.wire();
+    let kinds: Vec<_> = w.attacks.iter().map(|r| r.kind.as_str()).collect();
+    assert_eq!(kinds, ["swing"]);
+    let rat = w.monsters.iter().find(|m| m.name == RAT).unwrap();
+    assert_eq!(rat.dealt, 4);
+}
+
+#[test]
+fn a_spell_on_the_character_long_after_a_fight_is_no_old_monsters() {
+    let mut s = Script::new(&[]);
+    s.line("You smack giant rat for 4 damage!");
+    s.now += Duration::from_secs(120);
+    s.line("A tower of flame engulfs you for 14 damage!");
+    let w = s.wire();
+    let taken = w.taken.as_ref().unwrap();
+    assert_eq!((taken.spell_hits, taken.spell_damage), (1, 14));
+    let rat = w.monsters.iter().find(|m| m.name == RAT).unwrap();
+    assert_eq!(rat.taken, 0);
 }
 
 /// A tally the store kept before this card: no links, elements or area figures.
