@@ -1,7 +1,8 @@
 <script lang="ts">
   // The new page's roster (C-166, docs/web-ui.md "The new page"): every character, grouped by
   // party with those in none under "On their own"; a small HP bar, exp per hour and one word
-  // for what it is doing. A click focuses the character, as Alt+1 to Alt+6 do.
+  // for what it is doing. A click focuses the character, as Alt+1 to Alt+6 do. With `shown`
+  // (the Play view, C-167) each row has a tick that puts the character on screen or takes it off.
   import type { CharacterState, PartyStatus, SessionInfo } from "../proto";
   import { doingWord, expPerHour, hpFraction, hpTone, rate, rosterGroups } from "../lib/shell";
 
@@ -11,6 +12,8 @@
     characters,
     focused,
     onfocus,
+    shown,
+    ontoggle,
   }: {
     sessions: SessionInfo[];
     parties: PartyStatus[];
@@ -18,6 +21,9 @@
     characters: Record<string, CharacterState> | null;
     focused: number;
     onfocus: (index: number) => void;
+    /** Who is on screen, in order; no ticks without it. */
+    shown?: string[];
+    ontoggle?: (id: string) => void;
   } = $props();
 
   const groups = $derived(rosterGroups(sessions, parties));
@@ -29,12 +35,28 @@
     <ul>
       {#each g.rows as { info, index } (info.id)}
         {@const c = characters?.[info.id]}
-        <li>
+        {@const pane = shown ? shown.indexOf(info.id) + 1 : 0}
+        <li class:ticks={shown !== undefined}>
+          {#if shown}
+            <button
+              class="tick"
+              class:on={pane > 0}
+              role="checkbox"
+              aria-checked={pane > 0}
+              aria-label="{info.name} on screen"
+              title={pane > 0 ? `Take ${info.name} off screen` : `Put ${info.name} on screen`}
+              onclick={() => ontoggle?.(info.id)}>{pane > 0 ? "✓" : ""}</button
+            >
+          {/if}
           <button
             class="row"
             class:focused={index === focused}
             aria-current={index === focused ? "true" : undefined}
-            title="Focus {info.name} (Alt+{index + 1})"
+            title={!shown
+              ? `Focus ${info.name} (Alt+${index + 1})`
+              : pane > 0
+                ? `Focus ${info.name}, pane ${pane} (Alt+${pane})`
+                : `Focus ${info.name} and put it on screen`}
             onclick={() => onfocus(index)}
           >
             <span class="name">
@@ -71,7 +93,33 @@
     margin: 0;
     padding: 0;
   }
+  li.ticks {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tick {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-bottom: 3px;
+    padding: 0;
+    font: inherit;
+    font-size: var(--size-small);
+    line-height: 16px;
+    text-align: center;
+    color: var(--text-on-fill);
+    background: transparent;
+    border: var(--border-panel) var(--line-strong);
+    border-radius: var(--radius-small);
+    cursor: pointer;
+  }
+  .tick.on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
   .row {
+    min-width: 0;
     display: grid;
     grid-template-columns: 1fr 36px;
     align-items: center;

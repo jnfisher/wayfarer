@@ -19,12 +19,29 @@ export const KEY_ROWS: KeyRow[] = [
     keys: "keys button",
     does: "Sends what you type in the terminal straight to the game, key by key; click it again to go back to the input line",
   },
-  { group: "Tiles", keys: "Alt+1 to Alt+6", does: "Focus a tile (on a Mac, Option)" },
+  {
+    group: "Input",
+    keys: "Ctrl+K, or a pane's Keys button",
+    does:
+      "On the new page: keys mode for the focused pane: every key typed goes to its game, and the input line shows what was sent; Ctrl+K again, Keys, or Esc twice goes back to the input line",
+  },
+  {
+    group: "Input",
+    keys: "2:, kas:, party:, all: before a line on the new page",
+    does:
+      "Send that line alone to the second pane, to the one character whose name starts kas, to the focused character's party, or to everyone in the realm; a line starting \\ is sent without it, as typed",
+  },
+  {
+    group: "Input",
+    keys: "The keypad with Num Lock off, on the new page's empty input line",
+    does: "Walk: 8 north, 2 south, 4 west, 6 east, 7, 9, 1 and 3 the diagonals",
+  },
+  { group: "Tiles", keys: "Alt+1 to Alt+6", does: "Focus a tile; on the new page, the pane of that number (on a Mac, Option)" },
   {
     group: "Tiles",
     keys: "Alt+Z",
     does:
-      "Zoom the focused tile to fill the window, or back; the others keep playing, and Alt+1 to Alt+6 zoom another (on a Mac, Option). The font grows only as far as still shows 40 rows, so more of the game's text is on screen than at 80 columns across the whole window",
+      "Zoom the focused tile to fill the window, or back; the others keep playing, and Alt+1 to Alt+6 zoom another (on a Mac, Option). The font grows only as far as still shows 40 rows, so more of the game's text is on screen than at 80 columns across the whole window. On the new page, the focused pane alone, or back",
   },
   {
     group: "Display",
@@ -172,6 +189,16 @@ export const HELP_KEY = "?";
 export const FOCUS_TILE_CODE = /^Digit[1-6]$/;
 export const RESET_LAYOUT_CODE = "Digit0";
 export const ZOOM_TILE_CODE = "KeyZ";
+/** With Ctrl, on the new page: keys mode for the focused pane (C-167). */
+export const KEYS_MODE_CODE = "KeyK";
+
+/** Focus is in a text field of its own (a settings box, the map's go box), not the Play view's
+ * input line or a pane's terminal: Ctrl+K leaves it alone there. */
+export function inOtherTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (!target.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return false;
+  return !target.closest(".xterm") && target.getAttribute("aria-label") !== "Input line";
+}
 export const DEV_PANEL_CODE = "KeyD";
 export const MAP_PANEL_CODE = "KeyM";
 export const PARTIES_PANEL_CODE = "KeyP";
