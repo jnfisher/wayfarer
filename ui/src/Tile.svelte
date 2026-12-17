@@ -581,6 +581,8 @@
      strokes meet at every tile size and browser zoom (in the 8x16 cell ║ is two 2 px strokes
      at x 2-3 and 5-6, and ═ two 1 px strokes at rows 5 and 7; docs/web-ui.md). */
   .tile {
+    /* The frame alone takes the focus colour; menus and the plan keep --line. */
+    --frame: var(--line);
     --cell: 8px;
     position: relative;
     display: flex;
@@ -603,14 +605,14 @@
     overflow: hidden;
     white-space: pre;
     line-height: 16px;
-    color: var(--line);
+    color: var(--frame);
     /* The same strokes under the glyphs, for the seams between them at fractional zooms. */
     background: linear-gradient(
       to right,
       transparent 2px,
-      var(--line) 2px 4px,
+      var(--frame) 2px 4px,
       transparent 4px 5px,
-      var(--line) 5px 7px,
+      var(--frame) 5px 7px,
       transparent 7px
     );
     pointer-events: none;
@@ -622,7 +624,7 @@
     right: 0;
   }
   .tile.focused {
-    --line: var(--line-focus);
+    --frame: var(--line-focus);
   }
   header,
   .bottom {
@@ -630,7 +632,7 @@
     margin: 0 calc(-1 * var(--cell));
     white-space: pre;
     overflow: hidden;
-    color: var(--line);
+    color: var(--frame);
     line-height: 16px;
   }
   header {
@@ -665,7 +667,7 @@
     text-overflow: ellipsis;
   }
   .controls .sep {
-    color: var(--line);
+    color: var(--frame);
   }
   .fill::before {
     content: "══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════";
@@ -940,7 +942,7 @@
   footer {
     display: flex;
     align-items: stretch;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--frame);
     line-height: 16px;
   }
   .prompt {
@@ -965,7 +967,7 @@
     color: var(--text-dim);
     background: transparent;
     border: none;
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--frame);
     padding: 0 1ch;
     cursor: pointer;
   }
