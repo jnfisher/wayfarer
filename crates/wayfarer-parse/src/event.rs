@@ -58,8 +58,10 @@ pub struct Event {
     /// `patterns.raw_to_lines` cuts them).
     pub line_no: u64,
     /// The colours (SGR parameters, `1;35`) in `line`, each at the byte offset of the first
-    /// character it coloured; only for `room_also_here` (C-129: a name's colour tells its
-    /// alignment), empty otherwise.
+    /// character it coloured, the colour in force at the line's start first: a name's colour
+    /// in `room_also_here` tells its alignment (C-129), and the page's Reader draws a line in
+    /// its colours (C-169). Empty for a prompt and an echo, and for a line the game sent with
+    /// none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colours: Vec<(usize, String)>,
 }

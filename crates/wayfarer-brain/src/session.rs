@@ -941,11 +941,18 @@ impl Session {
     fn feed(&mut self, chunk: Chunk, out: &mut Vec<ToGateway>) {
         let silent = chunk.seq <= self.silent_until;
         let events = self.parser.feed_at(chunk.seq, &chunk.text);
+        // Full-screen sequences go to the UIs before the first event of their line or after.
+        let mut screens = self.parser.take_screens().into_iter().peekable();
         let now = self.clock.instant();
         self.executor.chunk(&chunk.text, now);
         let mut changed = false;
         let mut combat = false;
         for ev in &events {
+            while let Some((line_no, what)) = screens.next_if(|(n, _)| *n <= ev.line_no) {
+                if !silent {
+                    out.push(screen_message(&self.id, chunk.seq, line_no, what));
+                }
+            }
             let typed = GameEvent::from_event(ev);
             // The `help 1.20` topic is text, not game events (C-064).
             if self.detect.event(ev, &typed, self.bars(), now) {
@@ -1113,6 +1120,11 @@ impl Session {
             }
             if !silent {
                 out.push(event_message(&self.id, ev));
+            }
+        }
+        for (line_no, what) in screens {
+            if !silent {
+                out.push(screen_message(&self.id, chunk.seq, line_no, what));
             }
         }
         self.fed = chunk.seq;
@@ -5641,6 +5653,36 @@ pub(crate) fn event_message(session: &str, ev: &Event) -> ToGateway {
         cat: ev.cat.clone(),
         fields,
         line: ev.line.clone(),
+        colours: utf16_colours(&ev.line, &ev.colours),
+    }
+}
+
+/// An event's colours at UTF-16 offsets into its line, as the page counts (C-169).
+fn utf16_colours(line: &str, colours: &[(usize, String)]) -> Vec<(u32, String)> {
+    colours
+        .iter()
+        .map(|(at, params)| {
+            let at = line.get(..*at).map_or(0, |s| s.encode_utf16().count());
+            (u32::try_from(at).unwrap_or(u32::MAX), params.clone())
+        })
+        .collect()
+}
+
+/// A full-screen sequence the parser saw in line `line_no` (a clear, a cursor placed), as an
+/// event for the UIs only: `screen` with `what` (`clear` or `cursor`). The page's Reader gives
+/// way to the terminal until the next prompt (C-169); nothing in the brain reads it.
+fn screen_message(session: &str, seq: u64, line_no: u64, what: &str) -> ToGateway {
+    let mut fields = serde_json::Map::new();
+    fields.insert("what".into(), what.into());
+    ToGateway::Event {
+        session: session.to_owned(),
+        seq,
+        line_no,
+        name: "screen".into(),
+        cat: "screen".into(),
+        fields,
+        line: String::new(),
+        colours: Vec::new(),
     }
 }
 
@@ -5672,5 +5714,16 @@ mod tests {
     fn visible_skips_escapes_and_space() {
         assert!(!visible("\x1b[0;37m\r\n \x1b[K"));
         assert!(visible("\x1b[1;32mYou"));
+    }
+
+    /// C-169: the page counts in UTF-16 units; the parser in bytes.
+    #[test]
+    fn colours_go_out_at_utf16_offsets() {
+        let line = "║█ The MajorBBS ╞═╛";
+        let at = line.find("The").unwrap();
+        assert_eq!(
+            utf16_colours(line, &[(0, "1;36".into()), (at, "0;37".into())]),
+            [(0, "1;36".to_owned()), (3, "0;37".to_owned())]
+        );
     }
 }

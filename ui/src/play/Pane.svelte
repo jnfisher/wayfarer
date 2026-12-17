@@ -1,9 +1,13 @@
 <script lang="ts">
   // One pane of the Play view (C-167): the character's terminal, exactly as a tile's, under its
   // header. A click focuses it; the focused pane has the accent border, and in keys mode the
-  // border says so.
+  // border says so. Its body is the terminal or Reader (C-169), which lies over the terminal;
+  // keys mode and a full-screen display give the terminal back until the pane scrolls again.
   import Terminal from "../Terminal.svelte";
   import PaneHeader from "./PaneHeader.svelte";
+  import Reader from "./Reader.svelte";
+  import { pauseText, readerPause, type PaneView } from "../lib/reader";
+  import type { DevLog } from "../lib/state";
   import type { GatewayClient } from "../lib/gateway";
   import type { Names } from "../lib/parties";
   import type { TerminalSinks } from "../lib/sinks";
@@ -26,6 +30,10 @@
     planRefusal,
     keys,
     alone,
+    view,
+    onview,
+    log,
+    tick,
     onfocus,
     oninput,
     onkeys,
@@ -51,6 +59,11 @@
     planRefusal?: string;
     keys: boolean;
     alone: boolean;
+    view: PaneView;
+    onview: (view: PaneView) => void;
+    /** The events the page holds, for Reader; not reactive: `tick` says when they changed. */
+    log: DevLog;
+    tick: number;
     onfocus: () => void;
     /** Out of keys mode, a click gives the keyboard back to the input line. */
     oninput: () => void;
@@ -63,6 +76,16 @@
     onhelp: () => void;
     onroute: () => void;
   } = $props();
+
+  const events = $derived.by(() => {
+    void tick;
+    return log.events[info.id] ?? [];
+  });
+  const pause = $derived.by(() => {
+    void tick;
+    return readerPause(events, keys);
+  });
+  const reading = $derived(view === "reader" && pause === null);
 
   let terminal: Terminal | undefined = $state();
   let ready = $state(false);
@@ -96,6 +119,9 @@
     {planRefusal}
     {keys}
     {alone}
+    {view}
+    paused={view === "reader" && pause ? pauseText(pause) : null}
+    {onview}
     {onkeys}
     {onmap}
     {onalone}
@@ -114,6 +140,11 @@
       {onkey}
       onready={() => (ready = true)}
     />
+    {#if reading}
+      <Reader {events} {tick} {character} />
+    {:else if view === "reader" && pause}
+      <div class="paused" role="status">{pauseText(pause)}</div>
+    {/if}
     {#if offline}
       <div class="offline">{offline}</div>
     {/if}
@@ -152,6 +183,7 @@
   }
   .offline {
     position: absolute;
+    z-index: 7;
     top: 0;
     left: 0;
     right: 0;
@@ -160,6 +192,18 @@
     font-family: var(--font-ui);
     color: var(--text-on-danger);
     background: var(--state-danger-fill);
+  }
+  .paused {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 6;
+    padding: 1px 8px;
+    font-family: var(--font-ui);
+    font-size: var(--size-small);
+    color: var(--text-dim);
+    background: var(--surface-overlay);
+    border-bottom-left-radius: var(--radius-small);
   }
   .keys-tag {
     position: absolute;

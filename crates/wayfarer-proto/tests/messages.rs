@@ -49,8 +49,9 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                 cat: "combat".into(),
                 fields: fields.as_object().unwrap().clone(),
                 line: "You punch fat giant rat for 1 damage!".into(),
+                colours: vec![(0, "0;33".into())],
             },
-            r#"{"type":"event","session":"kasimir","seq":43,"line_no":88,"name":"you_hit","cat":"combat","fields":{"dmg":"1","target":"fat giant rat","verb":"punch"},"line":"You punch fat giant rat for 1 damage!"}"#,
+            r#"{"type":"event","session":"kasimir","seq":43,"line_no":88,"name":"you_hit","cat":"combat","fields":{"dmg":"1","target":"fat giant rat","verb":"punch"},"line":"You punch fat giant rat for 1 damage!","colours":[[0,"0;33"]]}"#,
         ),
         (
             ToGateway::Character {

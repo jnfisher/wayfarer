@@ -1,0 +1,29 @@
+\e[79D\e[K\e[0;37m[HP=40]:<SEND sw>sw
+\e[79D\e[K\e[1;36mArena
+\e[0;37m    Sand covers the floor of this ring, packed hard by years of fighting.
+Benches of worn stone rise on every side, empty but for the pigeons.
+\e[0;35mAlso here: \e[0;36mThornwyn\e[0;35m, \e[1;35mgiant rat\e[0;35m.
+\e[0;32mObvious exits: north, south
+\e[79D\e[K\e[0;37m[HP=40]:<SEND c mmis rat>c mmis rat
+\e[79D\e[K\e[1;31m*Combat Engaged*
+\e[79D\e[K\e[1;33mYou fire a magic missile at giant rat for 7 damage!
+\e[79D\e[K\e[1;33mYou punch giant rat for 2 damage!
+\e[79D\e[K\e[0;36mYou swing at giant rat!
+\e[79D\e[K\e[1;31mThe giant rat bites you for 5 damage!
+\e[79D\e[K\e[0;33mThornwyn whaps giant rat for 4 damage!
+\e[79D\e[K\e[0;37m[HP=35]:
+\e[79D\e[K\e[1;35mBob gossips: anyone selling a torch?
+\e[79D\e[K\e[0;32mThornwyn says "nice one"
+\e[79D\e[K\e[1;32mThornwyn telepaths: @heal
+\e[79D\e[K\e[0;37mA cold wind howls through the stands.
+\e[79D\e[K\e[1;33mYou punch giant rat for 3 damage!
+\e[79D\e[K\e[0;37mThe giant rat falls to the ground with a tortured squeak.
+\e[79D\e[K\e[0;37mYou gain 13 experience.
+\e[79D\e[K\e[0;33m*Combat Off*
+\e[79D\e[K\e[0;37m[HP=35]:<SEND get copper>get copper
+\e[79D\e[K\e[0;37mYou picked up 9 copper farthings
+\e[79D\e[K\e[0;37m[HP=35]:
+\e[79D\e[K\e[1;31mThe giant rat bites you for 40 damage!
+\e[79D\e[K\e[1;31mYou have been killed!
+\e[79D\e[K\e[0;37m[HP=-5]:
+\e[2J\e[1;1H\e[1;37mStrength:   50

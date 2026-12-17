@@ -10,6 +10,8 @@
   import { paneGrid, readLine, targetsOf, type Reach } from "../lib/panes";
   import type { TerminalSinks } from "../lib/sinks";
   import type { SpellPlan } from "../lib/spells";
+  import type { PaneView } from "../lib/reader";
+  import type { DevLog } from "../lib/state";
   import type { CharacterState, PartyStatus, SessionInfo } from "../proto";
 
   let {
@@ -30,6 +32,10 @@
     alone,
     keysId,
     histories,
+    views,
+    onview,
+    log,
+    tick,
     onfocus,
     onhide,
     onalone,
@@ -60,6 +66,13 @@
     /** The pane in keys mode, if any. */
     keysId: string | null;
     histories: Histories;
+    /** Each character's body, Terminal or Reader (C-169); Terminal when not kept. */
+    views: Record<string, PaneView>;
+    onview: (id: string, view: PaneView) => void;
+    /** The events the page holds (the dev panel's buffers), for Reader; not reactive. */
+    log: DevLog;
+    /** Bumped when `log` changed. */
+    tick: number;
     onfocus: (id: string) => void;
     onhide: (id: string) => void;
     onalone: () => void;
@@ -162,6 +175,10 @@
           planRefusal={planRefusals[id]}
           keys={keysId === id}
           {alone}
+          view={views[id] ?? "terminal"}
+          onview={(v) => onview(id, v)}
+          {log}
+          {tick}
           onfocus={() => onfocus(id)}
           oninput={() => inputLine?.focus()}
           onkeys={() => onkeys(keysId === id ? null : id)}

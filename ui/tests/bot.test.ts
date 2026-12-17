@@ -629,6 +629,9 @@ describe("the pane's header", () => {
       names: {},
       keys: false,
       alone: false,
+      view: "terminal",
+      paused: null,
+      onview: vi.fn(),
       ...handlers,
       ...extra,
     });

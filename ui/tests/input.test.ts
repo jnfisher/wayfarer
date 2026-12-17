@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EscEsc, Histories, InputHistory, keyLabel, keypadMove, Outbox, planLines, SEND_GAP_MS } from "../src/lib/input";
 import InputLine from "../src/play/InputLine.svelte";
 import Play from "../src/play/Play.svelte";
+import { emptyDevLog } from "../src/lib/state";
 import type { SessionInfo } from "../src/proto";
 
 // xterm needs a real canvas; these tests only care about the input line.
@@ -225,6 +226,10 @@ describe("the Play view", () => {
       alone: false,
       keysId: null,
       histories,
+      views: {},
+      onview: vi.fn(),
+      log: emptyDevLog(),
+      tick: 0,
       onfocus: vi.fn(),
       onhide: vi.fn(),
       onalone: vi.fn(),

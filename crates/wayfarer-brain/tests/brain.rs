@@ -293,15 +293,25 @@ async fn replay(steps: &[Step]) -> (CharacterState, Vec<ToGateway>) {
 
     // The patches applied to the first snapshot give the last one.
     assert_eq!(as_ui_sees(&seen), serde_json::to_value(&snapshot).unwrap());
-    // The events sent are the parser's.
+    // The events sent are the parser's, and its full-screen sequences as `screen` events
+    // before the first event of their line or after (C-169).
     let mut parser = Parser::new(registry());
-    let mut want = Vec::new();
+    let mut want: Vec<(u64, u64, String, String)> = Vec::new();
     let mut seq = 0;
     for s in steps {
         match s {
             Step::Out(text) => {
                 seq += 1;
-                want.extend(parser.feed_at(seq, text));
+                let events = parser.feed_at(seq, text);
+                let mut screens = parser.take_screens().into_iter().peekable();
+                let screen = |n: u64| (seq, n, "screen".to_owned(), String::new());
+                for e in events {
+                    while let Some((n, _)) = screens.next_if(|(n, _)| *n <= e.line_no) {
+                        want.push(screen(n));
+                    }
+                    want.push((e.seq, e.line_no, e.name, e.line));
+                }
+                want.extend(screens.map(|(n, _)| screen(n)));
             }
             Step::Sent(text) => parser.sent(text),
         }
@@ -318,10 +328,6 @@ async fn replay(steps: &[Step]) -> (CharacterState, Vec<ToGateway>) {
             } => Some((*seq, *line_no, name.clone(), line.clone())),
             _ => None,
         })
-        .collect();
-    let want: Vec<(u64, u64, String, String)> = want
-        .into_iter()
-        .map(|e| (e.seq, e.line_no, e.name, e.line))
         .collect();
     assert_eq!(got, want);
     // Nothing went to the game outside the realm.
@@ -442,6 +448,17 @@ async fn death_rebirth() {
         m,
         ToGateway::CharacterPatch { patch, .. }
             if patch.get("hp").and_then(Value::as_i64).is_some_and(|hp| hp < 0)
+    )));
+    // The BBS's menus clear the screen: told as `screen` events with what it was, colours
+    // with the lines (C-169).
+    assert!(seen.iter().any(|m| matches!(
+        m,
+        ToGateway::Event { name, fields, .. }
+            if name == "screen" && fields.get("what").and_then(Value::as_str) == Some("clear")
+    )));
+    assert!(seen.iter().any(|m| matches!(
+        m,
+        ToGateway::Event { name, colours, .. } if name == "room_title" && !colours.is_empty()
     )));
 }
 

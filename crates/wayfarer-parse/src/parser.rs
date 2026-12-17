@@ -15,6 +15,8 @@ const ECHO_DEPTH: usize = 4;
 const SENT: &str = "\0>";
 /// A wrapped display joins at most this many following lines.
 const JOIN_MAX: usize = 12;
+/// Full-screen sequences kept until taken (a menu redraws with a few).
+const MAX_SCREENS: usize = 64;
 
 #[derive(Debug)]
 enum Item {
@@ -61,6 +63,8 @@ pub struct Parser {
     lines: u64,
     next_seq: u64,
     early: Option<Early>,
+    /// Full-screen sequences seen and not yet taken, by the line they are in (C-169).
+    screens: Vec<(u64, &'static str)>,
 }
 
 impl std::fmt::Debug for Parser {
@@ -295,7 +299,7 @@ impl Ctx<'_> {
             out.push(event("echo", "echo", f, line, seq, no));
             return Some(1);
         }
-        // The colours over the text kept, at offsets into it (C-129).
+        // The colours over the text kept, at offsets into it (C-129, C-169).
         let base = s.as_ptr() as usize - text.as_ptr() as usize;
         let mut cols = shift_colours(colours, base, s.len());
         let mut s = s.to_owned();
@@ -317,7 +321,9 @@ impl Ctx<'_> {
                 && let Some(c) = tp.fullmatch(&s)
             {
                 st.table_rows += 1;
-                out.push(event(&tp.name, &tp.cat, groups(tp, &c), &s, seq, no));
+                let mut ev = event(&tp.name, &tp.cat, groups(tp, &c), &s, seq, no);
+                ev.colours = cols;
+                out.push(ev);
                 return Some(taken);
             }
             st.table = None;
@@ -326,7 +332,9 @@ impl Ctx<'_> {
             st.after_title = true;
             let mut f = Fields::new();
             f.insert("name".into(), Value::Text(s.clone()));
-            out.push(event("room_title", "room", f, &s, seq, no));
+            let mut ev = event("room_title", "room", f, &s, seq, no);
+            ev.colours = cols;
+            out.push(ev);
             return Some(taken);
         }
         if let Some((p, c)) = self.reg.match_line(&s) {
@@ -338,18 +346,19 @@ impl Ctx<'_> {
                 st.after_title = false;
             }
             let mut ev = event(&p.name, &p.cat, self.reg.fields(p, &c), &s, seq, no);
-            // The names' colours tell their alignment (C-129).
-            if p.name == "room_also_here" {
-                ev.colours = cols;
-            }
+            // The names' colours tell their alignment (C-129); a line's colours draw it in
+            // the page's Reader (C-169).
+            ev.colours = cols;
             out.push(ev);
             return Some(taken);
         }
-        if st.after_title {
-            out.push(event("room_desc", "room", Fields::new(), &s, seq, no));
+        let mut ev = if st.after_title {
+            event("room_desc", "room", Fields::new(), &s, seq, no)
         } else {
-            out.push(event("unknown", "unclassified", Fields::new(), &s, seq, no));
-        }
+            event("unknown", "unclassified", Fields::new(), &s, seq, no)
+        };
+        ev.colours = cols;
+        out.push(ev);
         Some(taken)
     }
 }
@@ -370,6 +379,7 @@ impl Parser {
             lines: 0,
             next_seq: 0,
             early: None,
+            screens: Vec::new(),
         }
     }
 
@@ -402,10 +412,31 @@ impl Parser {
         let mut lines = Vec::new();
         self.cutter.feed_lines(text, &mut lines);
         self.push_lines(lines, seq);
+        // A full-screen display waits for a key with its line not ended: told now.
+        if let Some(what) = self.cutter.take_screen() {
+            self.push_screen(self.lines, what);
+        }
         let mut out = Vec::new();
         self.drain(false, &mut out);
         self.prompt_at_end(seq, &mut out);
         out
+    }
+
+    /// The full-screen sequences (a clear, a cursor placed)
+    /// seen since the last call, each with the `line_no` of the line it was in and what it was
+    /// (`clear` or `cursor`). They are not events, so the events stay those of the prototype;
+    /// the brain tells the UIs of them between the events, by line (C-169: Reader gives way to
+    /// the terminal).
+    pub fn take_screens(&mut self) -> Vec<(u64, &'static str)> {
+        std::mem::take(&mut self.screens)
+    }
+
+    /// Kept for [`Parser::take_screens`]; a caller that never takes them keeps the last few.
+    fn push_screen(&mut self, line_no: u64, what: &'static str) {
+        if self.screens.len() >= MAX_SCREENS {
+            self.screens.remove(0);
+        }
+        self.screens.push((line_no, what));
     }
 
     /// End of the session's text: the line in progress is complete.
@@ -420,7 +451,15 @@ impl Parser {
     }
 
     fn push_lines(&mut self, lines: Vec<CutLine>, seq: u64) {
-        for CutLine { text, colours } in lines {
+        for CutLine {
+            text,
+            colours,
+            screen,
+        } in lines
+        {
+            if let Some(what) = screen {
+                self.push_screen(self.lines, what);
+            }
             self.items.push_back(Item::Line {
                 text,
                 colours,

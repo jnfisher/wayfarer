@@ -190,3 +190,55 @@ fn a_command_sent_during_a_wrapped_display() {
     assert_eq!(evs[0].text("exits"), Some("north, south"));
     assert_eq!(evs[2].text("cmd"), Some("n"));
 }
+
+/// C-169: every line's event carries its colours (the page's Reader draws the line in them),
+/// a prompt and an echo none.
+#[test]
+fn every_line_carries_its_colours() {
+    let mut p = parser();
+    p.sent("l");
+    let mut evs = p.feed(
+        "\x1b[79D\x1b[K\x1b[0;37m[HP=35]:l\r\n\x1b[1;36mNewhaven\r\n\x1b[0;33mThe gods smile \x1b[1;31mupon\x1b[0;33m you.\r\n[HP=35]:",
+    );
+    evs.extend(p.finish());
+    let by = |name: &str| evs.iter().find(|e| e.name == name).expect(name);
+    assert!(by("prompt").colours.is_empty());
+    assert!(by("echo").colours.is_empty());
+    let line = evs
+        .iter()
+        .find(|e| e.line.starts_with("The gods"))
+        .expect("the line");
+    assert_eq!(
+        line.colours,
+        [
+            (0, "0;33".to_owned()),
+            (15, "1;31".to_owned()),
+            (19, "0;33".to_owned()),
+        ]
+    );
+}
+
+/// C-169: a clear or a cursor placed is told with the line it is in, once, and at the end of
+/// the chunk when the line is not ended (a full-screen display waiting for a key); the events
+/// are unchanged by it. Moving along the line (`ESC[79D`) is not.
+#[test]
+fn full_screen_sequences_are_told_by_line() {
+    let mut p = parser();
+    let evs = p.feed("\x1b[79D\x1b[K\x1b[0;37mYou say \"hi\"\r\n");
+    assert!(p.take_screens().is_empty());
+    let n = evs.len();
+    assert!(n > 0);
+    // The editor: a clear, then the cursor placed, no line ended.
+    assert!(p.feed("\x1b[2J\x1b[1;1HStrength: 50").is_empty());
+    assert_eq!(p.take_screens(), [(2, "clear")]);
+    // Its line ends later: not told again.
+    p.feed("\r\n");
+    assert!(p.take_screens().is_empty());
+    // A cursor placement alone, in an ended line, split across chunks.
+    p.feed("\x1b[5;");
+    p.feed("10HDone\r\n");
+    assert_eq!(p.take_screens(), [(3, "cursor")]);
+    // Erasing to the end of the screen, or the line, is not a full screen.
+    p.feed("\x1b[J\x1b[Kplain\r\n");
+    assert!(p.take_screens().is_empty());
+}
