@@ -59,7 +59,7 @@ fn pack_from_fixtures() {
     assert!(report.megamud.is_none());
 
     let pack = WorldPack::open(&out).unwrap();
-    assert_eq!(pack.meta("schema_version").unwrap().as_deref(), Some("1"));
+    assert_eq!(pack.meta("schema_version").unwrap().as_deref(), Some("2"));
     let classes = pack.classes().unwrap();
     assert_eq!(classes.len(), 15);
     assert!(classes.iter().any(|(_, n)| n == "Warrior"));

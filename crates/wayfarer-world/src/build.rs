@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::mm::{self, MpFile};
 use crate::schema::{SCHEMA_VERSION, SQL};
+use crate::sheets::{self, ExitIn, RoomIn, Sheets};
 use crate::walk::{self, Graph, Key, Match, Node};
 use crate::{Error, cp437};
 
@@ -41,7 +42,35 @@ pub struct BuildReport {
     pub runtime: Vec<(String, u64)>,
     pub exits: u64,
     pub shop_stock: u64,
+    pub map: MapReport,
     pub megamud: Option<MegaMudReport>,
+}
+
+/// The map's places (`sheets`).
+#[derive(Clone, Debug, Default)]
+pub struct MapReport {
+    pub rooms: u64,
+    pub exits: u64,
+    /// Exits that join neighbours in their direction.
+    pub fit: u64,
+    pub sheets: u64,
+    /// Rooms in the largest sheet.
+    pub largest: u64,
+    /// Sheets of one room.
+    pub singles: u64,
+}
+
+impl MapReport {
+    fn of(s: &Sheets, exits: u64) -> Self {
+        MapReport {
+            rooms: s.places.len() as u64,
+            exits,
+            fit: exits - s.misfits.len() as u64,
+            sheets: s.sheets.len() as u64,
+            largest: s.sheets.first().map_or(0, |s| u64::from(s.rooms)),
+            singles: s.singles() as u64,
+        }
+    }
 }
 
 /// MegaMud's path set checked against the rooms.
@@ -101,6 +130,18 @@ impl fmt::Display for BuildReport {
             .map(|(t, n)| format!("{t} {n}"))
             .collect();
         writeln!(f, "run-time tables, not imported: {}", rt.join(", "))?;
+        let m = &self.map;
+        writeln!(
+            f,
+            "map: {} rooms on {} sheets (largest {}, {} of one room); {} of {} exits fit ({:.1}%)",
+            m.rooms,
+            m.sheets,
+            m.largest,
+            m.singles,
+            m.fit,
+            m.exits,
+            pct(m.fit, m.exits)
+        )?;
         let Some(m) = &self.megamud else {
             return writeln!(f, "megamud: not imported");
         };
@@ -248,7 +289,12 @@ pub fn decode_text(stored: &[u8]) -> String {
     cp437::decode(&bytes)
 }
 
-fn insert_rooms(tx: &Transaction, recs: &[Rec], graph: &mut Graph) -> Result<u64, Error> {
+fn insert_rooms(
+    tx: &Transaction,
+    recs: &[Rec],
+    graph: &mut Graph,
+    placing: &mut Vec<RoomIn>,
+) -> Result<u64, Error> {
     let mut room = tx.prepare(
         "INSERT INTO rooms VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, \
          ?15, ?16)",
@@ -272,6 +318,7 @@ fn insert_rooms(tx: &Transaction, recs: &[Rec], graph: &mut Graph) -> Result<u64
         }
         let mut shown = [None; 10];
         let mut links = Vec::new();
+        let mut exits_in = Vec::new();
         for d in 0..10 {
             if dests[d] == 0 {
                 continue;
@@ -283,6 +330,11 @@ fn insert_rooms(tx: &Transaction, recs: &[Rec], graph: &mut Graph) -> Result<u64
                 map
             };
             links.push((d, (to_map, dests[d])));
+            exits_in.push(ExitIn {
+                dir: d as u8,
+                to: (to_map, dests[d]),
+                type_code: types[d],
+            });
             exit.execute(params![
                 map,
                 num,
@@ -318,9 +370,45 @@ fn insert_rooms(tx: &Transaction, recs: &[Rec], graph: &mut Graph) -> Result<u64
             r.line
         ])?;
         graph.insert((map, num), Node { mm_id, links });
+        placing.push(RoomIn {
+            key: (map, num),
+            name: name.to_string(),
+            exits: exits_in,
+        });
     }
     graph.finish();
     Ok(exits_n)
+}
+
+/// Every room's place on the map, the sheets, their areas and the exits that do not fit.
+fn insert_places(tx: &Transaction, s: &Sheets) -> Result<(), Error> {
+    let mut st = tx.prepare("INSERT INTO places VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
+    for p in &s.places {
+        st.execute(params![p.key.0, p.key.1, p.sheet, p.x, p.y, p.level])?;
+    }
+    let mut st = tx.prepare("INSERT INTO sheets VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")?;
+    for h in &s.sheets {
+        st.execute(params![
+            h.id,
+            h.name,
+            h.rooms,
+            h.min_x,
+            h.min_y,
+            h.max_x,
+            h.max_y,
+            h.min_level,
+            h.max_level
+        ])?;
+    }
+    let mut st = tx.prepare("INSERT INTO areas VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
+    for a in &s.areas {
+        st.execute(params![a.sheet, a.level, a.name, a.rooms, a.x, a.y])?;
+    }
+    let mut st = tx.prepare("INSERT INTO exit_misfits VALUES (?1, ?2, ?3)")?;
+    for ((map, room), dir) in &s.misfits {
+        st.execute(params![map, room, dir])?;
+    }
+    Ok(())
 }
 
 fn insert_simple(tx: &Transaction, table: &str, recs: &[Rec]) -> Result<u64, Error> {
@@ -730,7 +818,11 @@ pub fn build(export: &Path, megamud: Option<&Path>, out: &Path) -> Result<BuildR
         meta.push((format!("source.{src}.file_sha256"), sha));
         let recs = read_table(export, src)?;
         if dst == "rooms" {
-            report.exits = insert_rooms(&tx, &recs, &mut graph)?;
+            let mut placing = Vec::with_capacity(recs.len());
+            report.exits = insert_rooms(&tx, &recs, &mut graph, &mut placing)?;
+            let placed = sheets::place_rooms(&placing);
+            insert_places(&tx, &placed)?;
+            report.map = MapReport::of(&placed, report.exits);
         } else {
             report.shop_stock += insert_simple(&tx, dst, &recs)?;
         }
