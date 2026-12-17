@@ -1455,6 +1455,57 @@ hit and miss costs it, and its damage per mana is the hits' damage over that. Ev
 the round's damage, of every hit's damage and of each attack's hits is counted too, for
 histograms.
 
+**Whose strike, chains, weapons' spells, shields and elements** (C-159,
+`docs/plan/12-combat-numbers.md`, `docs/kb/spells.md` "Damage lines a client must
+attribute"). Many spells' caster's line names nobody and is, letter for letter, the room's
+line (`Forked lightning streaks out and fries orc for 31 damage!`): the parser reads it as a
+strike that lists every spell printing it, and the numbers settle whose it was from the lines
+before. A strike is the character's when, since the last line of somebody else's act (a
+monster's blow or spell on anyone, another player's blow, cast or spell's start, a party
+member's opening or weave) and within the round (2.5 s), the character has had one of:
+
+- its own starting line of one of the strike's spells (`You raise your hands and utter a word
+  of power!`); the start counts only for a spell on its `spells` screen (with no screen yet, a
+  class spell of the pack), so a monster's or an item's start, or a druid's in the room, is
+  somebody else's act; for a spell with no starting line, its own `cast` of it in the last
+  10 s;
+- its own hit while it wields a weapon whose on-hit spell (Auto Use 114, then One Time Cast 43)
+  is one of them;
+- a strike already taken as its own whose spell chains (ability 151) to one of them;
+- for a strike whose text is also a damage shield's (`%s is scorched for %d damage!` is
+  sunsword's and a shield's), a blow that landed on it: that is its shield answering.
+
+The chain is tried first, then the start (of two spells that fit, the one on the screen), then
+the weapon, then the shield. Otherwise the strike is not the character's and changes none of
+its numbers; it is somebody else's act in turn. A party member of ours counts its own strikes
+on its own session's numbers; nothing moves between sessions.
+
+- **A cast and its lines.** A spell's row counts `casts` (the uses that did damage, its `hits`)
+  and `lines` (its damage lines). A plain spell's every line is a cast (meteor swarm four times
+  a round is four). A chain's first spell is the cast; the strikes of the spells it chains to
+  are lines of that cast, in the starter's row with their own elements, never rows of their
+  own: elemental fury a round is one cast, four lines (two if the monster dies on the second
+  link). Mana is the screen's (else the record's) per cast, and each link's record cost per
+  link line.
+- **Sources.** A weapon's spell is a `proc` row, `<weapon>: <spell>`: no mana, no tries beyond
+  its lines, and not in the `cast` damage row (its kill is a spell kill all the same). A
+  damage shield's line (`The collar spikes stab orc for 9 damage!`, or a shared text as above)
+  is a `shield` row; its kill is no spell kill.
+- **Element.** Each own spell line's damage is kept by its spell's element, on its row, on the
+  monster it hit, and in the character's total (none, 4, is not sent).
+- **Area.** An area cast is one cast and one line with the amount seen; the row also keeps the
+  monsters in the room at each cast (the session's presence), so the page can show an "about"
+  figure that no total includes.
+- **Taken.** A monster's spell on the character with an amount (`A tower of flame engulfs you
+  for 14 damage!`) is damage taken: in `taken` apart from the blows, by element (its spell's,
+  or that of every spell printing the text when they agree), and from the caster it names or
+  else the monster the character fought or was hit by last.
+- Fight counts an area spell's casts (its limit, C-105) from the same attribution: the casts
+  of the area spell the numbers took as the character's; a strike of the attack spell counts
+  towards a spell fight's casts too.
+- A pack without spell records counts no strike, as before, and says so once. A tally saved
+  before loads as it was: the new fields start empty.
+
 **Blows taken and each monster** (C-124): every monster blow at the character counts as a hit
 (with its damage), a miss, a dodge, or deflected (the armour took it all: the monster's
 defence text, `ATK_NODAMAGE`, LJNCOMBT.C:3738). Each kind of monster the character fights is

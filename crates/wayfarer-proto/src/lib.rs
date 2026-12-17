@@ -422,6 +422,18 @@ pub struct CombatStats {
     /// Each kind of monster fought (C-124), by name.
     #[serde(default)]
     pub monsters: Vec<FoeRow>,
+    /// The character's damage by element (C-159): its spells', its weapons' spells' and its
+    /// shields' lines whose spell has an element (none is left out), most first.
+    #[serde(default)]
+    pub elements: Vec<ElementDamage>,
+}
+
+/// Damage of one element (C-159): `element` is the spell record's (0 cold, 1 fire, 2 stone,
+/// 3 lightning, 5 water, 6 poison; 4, none, is never sent).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ElementDamage {
+    pub element: u8,
+    pub damage: i64,
 }
 
 /// Monster blows at the character (C-124), in [`CombatStats`].
@@ -439,6 +451,15 @@ pub struct TakenRow {
     pub min: i64,
     pub max: i64,
     pub avg_tenths: i64,
+    /// Monsters' spells on the character with an amount (C-159), not counted in the blows:
+    /// how many and their damage.
+    #[serde(default)]
+    pub spell_hits: u64,
+    #[serde(default)]
+    pub spell_damage: i64,
+    /// The spells' damage by element, those with one.
+    #[serde(default)]
+    pub elements: Vec<ElementDamage>,
 }
 
 /// One kind of monster the character fought (C-124), in [`CombatStats`].
@@ -454,10 +475,14 @@ pub struct FoeRow {
     pub rounds: u64,
     /// The character's damage to it.
     pub dealt: i64,
-    /// Its damage to the character, its blows at it and the hits among them.
+    /// Its damage to the character (blows and spells), its blows at it and the hits among
+    /// them.
     pub taken: i64,
     pub blows: u64,
     pub hits: u64,
+    /// The character's damage to it by element (C-159): where a resistance shows.
+    #[serde(default)]
+    pub elements: Vec<ElementDamage>,
 }
 
 /// The time a `combat_detail` covers (C-125).
@@ -512,9 +537,10 @@ pub struct CombatDetail {
 /// the page: `tries` is `hits + misses + glances + resisted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AttackRow {
-    /// `swing`, `backstab` or `cast`.
+    /// `swing`, `backstab`, `cast`, `proc` (a weapon's spell on a hit, C-159) or `shield` (a
+    /// damage shield answering a blow).
     pub kind: String,
-    /// The spell's name, for a cast.
+    /// The spell's name, for a cast; `<item>: <spell>` for a proc.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub name: Option<String>,
@@ -537,6 +563,21 @@ pub struct AttackRow {
     pub mana: u64,
     /// Damage per mana spent, in hundredths; 0 without mana.
     pub per_mana_hundredths: i64,
+    /// A cast's or a proc's uses that did damage and its damage lines (C-159): the same for a
+    /// plain spell (meteor swarm four times a round is four of each); a chain (elemental fury)
+    /// is one cast and a line per link. 0 for blows and shields.
+    #[serde(default)]
+    pub casts: u64,
+    #[serde(default)]
+    pub lines: u64,
+    /// The damage by element, those with one (none is left out): empty when all was none.
+    #[serde(default)]
+    pub elements: Vec<ElementDamage>,
+    /// An area spell's: the monsters in the room at each cast, summed. Its line shows the
+    /// first monster's amount only, so `about` = average × `area_seen` / `casts` is an
+    /// estimate, never put in a total.
+    #[serde(default)]
+    pub area_seen: u64,
 }
 
 /// One kind of damage in [`CombatStats`].

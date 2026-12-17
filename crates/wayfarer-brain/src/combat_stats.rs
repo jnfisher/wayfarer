@@ -6,12 +6,14 @@
 //! until the player resets them; the [`Ledger`](crate::stats::Ledger) keeps them in the store.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use wayfarer_parse::typed::{Blow, GameEvent};
-use wayfarer_proto::{AttackRow, CombatStats, DamageRow, FoeRow, HistRow, TakenRow};
+use wayfarer_proto::{AttackRow, CombatStats, DamageRow, ElementDamage, FoeRow, HistRow, TakenRow};
+use wayfarer_world::{ELEMENT_NONE, Strikes};
 
 /// A round's own lines arrive together, and rounds are 5 s apart (`kb/combat.md` "The round");
 /// a line this long after the round's first starts the next.
@@ -87,6 +89,39 @@ fn per_mille(n: u64, of: u64) -> u32 {
         .map_or(0, |v| u32::try_from(v).unwrap_or(u32::MAX))
 }
 
+/// Damage by element (C-159), by the spell record's element number.
+pub type Elements = BTreeMap<i64, i64>;
+
+fn add_element(e: &mut Elements, element: i64, damage: i64) {
+    if damage != 0 {
+        *e.entry(element).or_default() += damage;
+    }
+}
+
+/// What came since `old`.
+fn elements_minus(new: &Elements, old: &Elements) -> Elements {
+    new.iter()
+        .map(|(k, d)| (*k, d - old.get(k).copied().unwrap_or(0)))
+        .filter(|(_, d)| *d != 0)
+        .collect()
+}
+
+/// For the wire: those with an element, most damage first.
+fn element_rows(e: &Elements) -> Vec<ElementDamage> {
+    let mut rows: Vec<ElementDamage> = e
+        .iter()
+        .filter(|(k, d)| **k != ELEMENT_NONE && **d != 0)
+        .filter_map(|(k, d)| {
+            Some(ElementDamage {
+                element: u8::try_from(*k).ok()?,
+                damage: *d,
+            })
+        })
+        .collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.damage));
+    rows
+}
+
 /// How often each amount of damage came (C-123): every value kept, so the page can bin them as
 /// it likes. Damage is a few hundred values at most.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,9 +170,19 @@ pub struct Attack {
     pub damage: Damage,
     #[serde(default)]
     pub hist: Hist,
-    /// A cast's mana, from the `spells` screen; 0 for a blow or a spell not on it.
+    /// A cast's mana, from the `spells` screen (else the spell's record); 0 for a blow, a
+    /// weapon's spell or a shield.
     #[serde(default)]
     pub mana: i64,
+    /// A chain's links' mana (C-159): each link costs its own, so it is added per line.
+    #[serde(default)]
+    pub link_mana: i64,
+    /// The damage by element (C-159).
+    #[serde(default)]
+    pub elements: Elements,
+    /// An area spell's monsters in the room at each cast, summed (C-159).
+    #[serde(default)]
+    pub area_seen: u64,
 }
 
 impl Attack {
@@ -153,6 +198,9 @@ impl Attack {
             damage: self.damage.minus(&old.damage, Some(&hist)),
             hist,
             mana: self.mana,
+            link_mana: self.link_mana - old.link_mana,
+            elements: elements_minus(&self.elements, &old.elements),
+            area_seen: self.area_seen.saturating_sub(old.area_seen),
         }
     }
 
@@ -169,6 +217,12 @@ impl Attack {
         self.hist.add(damage);
     }
 
+    /// A chain's next link: a damage line of the cast that started it, no cast of its own.
+    fn line(&mut self, damage: i64) {
+        self.damage.add(damage);
+        self.hist.add(damage);
+    }
+
     fn miss(&mut self, dodged: bool) {
         self.misses += 1;
         if dodged {
@@ -177,13 +231,13 @@ impl Attack {
     }
 
     fn row(&self, key: &str) -> AttackRow {
-        let (kind, name) = match key.strip_prefix(CAST_KEY) {
-            Some(name) => ("cast", Some(name.to_owned())),
-            None => (key, None),
-        };
+        let (kind, name) = split_key(key);
         let d = self.damage.row(kind, 0);
-        // Casts cost mana, hits and resists alike; a failed cast costs it too.
-        let mana = u64::try_from(self.mana.max(0)).unwrap_or(0) * (self.hits + self.resisted);
+        // Casts cost mana, hits and resists alike; a failed cast costs it too; a chain's links
+        // each their own.
+        let mana = u64::try_from(self.mana.max(0)).unwrap_or(0) * (self.hits + self.resisted)
+            + u64::try_from(self.link_mana.max(0)).unwrap_or(0);
+        let spell = matches!(kind, "cast" | "proc");
         AttackRow {
             kind: kind.to_owned(),
             name,
@@ -202,7 +256,22 @@ impl Attack {
                 .ok()
                 .filter(|m| *m > 0)
                 .map_or(0, |m| self.damage.sum * 100 / m),
+            casts: if spell { self.hits } else { 0 },
+            lines: if spell { self.damage.count } else { 0 },
+            elements: element_rows(&self.elements),
+            area_seen: self.area_seen,
         }
+    }
+}
+
+/// An attack's kind and name from its key in [`Tally::attacks`].
+fn split_key(key: &str) -> (&str, Option<String>) {
+    if let Some(name) = key.strip_prefix(CAST_KEY) {
+        ("cast", Some(name.to_owned()))
+    } else if let Some(name) = key.strip_prefix(PROC_KEY) {
+        ("proc", Some(name.to_owned()))
+    } else {
+        (key, None)
     }
 }
 
@@ -211,6 +280,9 @@ impl Attack {
 pub const SWING_KEY: &str = "swing";
 pub const BACKSTAB_KEY: &str = "backstab";
 pub const CAST_KEY: &str = "cast:";
+/// A weapon's spell on a hit (C-159): `proc:` and `<item>: <spell>`; a damage shield's lines.
+pub const PROC_KEY: &str = "proc:";
+pub const SHIELD_KEY: &str = "shield";
 
 /// A spell on the character's `spells` screen, for the casts it sends (C-123).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,6 +306,12 @@ pub struct Taken {
     pub damage: Damage,
     #[serde(default)]
     pub hist: Hist,
+    /// Monsters' spells on the character with an amount (C-159), apart from the blows.
+    #[serde(default)]
+    pub spells: Damage,
+    /// Those spells' damage by element.
+    #[serde(default)]
+    pub elements: Elements,
 }
 
 impl Taken {
@@ -246,7 +324,14 @@ impl Taken {
             deflected: self.deflected.saturating_sub(old.deflected),
             damage: self.damage.minus(&old.damage, Some(&hist)),
             hist,
+            spells: self.spells.minus(&old.spells, None),
+            elements: elements_minus(&self.elements, &old.elements),
         }
+    }
+
+    fn spell(&mut self, damage: i64, element: i64) {
+        self.spells.add(damage);
+        add_element(&mut self.elements, element, damage);
     }
 
     fn blow(&mut self, b: Blow) {
@@ -277,6 +362,9 @@ impl Taken {
             min: d.min,
             max: d.max,
             avg_tenths: d.avg_tenths,
+            spell_hits: self.spells.count,
+            spell_damage: self.spells.sum,
+            elements: element_rows(&self.elements),
         }
     }
 }
@@ -292,8 +380,11 @@ pub struct Foe {
     pub rounds: u64,
     /// The character's damage to it.
     pub dealt: i64,
-    /// Its blows at the character.
+    /// Its blows and spells at the character.
     pub taken: Taken,
+    /// The character's damage to it by element (C-159).
+    #[serde(default)]
+    pub elements: Elements,
 }
 
 /// How long after a death its exp line may come.
@@ -365,10 +456,32 @@ pub struct Tally {
     /// Each kind of monster fought (C-124), by name without adjectives, lower case.
     #[serde(default)]
     pub foes: BTreeMap<String, Foe>,
+    /// The character's damage by element (C-159).
+    #[serde(default)]
+    pub elements: Elements,
     /// The character's last own line was a spell (a cast or a weave): a death now is a spell
     /// kill. Not kept.
     #[serde(skip)]
     last_spell: bool,
+}
+
+/// Somebody else's act (C-159): a monster's blow or spell, another player's blow, cast or
+/// spell's start, a party member's opening or weave. A strike after it is not the
+/// character's. (A strike nobody owns is settled where it is read.)
+fn is_others_act(ev: &GameEvent) -> bool {
+    match ev {
+        GameEvent::AttackedBy { .. } => true,
+        GameEvent::Opening { who: Some(_), .. } | GameEvent::Weave { who: Some(_), .. } => true,
+        GameEvent::Other(e) => {
+            e.name.starts_with("other_")
+                || e.name.starts_with("mon_")
+                || matches!(
+                    e.name.as_str(),
+                    "spell_cast_room" | "spell_cast_on_you" | "spell_start_other" | "shield_room"
+                )
+        }
+        _ => false,
+    }
 }
 
 /// Normal hits on a monster with no weave into it, from a weaver who has woven elsewhere,
@@ -439,11 +552,15 @@ impl Tally {
                         rounds: sub(f.rounds, o.rounds),
                         dealt: f.dealt - o.dealt,
                         taken: f.taken.minus(&o.taken),
+                        elements: elements_minus(&f.elements, &o.elements),
                     };
                     (k.clone(), foe)
                 })
-                .filter(|(_, f)| f.kills + f.rounds + f.taken.blows() > 0 || f.dealt != 0)
+                .filter(|(_, f)| {
+                    f.kills + f.rounds + f.taken.blows() + f.taken.spells.count > 0 || f.dealt != 0
+                })
                 .collect(),
+            elements: elements_minus(&self.elements, &old.elements),
             last_spell: false,
         }
     }
@@ -457,10 +574,8 @@ impl Tally {
             self.taken.hist.row("taken", None),
         ];
         for (k, a) in &self.attacks {
-            match k.strip_prefix(CAST_KEY) {
-                Some(name) => rows.push(a.hist.row("cast", Some(name))),
-                None => rows.push(a.hist.row(k, None)),
-            }
+            let (kind, name) = split_key(k);
+            rows.push(a.hist.row(kind, name.as_deref()));
         }
         rows.retain(|r| !r.values.is_empty());
         rows
@@ -486,6 +601,8 @@ impl Tally {
             && self.kills == 0
             && self.flees == 0
             && self.taken.blows() == 0
+            && self.taken.spells.count == 0
+            && self.attacks.values().all(|a| a.tries() == 0)
     }
 }
 
@@ -513,6 +630,58 @@ pub struct CombatTally {
     fought: BTreeMap<String, Instant>,
     /// The monster that died last in the character's fight, for the exp after it.
     last_kill: Option<(String, Instant)>,
+    /// The pack's spells that strike and its weapons' spells (C-159); `None` until known.
+    strikes: Option<Arc<Strikes>>,
+    /// A pack with no spell records was said once.
+    strikes_said: bool,
+    /// The weapon in the character's hand, by name.
+    wielded: Option<String>,
+    /// The monsters in the room before the line: an area cast's `area_seen`.
+    present: u64,
+    /// What the character started lately, for whose a strike is (C-159).
+    whose: Whose,
+    /// The line just seen was one of the character's own spell lines: its damage and element,
+    /// for the monster it names.
+    own_line: Option<(i64, i64)>,
+    /// A cast of the character's the line just seen was, for the fight (C-159): the spell,
+    /// and whether the line was a strike (that names no caster).
+    cast_seen: Option<(String, bool)>,
+    /// The monster the character fought or was hit by last: whose spell a "You are engulfed
+    /// in flames" is.
+    last_foe: Option<String>,
+}
+
+/// What the character started since the last line that was somebody else's act, each until
+/// the round is over (C-159, docs/brain.md "Whose strike").
+#[derive(Debug, Default)]
+struct Whose {
+    /// Spells it started, by a starting line or its own command (lower case).
+    started: Option<(Vec<String>, Instant)>,
+    /// Its hit with a weapon that casts: the weapon's name and its spell.
+    hit: Option<(String, String, Instant)>,
+    /// A chain of its own under way: the row it counts in, and the next link's spell.
+    chain: Option<(String, String, Instant)>,
+    /// A blow that landed on it: a damage shield answers it.
+    struck: Option<Instant>,
+}
+
+impl Whose {
+    fn clear(&mut self) {
+        let struck = self.struck.take();
+        *self = Whose::default();
+        self.struck = struck;
+    }
+}
+
+/// How the character's own strike came about.
+enum Source {
+    /// A cast of this spell.
+    Cast(String),
+    /// The next link of the chain counted under this row: its spell.
+    Link(String, String),
+    /// The wielded weapon's spell: the weapon, the spell.
+    Proc(String, String),
+    Shield,
 }
 
 impl CombatTally {
@@ -544,7 +713,11 @@ impl CombatTally {
     /// The attack a cast of `spell` counts in, with the spell's mana when it is known.
     fn cast_attack(&mut self, spell: &str) -> &mut Attack {
         let name = spell.trim().to_lowercase();
-        let mana = self.spell_by_name(&name).map_or(0, |s| s.mana);
+        // The `spells` screen's cost, else a class spell's record's.
+        let mana = self.spell_by_name(&name).map_or_else(
+            || self.fact(&name).filter(|f| f.class).map_or(0, |f| f.mana),
+            |s| s.mana,
+        );
         let a = self
             .tally
             .attacks
@@ -602,7 +775,46 @@ impl CombatTally {
         self.cast_sent = None;
         self.fought.clear();
         self.last_kill = None;
+        self.whose = Whose::default();
         self.dirty = true;
+    }
+
+    /// The pack's spells that strike (C-159). A pack without them counts strikes as before
+    /// (not at all), and says so once.
+    pub fn know_strikes(&mut self, strikes: &Arc<Strikes>) {
+        if self
+            .strikes
+            .as_ref()
+            .is_some_and(|s| Arc::ptr_eq(s, strikes))
+        {
+            return;
+        }
+        if strikes.is_empty() && !self.strikes_said {
+            self.strikes_said = true;
+            tracing::warn!(
+                "the world pack has no spell records: spell strikes that name no caster are \
+                 not counted; rebuild the pack (docs/server.md)"
+            );
+        }
+        self.strikes = Some(strikes.clone());
+    }
+
+    /// The weapon in the character's hand now, by name.
+    pub fn wield(&mut self, weapon: Option<&str>) {
+        if self.wielded.as_deref() != weapon {
+            self.wielded = weapon.map(str::to_owned);
+        }
+    }
+
+    /// The monsters in the room now (before the line about to be seen).
+    pub fn present(&mut self, monsters: usize) {
+        self.present = u64::try_from(monsters).unwrap_or(0);
+    }
+
+    /// A cast of the character's the last line was (C-159): the spell's name, and whether the
+    /// line was a strike. The fight counts an area spell's casts by it.
+    pub fn take_cast(&mut self) -> Option<(String, bool)> {
+        self.cast_seen.take()
     }
 
     /// When the round in progress is over.
@@ -641,8 +853,201 @@ impl CombatTally {
         self.dirty = true;
     }
 
+    /// What the pack says of the spell `name`.
+    fn fact(&self, name: &str) -> Option<wayfarer_world::StrikeSpell> {
+        self.strikes.as_ref().and_then(|s| s.spell(name)).cloned()
+    }
+
+    /// Whether the character could have started the spell `name`: one on its `spells` screen,
+    /// else a class spell (a monster's or an item's starting line is not its own); anything,
+    /// with nothing known.
+    fn could_cast(&self, name: &str) -> bool {
+        if !self.spells.is_empty() {
+            return self.spell_by_name(name).is_some();
+        }
+        match &self.strikes {
+            Some(s) if !s.is_empty() => s.spell(name).is_some_and(|f| f.class),
+            _ => true,
+        }
+    }
+
+    /// The wielded weapon's spell after the character's hit, while the round lasts.
+    fn live_hit(&self, now: Instant) -> Option<(String, String)> {
+        self.whose
+            .hit
+            .as_ref()
+            .filter(|(_, _, until)| *until > now)
+            .map(|(w, p, _)| (w.clone(), p.clone()))
+    }
+
+    /// Whose a strike naming `spells` is (C-159): the character's when it continues its
+    /// chain, follows its start of one of the spells, follows its hit with a weapon that casts
+    /// one, or (a shield's text) follows a blow that landed on it. `None`: somebody else's.
+    fn whose_strike(&self, spells: &[String], now: Instant) -> Option<Source> {
+        let names: Vec<String> = spells.iter().map(|s| s.trim().to_lowercase()).collect();
+        if let Some((key, next, until)) = &self.whose.chain
+            && *until > now
+            && names.contains(next)
+        {
+            return Some(Source::Link(key.clone(), next.clone()));
+        }
+        if let Some((started, until)) = &self.whose.started
+            && *until > now
+        {
+            let fits: Vec<&String> = names.iter().filter(|n| started.contains(n)).collect();
+            // Of two that fit, the one the character knows.
+            if let Some(pick) = fits
+                .iter()
+                .find(|n| self.spell_by_name(n).is_some())
+                .or(fits.first())
+            {
+                return Some(Source::Cast((*pick).clone()));
+            }
+        }
+        if let Some((weapon, spell)) = self.live_hit(now)
+            && names.contains(&spell)
+        {
+            return Some(Source::Proc(weapon, spell));
+        }
+        if self.whose.struck.is_some_and(|until| until > now)
+            && names
+                .iter()
+                .any(|n| self.fact(n).is_some_and(|f| f.shield_text))
+        {
+            return Some(Source::Shield);
+        }
+        None
+    }
+
+    /// The character's spell lines (C-159): its cast, a strike, a starting line, its shield's
+    /// line. Whether `ev` was one.
+    fn spell_event(&mut self, ev: &GameEvent, now: Instant) -> bool {
+        match ev {
+            GameEvent::SpellStart { spells } => {
+                let ours: Vec<String> = spells
+                    .iter()
+                    .map(|s| s.trim().to_lowercase())
+                    .filter(|s| self.could_cast(s))
+                    .collect();
+                if ours.is_empty() {
+                    // A monster's or an item's start: somebody else's act.
+                    self.whose.clear();
+                } else {
+                    self.whose.started = Some((ours, now + ROUND_SPAN));
+                    self.whose.chain = None;
+                }
+            }
+            GameEvent::SpellCast { spell, damage, .. } => {
+                self.cast_sent = None;
+                let name = spell.trim().to_lowercase();
+                // The weapon's own spell after its hit, when it is no spell the character
+                // casts itself.
+                let source = match self.live_hit(now) {
+                    Some((weapon, proc)) if proc == name && self.spell_by_name(&name).is_none() => {
+                        Source::Proc(weapon, proc)
+                    }
+                    _ => Source::Cast(name),
+                };
+                self.own(source, *damage, false, now);
+            }
+            GameEvent::SpellStrike { spells, damage, .. } => match self.whose_strike(spells, now) {
+                Some(source) => self.own(source, *damage, true, now),
+                None => self.whose.clear(),
+            },
+            GameEvent::ShieldHit { damage, .. } => self.own(Source::Shield, *damage, false, now),
+            _ => return false,
+        }
+        true
+    }
+
+    /// One of the character's own spell lines, with its damage, from `source`.
+    fn own(&mut self, source: Source, damage: i64, strike: bool, now: Instant) {
+        let until = now + ROUND_SPAN;
+        // The element, whether the line is a cast's (the `cast` damage row), whether a kill by
+        // it is a spell kill.
+        let (element, cast, spell) = match source {
+            Source::Cast(name) => {
+                let f = self.fact(&name);
+                let element = f.as_ref().map_or(ELEMENT_NONE, |f| f.element);
+                let present = self.present;
+                let a = self.cast_attack(&name);
+                a.hit(damage, false);
+                add_element(&mut a.elements, element, damage);
+                if f.as_ref().is_some_and(|f| f.area) {
+                    a.area_seen += present;
+                }
+                self.whose.chain = f
+                    .and_then(|f| f.chain)
+                    .map(|next| (format!("{CAST_KEY}{name}"), next.to_lowercase(), until));
+                self.cast_seen = Some((name, strike));
+                (element, true, true)
+            }
+            Source::Link(key, link) => {
+                let f = self.fact(&link);
+                let element = f.as_ref().map_or(ELEMENT_NONE, |f| f.element);
+                let a = self.tally.attacks.entry(key.clone()).or_default();
+                a.line(damage);
+                a.link_mana += f.as_ref().map_or(0, |f| f.mana);
+                add_element(&mut a.elements, element, damage);
+                self.whose.chain = f
+                    .and_then(|f| f.chain)
+                    .map(|next| (key, next.to_lowercase(), until));
+                (element, true, true)
+            }
+            Source::Proc(weapon, proc) => {
+                let element = self.fact(&proc).map_or(ELEMENT_NONE, |f| f.element);
+                let a = self
+                    .tally
+                    .attacks
+                    .entry(format!("{PROC_KEY}{weapon}: {proc}"))
+                    .or_default();
+                a.hit(damage, false);
+                add_element(&mut a.elements, element, damage);
+                (element, false, true)
+            }
+            Source::Shield => {
+                let a = self.tally.attacks.entry(SHIELD_KEY.to_owned()).or_default();
+                a.hit(damage, false);
+                (ELEMENT_NONE, false, false)
+            }
+        };
+        let t = &mut self.tally;
+        // A shield's sting is no spell of the character's: a kill by it is not a spell kill.
+        t.last_spell = spell;
+        t.all_hist.add(damage);
+        if cast {
+            t.cast.add(damage);
+        }
+        add_element(&mut t.elements, element, damage);
+        self.own_line = Some((damage, element));
+        self.in_round(damage, now);
+    }
+
     /// A game event the character saw.
     pub fn event(&mut self, ev: &GameEvent, in_combat: bool, now: Instant) {
+        self.own_line = None;
+        self.cast_seen = None;
+        if self.spell_event(ev, now) {
+            return;
+        }
+        if is_others_act(ev) {
+            self.whose.clear();
+        }
+        match ev {
+            GameEvent::AttackedBy {
+                blow: Some(Blow::Hit(_)),
+                ..
+            } => self.whose.struck = Some(now + ROUND_SPAN),
+            // A hit with a weapon that casts: its spell's line may follow.
+            GameEvent::YouHit { .. } => {
+                let proc = self.wielded.as_ref().and_then(|w| {
+                    let spell = self.strikes.as_ref()?.weapon_spell(w)?;
+                    Some((w.clone(), spell.to_lowercase()))
+                });
+                self.whose.hit = proc.map(|(w, p)| (w, p, now + ROUND_SPAN));
+            }
+            _ => {}
+        }
         self.attack_event(ev, in_combat, now);
         let t = &mut self.tally;
         match ev {
@@ -681,12 +1086,6 @@ impl CombatTally {
                 t.last_spell = false;
                 t.glances += 1;
                 self.in_round(0, now);
-            }
-            GameEvent::SpellCast { damage, .. } => {
-                t.last_spell = true;
-                t.all_hist.add(*damage);
-                t.cast.add(*damage);
-                self.in_round(*damage, now);
             }
             // The character's own opening (1.20): damage on top of the hit before it, in the
             // round, but no blow and no crit of its own.
@@ -762,10 +1161,6 @@ impl CombatTally {
                     .or_default()
                     .glances += 1;
             }
-            GameEvent::SpellCast { spell, damage, .. } => {
-                self.cast_sent = None;
-                self.cast_attack(spell).hit(*damage, false);
-            }
             GameEvent::CastFailed { spell } if in_combat => {
                 self.cast_sent = None;
                 // Only an attack spell's failure is a miss: a heal's or a blessing's is not.
@@ -792,18 +1187,60 @@ impl CombatTally {
     /// and casts at it, its blows at the character, its death in the character's fight and the
     /// exp after.
     pub fn foe_event(&mut self, ev: &GameEvent, foe: Option<&str>, now: Instant) {
-        let dealt = match ev {
-            GameEvent::YouHit { damage, .. } | GameEvent::SpellCast { damage, .. } => Some(*damage),
-            GameEvent::YouMiss { .. } | GameEvent::SwingGlanced { .. } => Some(0),
-            _ => None,
+        // A spell line of the character's own (C-159) carries its element.
+        let (dealt, element) = match ev {
+            GameEvent::YouHit { damage, .. } => (Some(*damage), ELEMENT_NONE),
+            GameEvent::YouMiss { .. } | GameEvent::SwingGlanced { .. } => (Some(0), ELEMENT_NONE),
+            _ => self
+                .own_line
+                .map_or((None, ELEMENT_NONE), |(d, e)| (Some(d), e)),
         };
+        if let Some(foe) = foe
+            && (dealt.is_some() || matches!(ev, GameEvent::AttackedBy { .. }))
+        {
+            self.last_foe = Some(foe.to_owned());
+        }
         match (ev, foe) {
             (_, Some(foe)) if dealt.is_some() => {
                 self.fought.insert(foe.to_owned(), now);
                 if let Some(r) = &mut self.round {
                     r.foes.insert(foe.to_owned());
                 }
-                self.tally.foes.entry(foe.to_owned()).or_default().dealt += dealt.unwrap_or(0);
+                let f = self.tally.foes.entry(foe.to_owned()).or_default();
+                f.dealt += dealt.unwrap_or(0);
+                add_element(&mut f.elements, element, dealt.unwrap_or(0));
+                self.dirty = true;
+            }
+            // A monster's spell on the character with an amount (C-159): damage taken from the
+            // caster it names, else from the monster it fights.
+            (GameEvent::Other(e), _) if e.name == "spell_cast_on_you" => {
+                let Some(d) = e.text("dmg").and_then(|d| d.trim().parse::<i64>().ok()) else {
+                    return;
+                };
+                // The spell it names, else every spell that prints the text.
+                let element = match &self.strikes {
+                    Some(s) => e
+                        .text("spell")
+                        .and_then(|n| s.spell(n))
+                        .map(|f| f.element)
+                        .or_else(|| {
+                            e.field("msgnum")
+                                .and_then(|v| v.as_int())
+                                .map(|n| s.message_element(n))
+                        })
+                        .unwrap_or(ELEMENT_NONE),
+                    None => ELEMENT_NONE,
+                };
+                self.tally.taken.spell(d, element);
+                let from = foe.map(str::to_owned).or_else(|| self.last_foe.clone());
+                if let Some(from) = from {
+                    self.tally
+                        .foes
+                        .entry(from)
+                        .or_default()
+                        .taken
+                        .spell(d, element);
+                }
                 self.dirty = true;
             }
             (
@@ -869,7 +1306,8 @@ impl CombatTally {
     }
 
     /// A line went to the game, the bot's or typed: a backstab try counts.
-    /// Its first blow is the backstab; an attack spell's cast waits for its outcome.
+    /// Its first blow is the backstab; an attack spell's cast waits for its outcome; a spell
+    /// that prints no starting line is started by the command (C-159).
     pub fn sent(&mut self, line: &str, now: Instant) {
         match crate::commands::classify(line).cmd {
             Some(crate::commands::Cmd::Backstab) => {
@@ -879,6 +1317,16 @@ impl CombatTally {
             }
             Some(crate::commands::Cmd::Cast) => {
                 let short = line.split_whitespace().nth(1).unwrap_or("");
+                if let Some(name) = self
+                    .spells
+                    .iter()
+                    .find(|s| s.short.eq_ignore_ascii_case(short))
+                    .map(|s| s.name.to_lowercase())
+                    && self.fact(&name).is_some_and(|f| !f.start)
+                {
+                    self.whose.started = Some((vec![name], now + OUTCOME_WAIT));
+                    self.whose.chain = None;
+                }
                 if let Some(s) = self
                     .spells
                     .iter()
@@ -952,6 +1400,15 @@ impl CombatTally {
                 .map(|(k, d)| d.row(k, t.hit.count + t.crit.count)),
         )
         .collect();
+        // A chain's links are lines, not casts (C-159): the casts are the cast rows' own,
+        // where a tally has them.
+        let casts: u64 = t
+            .attacks
+            .iter()
+            .filter(|(k, _)| k.starts_with(CAST_KEY))
+            .map(|(_, a)| a.hits)
+            .sum();
+        let casts = if casts > 0 { casts } else { t.cast.count };
         Some(CombatStats {
             since: crate::stats::rfc3339_at(t.since),
             swings,
@@ -964,7 +1421,7 @@ impl CombatTally {
             backstab_tries: t.backstab_tries,
             backstab_crits: t.backstab_crits,
             cast_misses: t.cast_misses,
-            cast_accuracy_per_mille: per_mille(t.cast.count, t.cast.count + t.cast_misses),
+            cast_accuracy_per_mille: per_mille(casts, casts + t.cast_misses),
             round: (t.round.count > 0).then(|| t.round.row("round", 0)),
             kills: t.kills,
             flees: t.flees,
@@ -975,7 +1432,7 @@ impl CombatTally {
             intercepts: t.intercepts,
             no_weave: Self::no_weave(t),
             attacks: Self::attack_rows(t),
-            taken: (t.taken.blows() > 0).then(|| t.taken.row()),
+            taken: (t.taken.blows() + t.taken.spells.count > 0).then(|| t.taken.row()),
             monsters: t
                 .foes
                 .iter()
@@ -985,25 +1442,31 @@ impl CombatTally {
                     exp: f.exp,
                     rounds: f.rounds,
                     dealt: f.dealt,
-                    taken: f.taken.damage.sum,
+                    taken: f.taken.damage.sum + f.taken.spells.sum,
                     blows: f.taken.blows(),
                     hits: f.taken.hits,
+                    elements: element_rows(&f.elements),
                 })
                 .collect(),
+            elements: element_rows(&t.elements),
         })
     }
 
-    /// The attacks tried at all: the swing, the backstab, then the spells by name.
+    /// The attacks tried at all: the swing, the backstab, the spells by name, the weapons'
+    /// spells, then the shield.
     fn attack_rows(t: &Tally) -> Vec<AttackRow> {
         let a = &t.attacks;
+        let keyed = |prefix: &'static str| {
+            a.iter()
+                .filter(move |(k, _)| k.starts_with(prefix))
+                .map(|(k, x)| (k.as_str(), x))
+        };
         [SWING_KEY, BACKSTAB_KEY]
             .into_iter()
             .filter_map(|k| a.get(k).map(|x| (k, x)))
-            .chain(
-                a.iter()
-                    .filter(|(k, _)| k.starts_with(CAST_KEY))
-                    .map(|(k, x)| (k.as_str(), x)),
-            )
+            .chain(keyed(CAST_KEY))
+            .chain(keyed(PROC_KEY))
+            .chain(a.get(SHIELD_KEY).map(|x| (SHIELD_KEY, x)))
             .filter(|(_, x)| x.tries() > 0)
             .map(|(k, x)| x.row(k))
             .collect()
