@@ -12,7 +12,7 @@
   import { HELP_KEY } from "./lib/keys";
   import { TERM_COLS, TERM_ROWS, fitFontSize, fitZoomedFontSize } from "./lib/layout";
   import type { TerminalSinks } from "./lib/sinks";
-  import { FONT_FAMILY, FONT_NAME, VGA_THEME } from "./lib/theme";
+  import { FONT_FAMILY, FONT_NAME, onThemeChange, terminalTheme } from "./lib/theme";
   import type { SpellPlan } from "./lib/spells";
   import { planRow, planTotals } from "./lib/spells";
   import { chipFor, chipMenu, followerErrands, followingName, leavesFirst, partySessions, type Names } from "./lib/parties";
@@ -118,6 +118,10 @@
     let disposed = false;
     let observer: ResizeObserver | undefined;
     let detach: (() => void) | undefined;
+    // The terminal's colours follow the theme at once (the sixteen are the theme's).
+    const unTheme = onThemeChange(() => {
+      if (term) term.options.theme = terminalTheme();
+    });
     (async () => {
       // Measure with the VGA font, not the fallback.
       await document.fonts.load(`16px "${FONT_NAME}"`).catch(() => undefined);
@@ -132,7 +136,7 @@
         fontWeight: "normal",
         fontWeightBold: "normal",
         drawBoldTextInBrightColors: true,
-        theme: VGA_THEME,
+        theme: terminalTheme(),
         cursorBlink: false,
         disableStdin: true,
       });
@@ -158,6 +162,7 @@
     })();
     return () => {
       disposed = true;
+      unTheme();
       observer?.disconnect();
       detach?.();
       term?.dispose();
@@ -583,7 +588,10 @@
     min-width: 0;
     min-height: 0;
     padding: 0 var(--cell);
-    background: var(--bg);
+    background: var(--term-background);
+    /* The header, frame and input are laid out in the VGA font's 8x16 cells in every theme. */
+    font-family: var(--font-terminal);
+    font-size: 16px;
   }
   /* 1 px into the header and the bottom row, where ╔ ╗ ╚ ╝ have the same two strokes, so no
      seam shows where they meet. */
@@ -595,14 +603,14 @@
     overflow: hidden;
     white-space: pre;
     line-height: 16px;
-    color: var(--frame);
+    color: var(--line);
     /* The same strokes under the glyphs, for the seams between them at fractional zooms. */
     background: linear-gradient(
       to right,
       transparent 2px,
-      var(--frame) 2px 4px,
+      var(--line) 2px 4px,
       transparent 4px 5px,
-      var(--frame) 5px 7px,
+      var(--line) 5px 7px,
       transparent 7px
     );
     pointer-events: none;
@@ -614,7 +622,7 @@
     right: 0;
   }
   .tile.focused {
-    --frame: var(--frame-focus);
+    --line: var(--line-focus);
   }
   header,
   .bottom {
@@ -622,7 +630,7 @@
     margin: 0 calc(-1 * var(--cell));
     white-space: pre;
     overflow: hidden;
-    color: var(--frame);
+    color: var(--line);
     line-height: 16px;
   }
   header {
@@ -657,78 +665,84 @@
     text-overflow: ellipsis;
   }
   .controls .sep {
-    color: var(--frame);
+    color: var(--line);
   }
   .fill::before {
     content: "══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════";
   }
   .num {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   /* The class badge (C-106): its colours come from lib/classes.ts. */
   .classbadge {
     flex: none;
   }
   .name {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .level,
   .label {
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   .nums,
   .room {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .exp {
-    color: var(--vga-lightcyan);
+    color: var(--state-exp);
   }
   .bar .empty {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .bar.good .full {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .bar.warn .full {
-    color: var(--vga-yellow);
+    color: var(--state-warning);
   }
   .bar.bad .full {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   .nobrain {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .server {
-    color: var(--vga-cyan);
+    color: var(--info);
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .badge {
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
   }
   .badge.connecting {
-    background: var(--vga-brown);
+    background: var(--conn-connecting);
+    color: var(--text-on-fill);
   }
   .badge.connected {
-    background: var(--vga-white);
+    background: var(--conn-connected);
+    color: var(--text-on-fill);
   }
   .badge.logon {
-    background: var(--vga-cyan);
+    background: var(--conn-logon);
+    color: var(--text-on-fill);
   }
   .badge.menu {
-    background: var(--vga-lightblue);
+    background: var(--conn-menu);
+    color: var(--text-on-fill);
   }
   .badge.realm {
-    background: var(--vga-lightgreen);
+    background: var(--state-good);
+    color: var(--text-on-fill);
   }
   .badge.lost {
-    background: var(--vga-lightred);
+    background: var(--state-danger);
+    color: var(--text-on-fill);
   }
   .badge.closed {
-    background: var(--vga-darkgray);
-    color: var(--vga-lightgray);
+    background: var(--state-off);
+    color: var(--text);
   }
   /* The bot's buttons sit in the header's 16 px line: one cell each for the brackets and the
      glyph (lib/bot.ts BUTTON_CELLS). */
@@ -736,39 +750,39 @@
     padding: 0;
     border: none;
     line-height: 16px;
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   .controls .ctl:hover {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .controls .ctl.start,
   .controls .ctl.resume {
-    color: var(--vga-lightgreen);
+    color: var(--state-running);
   }
   .tile.hidden {
     display: none;
   }
   .controls .ctl.boss {
     margin-left: 1ch;
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .controls .ctl.boss.on {
-    color: var(--vga-black);
-    background: var(--vga-lightred);
+    color: var(--text-on-fill);
+    background: var(--state-danger);
   }
   .controls .ctl.flee {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .controls .ctl.flee.on {
-    color: var(--vga-black);
-    background: var(--vga-lightgreen);
+    color: var(--text-on-fill);
+    background: var(--state-good);
   }
   .controls .ctl.combat {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .controls .ctl.combat.on {
-    color: var(--vga-black);
-    background: var(--vga-lightgreen);
+    color: var(--text-on-fill);
+    background: var(--state-good);
   }
   .controls .ctl.minimize {
     margin-left: 1ch;
@@ -781,17 +795,17 @@
     white-space: nowrap;
   }
   .controls .ctl.party.leader {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .controls .ctl.party.follower {
-    color: var(--vga-lightcyan);
+    color: var(--state-party);
   }
   .controls .ctl.party.warn {
-    color: var(--vga-black);
-    background: var(--vga-yellow);
+    color: var(--text-on-fill);
+    background: var(--emphasis);
   }
   .controls .ctl.party.none {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   ul.party-menu {
     right: auto;
@@ -810,8 +824,8 @@
     margin: 0;
     padding: 2px 0;
     list-style: none;
-    background: var(--vga-black);
-    border: 1px solid var(--vga-darkgray);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
     white-space: nowrap;
   }
   ul.errands button {
@@ -819,67 +833,67 @@
     width: 100%;
     text-align: left;
     padding: 0 1ch;
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   ul.errands button:hover:not(:disabled) {
-    color: #000;
-    background: var(--vga-lightcyan);
+    color: var(--text-on-fill);
+    background: var(--accent);
   }
   ul.errands button.town {
     padding-left: 3ch;
   }
   ul.errands button:disabled {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .plan {
     max-height: 40%;
     overflow-y: auto;
     padding: 2px 1ch;
-    background: var(--vga-black);
-    border-bottom: 1px solid var(--vga-darkgray);
+    background: var(--surface-inset);
+    border-bottom: 1px solid var(--line);
     font-size: 0.9em;
   }
   .plan .head {
     display: flex;
     justify-content: space-between;
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   .plan ul {
     margin: 0;
     padding: 0;
     list-style: none;
     white-space: pre;
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   .plan li.later {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .plan li.affordable {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .plan .buy-btn {
     margin-top: 2px;
-    background: var(--vga-lightgreen);
-    color: #000;
+    background: var(--state-good);
+    color: var(--text-on-fill);
   }
   .plan .buy-btn:disabled {
-    background: var(--vga-darkgray);
+    background: var(--state-off);
   }
   .plan .totals {
     margin: 2px 0 0;
-    color: var(--vga-yellow, #ff5);
+    color: var(--emphasis);
   }
   .narration.errand {
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   .controls .ctl.link {
     margin-left: 1ch;
   }
   .controls .ctl.connect {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .controls .ctl.stop {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   /* What the bot is doing, under the header while it runs or is paused. */
   .narration {
@@ -889,10 +903,10 @@
     overflow: hidden;
     white-space: pre;
     text-overflow: ellipsis;
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   .narration.paused {
-    color: var(--vga-yellow);
+    color: var(--state-paused);
   }
   .screen {
     position: relative;
@@ -920,43 +934,43 @@
     right: 0;
     padding: 0 1ch;
     text-align: center;
-    color: var(--vga-white);
-    background: var(--vga-red);
+    color: var(--text-on-danger);
+    background: var(--state-danger-fill);
   }
   footer {
     display: flex;
     align-items: stretch;
-    border-top: 1px solid var(--frame);
+    border-top: 1px solid var(--line);
     line-height: 16px;
   }
   .prompt {
     padding: 2px 1ch;
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   input {
     flex: 1;
     min-width: 0;
     font: inherit;
-    color: var(--vga-white);
+    color: var(--text-strong);
     background: transparent;
     border: none;
     outline: none;
-    caret-color: var(--vga-lightgreen);
+    caret-color: var(--state-good);
   }
   input:disabled {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   button {
     font: inherit;
-    color: var(--dim);
+    color: var(--text-dim);
     background: transparent;
     border: none;
-    border-left: 1px solid var(--frame);
+    border-left: 1px solid var(--line);
     padding: 0 1ch;
     cursor: pointer;
   }
   button.on {
-    color: #000;
-    background: var(--vga-yellow);
+    color: var(--text-on-fill);
+    background: var(--emphasis);
   }
 </style>

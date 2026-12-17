@@ -19,11 +19,11 @@ npm test           # vitest
 | `src/lib/layout.ts` | The tile grid by count and screen shape, and "fit to tile" font sizing |
 | `src/lib/state.ts`, `src/lib/header.ts` | What the brain has said (snapshots, merge patches, `brain_state`, and the dev panel's bounded event, unclassified-line and notice buffers); the header's bars, text and which items fit |
 | `src/lib/input.ts`, `src/lib/sinks.ts` | A tile's command history; terminal text waiting for its terminal |
-| `src/lib/theme.ts`, `src/app.css` | The 16 VGA colours and the IBM VGA font |
+| `src/lib/theme.ts`, `src/themes/`, `src/app.css`, `src/ThemeMenu.svelte` | Themes (`docs/web-ui.md` "Themes"): the token list, one CSS file per theme, the choice kept and switched, the terminal's and the map's colours read back from the tokens; the switcher on the bar |
 | `src/lib/map.ts` | The map panel's drawing from a `map_view` on a 2D canvas, no Svelte: boxes, exits, the belief, the route; hit-testing, zoom, pan |
 | `src/App.svelte`, `src/Tile.svelte`, `src/MapPanel.svelte`, `src/DevPanel.svelte` | The page and its drawer, one tile, the map (`Alt+M`) and the dev panel (`Alt+D`) |
 | `src/SettingsPanel.svelte`, `src/lib/settings.ts` | The settings form (`Alt+T`): the rows grouped, the number checked, the change sent |
-| `public/fonts/` | The VGA web font and its licence |
+| `public/fonts/` | The VGA web font and the themes' fonts, with their licences |
 | `scripts/fake-bbs.mjs` | A stand-in game server replaying `tests/fixtures/captures/*/raw.bin` |
 | `scripts/screenshot.mjs` | A Playwright screenshot of a running gateway's page (`npx playwright install chromium` once) |
 | `scripts/frame-check.mjs` | Screenshots of a tile's corners at 90%, 100% and 125% zoom, and a check that the side borders meet the corner glyphs |

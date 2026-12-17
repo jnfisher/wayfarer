@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { CLASSIC_MAP } from "../src/lib/theme";
 import {
   agoText,
   carryPan,
   clampRadius,
-  COLOURS,
   describeRoom,
   drawMap,
   insertStops,
@@ -139,7 +139,7 @@ describe("drawing a map_view", () => {
   const m = metrics(2);
 
   it("clears to black and uses the VGA font at 16 px", () => {
-    expect(ctx.calls[0]).toMatchObject({ op: "fillRect", args: [0, 0, 400, 300], style: COLOURS.black });
+    expect(ctx.calls[0]).toMatchObject({ op: "fillRect", args: [0, 0, 400, 300], style: CLASSIC_MAP.background });
     expect(ctx.font).toBe("16px VGA");
   });
 
@@ -154,17 +154,17 @@ describe("drawing a map_view", () => {
       [188, 86, 24, 32],
       [268, 182, 24, 32],
     ]);
-    expect(fills[3].style).toBe(COLOURS.spawn);
-    expect(fills[0].style).toBe(COLOURS.black);
+    expect(fills[3].style).toBe(CLASSIC_MAP.spawn);
+    expect(fills[0].style).toBe(CLASSIC_MAP.room);
   });
 
   it("frames the believed room white and doubled, candidates yellow, visited brighter", () => {
     const frames = ctx.calls.filter((c) => c.op === "strokeRect");
     const at = (x: number, y: number) => frames.filter((c) => c.args[0] < x + 8 && c.args[0] >= x && c.args[1] >= y && c.args[1] < y + 8);
-    expect(at(188, 134).map((c) => c.style)).toEqual([COLOURS.white, COLOURS.white]);
-    expect(at(268, 134).map((c) => c.style)).toEqual([COLOURS.yellow]);
-    expect(at(228, 134).map((c) => c.style)).toEqual([COLOURS.lightgray]);
-    expect(at(268, 182).map((c) => c.style)).toEqual([COLOURS.darkgray]);
+    expect(at(188, 134).map((c) => c.style)).toEqual([CLASSIC_MAP.here, CLASSIC_MAP.here]);
+    expect(at(268, 134).map((c) => c.style)).toEqual([CLASSIC_MAP.loop]);
+    expect(at(228, 134).map((c) => c.style)).toEqual([CLASSIC_MAP.exit]);
+    expect(at(268, 182).map((c) => c.style)).toEqual([CLASSIC_MAP.exitDim]);
   });
 
   it("draws a collided room as a dashed frame and none of its exits", () => {
@@ -210,31 +210,31 @@ describe("drawing a map_view", () => {
   it("draws the route as a path with step numbers", () => {
     const c = new FakeCtx();
     drawMap(c, { ...VIEW, route: [k(10), k(11), k(12)] }, vs(), "VGA");
-    const route = c.calls.filter((x) => x.op === "line" && x.style === COLOURS.lightgreen);
+    const route = c.calls.filter((x) => x.op === "line" && x.style === CLASSIC_MAP.route);
     expect(route.map((x) => x.args)).toEqual([
       [200, 150, 240, 150],
       [240, 150, 280, 150],
     ]);
-    expect(c.calls.filter((x) => x.op === "text" && x.style === COLOURS.lightgreen).map((x) => x.text)).toEqual(["1", "2"]);
+    expect(c.calls.filter((x) => x.op === "text" && x.style === CLASSIC_MAP.route).map((x) => x.text)).toEqual(["1", "2"]);
   });
 
   it("draws a loop in yellow with its stops numbered, under the route", () => {
     const c = new FakeCtx();
     const loop = { path: [k(11), k(12), k(11)], stops: [k(11), k(12)] };
     drawMap(c, { ...VIEW, route: [k(10), k(11)] }, vs({ loop }), "VGA");
-    const lines = c.calls.filter((x) => x.op === "line" && x.style === COLOURS.yellow);
+    const lines = c.calls.filter((x) => x.op === "line" && x.style === CLASSIC_MAP.loop);
     expect(lines.map((x) => x.args)).toEqual([
       [240, 150, 280, 150],
       [280, 150, 240, 150],
     ]);
-    const first = c.calls.findIndex((x) => x.op === "line" && x.style === COLOURS.yellow);
-    const route = c.calls.findIndex((x) => x.op === "line" && x.style === COLOURS.lightgreen);
+    const first = c.calls.findIndex((x) => x.op === "line" && x.style === CLASSIC_MAP.loop);
+    const route = c.calls.findIndex((x) => x.op === "line" && x.style === CLASSIC_MAP.route);
     expect(first).toBeLessThan(route);
     // 11 is the route's step 1, so it keeps that number; 12 shows its stop.
     const digits = (style: string) =>
       c.calls.filter((x) => x.op === "text" && x.style === style && /^\d+$/.test(x.text ?? "")).map((x) => x.text);
-    expect(digits(COLOURS.lightgreen)).toEqual(["1"]);
-    expect(digits(COLOURS.yellow)).toEqual(["2"]);
+    expect(digits(CLASSIC_MAP.route)).toEqual(["1"]);
+    expect(digits(CLASSIC_MAP.loop)).toEqual(["2"]);
   });
 });
 

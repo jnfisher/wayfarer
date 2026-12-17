@@ -178,9 +178,9 @@
     display: flex;
     flex-direction: column;
     margin: 2px;
-    color: var(--vga-lightgray);
-    background: var(--bg);
-    border: 4px double var(--frame);
+    color: var(--text);
+    background: var(--surface-panel);
+    border: var(--border-panel) var(--line);
     line-height: 16px;
     font-size: 16px;
     min-height: 0;
@@ -190,12 +190,12 @@
     gap: 1ch;
     align-items: baseline;
     padding: 0 1ch 4px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .tab {
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightcyan);
+    color: var(--text-on-fill);
+    background: var(--accent);
   }
   .close {
     margin-left: auto;
@@ -205,17 +205,19 @@
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   button.win.on {
-    background: var(--vga-yellow);
+    background: var(--emphasis);
+    color: var(--text-on-fill);
   }
   button.link {
     padding: 0;
-    color: var(--vga-lightcyan);
+    color: var(--accent);
     background: none;
     text-align: left;
   }
@@ -232,12 +234,12 @@
     display: flex;
     gap: 1ch;
     align-items: baseline;
-    color: var(--vga-white);
+    color: var(--text-strong);
     margin-bottom: 2px;
   }
   .dim,
   .note {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .row {
     display: flex;
@@ -245,13 +247,13 @@
     white-space: pre;
   }
   .row.head {
-    color: var(--frame);
+    color: var(--line);
   }
   .row.few {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .row.on .p-name {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .p-name,
   .a-k {
@@ -273,7 +275,7 @@
     text-align: right;
   }
   .taken {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
     margin-top: 2px;
   }
   .hist {
@@ -301,14 +303,14 @@
   .bar .fill {
     display: block;
     width: 100%;
-    background: var(--vga-lightgreen);
+    background: var(--state-good);
   }
   .bar .n {
-    color: var(--dim);
+    color: var(--text-dim);
     overflow: hidden;
   }
   .bar .lo {
-    color: var(--dim);
+    color: var(--text-dim);
     overflow: hidden;
   }
 </style>

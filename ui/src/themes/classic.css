@@ -1,0 +1,111 @@
+/* Classic: the VGA palette, the VGA font everywhere, square corners and double-line borders.
+   Today's page looks under it as it did before themes (C-165). It is also the root's values
+   when no theme is set, so every token always has one. */
+:root,
+:root[data-theme="classic"] {
+  /* The game's sixteen colours at their VGA values (theme.ts VGA_THEME). */
+  --game-black: #000000;
+  --game-blue: #0000aa;
+  --game-green: #00aa00;
+  --game-cyan: #00aaaa;
+  --game-red: #aa0000;
+  --game-magenta: #aa00aa;
+  --game-brown: #aa5500;
+  --game-lightgray: #aaaaaa;
+  --game-darkgray: #555555;
+  --game-lightblue: #5555ff;
+  --game-lightgreen: #55ff55;
+  --game-lightcyan: #55ffff;
+  --game-lightred: #ff5555;
+  --game-lightmagenta: #ff55ff;
+  --game-yellow: #ffff55;
+  --game-white: #ffffff;
+
+  --term-background: var(--game-black);
+  --term-foreground: var(--game-lightgray);
+  --term-cursor: var(--game-lightgray);
+  --term-selection: #5555ff80;
+
+  --surface-page: #0a0a0a;
+  --surface-panel: var(--game-black);
+  --surface-raised: var(--game-lightgray);
+  --surface-inset: var(--game-black);
+  --surface-overlay: var(--game-blue);
+  --surface-hover: #001a33;
+  --surface-good: #002a00;
+  --scrim: rgba(0, 0, 0, 0.6);
+
+  --text-strong: var(--game-white);
+  --text: var(--game-lightgray);
+  --text-dim: var(--game-darkgray);
+  --text-on-raised: var(--game-black);
+  --text-on-raised-accent: var(--game-blue);
+  --text-on-fill: var(--game-black);
+  --text-on-danger: var(--game-white);
+  --badge-on-light: var(--game-black);
+  --badge-on-dark: var(--game-white);
+
+  --line: var(--game-darkgray);
+  --line-focus: var(--game-lightcyan);
+  --line-strong: var(--game-white);
+
+  --accent: var(--game-lightcyan);
+  --emphasis: var(--game-yellow);
+  --info: var(--game-cyan);
+  --mark: var(--game-lightmagenta);
+
+  --state-running: var(--game-lightgreen);
+  --state-fighting: var(--game-lightred);
+  --state-resting: var(--game-lightblue);
+  --state-paused: var(--game-yellow);
+  --state-off: var(--game-darkgray);
+  --state-danger: var(--game-lightred);
+  --state-danger-fill: var(--game-red);
+  --state-warning: var(--game-yellow);
+  --state-good: var(--game-lightgreen);
+  --state-fleeing: var(--game-lightmagenta);
+  --state-party: var(--game-lightcyan);
+  --state-loot: var(--game-yellow);
+  --state-exp: var(--game-lightcyan);
+  --state-mana: var(--game-lightblue);
+  --state-health: var(--game-lightgreen);
+
+  --conn-connecting: var(--game-brown);
+  --conn-connected: var(--game-white);
+  --conn-logon: var(--game-cyan);
+  --conn-menu: var(--game-lightblue);
+  --conn-open: var(--game-green);
+  --conn-down: var(--game-red);
+
+  --element-cold: var(--game-lightcyan);
+  --element-fire: var(--game-lightred);
+  --element-stone: var(--game-brown);
+  --element-lightning: var(--game-yellow);
+  --element-water: var(--game-lightblue);
+  --element-poison: var(--game-lightgreen);
+
+  --font-terminal: "Px437 IBM VGA 8x16", ui-monospace, Menlo, Consolas, monospace;
+  --font-ui: var(--font-terminal);
+  --font-mono: var(--font-terminal);
+  --font-display: var(--font-terminal);
+  --size-text: 16px;
+  --size-small: 12px;
+  --size-large: 32px;
+  --radius: 0;
+  --radius-small: 0;
+  --border-panel: 4px double;
+
+  /* The map at the VGA colours (theme.ts CLASSIC_MAP). */
+  --map-background: #000000;
+  --map-room: #000000;
+  --map-spawn: #390000;
+  --map-exit: #aaaaaa;
+  --map-exit-dim: #555555;
+  --map-door: #aa5500;
+  --map-here: #ffffff;
+  --map-mark: #55ffff;
+  --map-loop: #ffff55;
+  --map-route: #55ff55;
+
+  color-scheme: dark;
+}

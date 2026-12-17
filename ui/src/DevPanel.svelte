@@ -211,23 +211,25 @@
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   button:disabled {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
     cursor: default;
   }
   button.on {
-    background: var(--vga-lightcyan);
+    background: var(--accent);
+    color: var(--text-on-fill);
   }
   .tabs {
     display: flex;
     gap: 1ch;
     padding: 0 1ch 2px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .tools {
     display: flex;
@@ -241,10 +243,11 @@
     min-width: 10ch;
     font: inherit;
     line-height: 16px;
-    color: var(--vga-white);
-    background: var(--vga-black);
-    border: 1px solid var(--frame);
+    color: var(--text-strong);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
     padding: 0 0.5ch;
+    border-radius: var(--radius-small);
   }
   .list {
     flex: 1;
@@ -270,47 +273,47 @@
     text-overflow: ellipsis;
   }
   .row.picked {
-    background: var(--vga-blue);
+    background: var(--surface-overlay);
   }
   .seq,
   .count {
     min-width: 6ch;
     text-align: right;
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .count {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .name {
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   .cat {
-    color: var(--vga-cyan);
+    color: var(--info);
   }
   .row.unknown .name {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   .fields {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .detail {
     padding: 2px 1ch;
-    border-top: 1px solid var(--frame);
+    border-top: 1px solid var(--line);
   }
   .line {
-    color: var(--vga-white);
+    color: var(--text-strong);
     white-space: pre-wrap;
     word-break: break-all;
   }
   .rate {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .rate.alarm {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   .info {
     padding: 2px 1ch;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .info > div {
     white-space: nowrap;
@@ -321,25 +324,25 @@
     padding: 2px 0 0;
   }
   .val {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .yes {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .no {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   .who {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .row.warning .text {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   .row.brain .text {
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   .dim {
     margin: 0;
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
 </style>

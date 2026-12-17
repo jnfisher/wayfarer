@@ -1,0 +1,109 @@
+/* Cartographer, Night: the same chart on deep navy (docs/plan/ui-mockups/
+   cartographer-night.png; the colours are read off the picture, not given). */
+:root[data-theme="cartographer-night"] {
+  /* The game's sixteen, shifted to read on the navy; each still its own (theme.test.ts). */
+  /* Black is the terminal background, as in Classic: the game paints backgrounds in it. */
+  --game-black: #13233a;
+  --game-blue: #6e93ff;
+  --game-green: #4fb87a;
+  --game-cyan: #4fb3b3;
+  --game-red: #e0646e;
+  --game-magenta: #c77ad6;
+  --game-brown: #c98a3d;
+  --game-lightgray: #cdd8e4;
+  --game-darkgray: #8ea2b8;
+  --game-lightblue: #8cb8ff;
+  --game-lightgreen: #6ee0a0;
+  --game-lightcyan: #8fe0f0;
+  --game-lightred: #ff8a92;
+  --game-lightmagenta: #f29be0;
+  --game-yellow: #f2d36e;
+  --game-white: #f7fafc;
+
+  --term-background: #13233a;
+  --term-foreground: #cdd8e4;
+  --term-cursor: #cdd8e4;
+  --term-selection: #7cc4ee50;
+
+  --surface-page: #0f1c2b;
+  --surface-panel: #13233a;
+  --surface-raised: #1d3350;
+  --surface-inset: #0d1828;
+  --surface-overlay: #182a42;
+  --surface-hover: #1c3352;
+  --surface-good: #173a2e;
+  --scrim: rgba(0, 0, 0, 0.5);
+
+  --text-strong: #eef3f8;
+  --text: #cdd8e4;
+  --text-dim: #7f93aa;
+  --text-on-raised: #dbe5ef;
+  --text-on-raised-accent: #7cc4ee;
+  --text-on-fill: #0d1828;
+  --text-on-danger: #ffffff;
+  --badge-on-light: #0d1828;
+  --badge-on-dark: #ffffff;
+
+  --line: #36506e;
+  --line-focus: #7cc4ee;
+  --line-strong: #8aa3bf;
+
+  --accent: #7cc4ee;
+  --emphasis: #e8a24a;
+  --info: #6fc2c2;
+  --mark: #e78ac3;
+
+  --state-running: #5fd49a;
+  --state-fighting: #ff7a85;
+  --state-resting: #7cc4ee;
+  --state-paused: #e8c15a;
+  --state-off: #5a6e86;
+  --state-danger: #ff7a85;
+  --state-danger-fill: #c03a4a;
+  --state-warning: #e8c15a;
+  --state-good: #5fd49a;
+  --state-fleeing: #e78ac3;
+  --state-party: #7cc4ee;
+  --state-loot: #e8c15a;
+  --state-exp: #9fd8ff;
+  --state-mana: #7cb0ff;
+  --state-health: #5fd49a;
+
+  --conn-connecting: #c98a3d;
+  --conn-connected: #dbe5ef;
+  --conn-logon: #4fb3b3;
+  --conn-menu: #7cb0ff;
+  --conn-open: #5fd49a;
+  --conn-down: #ff7a85;
+
+  --element-cold: #9fd8ff;
+  --element-fire: #ff9466;
+  --element-stone: #c2ab88;
+  --element-lightning: #f2df74;
+  --element-water: #5fa8ff;
+  --element-poison: #9be06a;
+
+  --font-terminal: "Px437 IBM VGA 8x16", ui-monospace, Menlo, Consolas, monospace;
+  --font-ui: "Alegreya", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-display: "Alegreya SC", "Alegreya", Georgia, serif;
+  --size-text: 16px;
+  --size-small: 12px;
+  --size-large: 32px;
+  --radius: 2px;
+  --radius-small: 2px;
+  --border-panel: 3px double;
+
+  --map-background: #13233a;
+  --map-room: #172a42;
+  --map-spawn: #3e1f2e;
+  --map-exit: #a9bcd1;
+  --map-exit-dim: #3d5674;
+  --map-door: #e8a24a;
+  --map-here: #eef3f8;
+  --map-mark: #7cc4ee;
+  --map-loop: #e8c15a;
+  --map-route: #e78ac3;
+
+  color-scheme: dark;
+}

@@ -474,9 +474,9 @@
     display: flex;
     flex-direction: column;
     margin: 2px;
-    color: var(--vga-lightgray);
-    background: var(--bg);
-    border: 4px double var(--frame);
+    color: var(--text);
+    background: var(--surface-panel);
+    border: var(--border-panel) var(--line);
     line-height: 16px;
     font-size: 16px;
     min-height: 0;
@@ -484,7 +484,7 @@
   header {
     flex: 0 0 auto;
     padding: 0 1ch 4px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
     max-height: 50%;
     overflow-y: auto;
   }
@@ -495,8 +495,8 @@
   }
   .tab {
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightcyan);
+    color: var(--text-on-fill);
+    background: var(--accent);
   }
   .close {
     margin-left: auto;
@@ -509,14 +509,14 @@
     margin-top: 4px;
   }
   .head {
-    color: var(--vga-white);
+    color: var(--text-strong);
     min-width: 9ch;
   }
   label.changed {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   label.changed .num {
-    border-color: var(--vga-yellow);
+    border-color: var(--emphasis);
   }
   input,
   select,
@@ -536,32 +536,34 @@
   input.num,
   input.text,
   select {
-    color: var(--vga-white);
-    background: var(--vga-black);
-    border: 1px solid var(--frame);
+    color: var(--text-strong);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
     padding: 0 2px;
+    border-radius: var(--radius-small);
   }
   .ctl {
     padding: 0 1ch;
-    color: var(--vga-lightgray);
-    background: var(--vga-blue);
+    color: var(--text);
+    background: var(--surface-overlay);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   .ctl:disabled {
-    color: var(--dim);
+    color: var(--text-dim);
     cursor: default;
   }
   .dim {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .note {
     margin: 4px 0 0;
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .say {
     margin: 2em;
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   table {
     border-collapse: collapse;
@@ -574,7 +576,7 @@
   }
   .monsters {
     margin-top: 4px;
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   .monsters th,
   .monsters td,
@@ -583,7 +585,7 @@
     padding-right: 2ch;
   }
   .monsters th {
-    color: var(--vga-white);
+    color: var(--text-strong);
     font-weight: normal;
   }
   .body {
@@ -594,9 +596,9 @@
   }
   .rows thead th {
     position: sticky;
-    background: var(--bg);
+    background: var(--surface-panel);
     font-weight: normal;
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .rows thead tr.groups th {
     top: 0;
@@ -606,10 +608,10 @@
   }
   th.move {
     text-align: center;
-    border-left: 1px solid var(--frame);
+    border-left: 1px solid var(--line);
   }
   .first {
-    border-left: 1px solid var(--frame);
+    border-left: 1px solid var(--line);
     padding-left: 1ch;
   }
   .sort {
@@ -620,59 +622,59 @@
     cursor: pointer;
   }
   .sort:hover {
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   tr.row {
     cursor: pointer;
   }
   tr.row:hover td {
-    background: #001a33;
+    background: var(--surface-hover);
   }
   tr.row.now {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   tr.row.later {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   tr.row.never {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   tr.row.best td {
-    background: #002a00;
+    background: var(--surface-good);
   }
   tr.row.best td.name {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   tr.row.open td {
-    background: #001a33;
+    background: var(--surface-hover);
   }
   td.short {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   td.score {
     text-align: right;
   }
   td.bestmove {
-    color: #000;
-    background: var(--vga-cyan) !important;
+    color: var(--text-on-fill);
+    background: var(--info) !important;
   }
   .mark {
-    color: var(--vga-lightmagenta);
+    color: var(--mark);
   }
   tr.detail > td {
     padding: 4px 0 8px 2ch;
-    color: var(--vga-lightgray);
-    border-bottom: 1px solid var(--frame);
+    color: var(--text);
+    border-bottom: 1px solid var(--line);
   }
   .dmove {
     margin-top: 4px;
   }
   .blows {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .dtable th {
     font-weight: normal;
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .dtable td:not(:first-child) {
     text-align: right;

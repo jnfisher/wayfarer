@@ -109,17 +109,17 @@
   .dim {
     margin: 0;
     padding: 0 1ch;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .character {
     padding: 2px 1ch 4px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .character .dim {
     padding: 0;
   }
   .name {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   ul {
     list-style: none;
@@ -133,10 +133,10 @@
   }
   li.target {
     padding-left: 3ch;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .on {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .acts {
     display: flex;
@@ -147,9 +147,10 @@
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
 </style>

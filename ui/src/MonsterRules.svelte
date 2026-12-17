@@ -79,7 +79,7 @@
 
 <style>
   .rules {
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
     padding-bottom: 2px;
   }
   .rule {
@@ -89,7 +89,7 @@
     white-space: pre;
   }
   .rule[data-source="default"] {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .rule[data-off="true"] .r-rule,
   .rule[data-off="true"] .r-pattern {
@@ -97,7 +97,7 @@
   }
   .r-rule {
     width: 13ch;
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .r-pattern {
     flex: 1;
@@ -106,7 +106,7 @@
     text-overflow: ellipsis;
   }
   .r-source {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .add {
     display: flex;
@@ -117,23 +117,26 @@
     flex: 1;
     min-width: 8ch;
     font: inherit;
-    color: var(--vga-lightgray);
-    background: #000;
-    border: 1px solid var(--frame);
+    color: var(--text);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
   }
   .add select {
     font: inherit;
-    color: var(--vga-lightgray);
-    background: #000;
-    border: 1px solid var(--frame);
+    color: var(--text);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
   }
   button {
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
 </style>

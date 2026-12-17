@@ -314,16 +314,16 @@
   h3 {
     margin: 4px 1ch 0;
     font: inherit;
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .dim {
     margin: 0;
     padding: 0 1ch;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .row {
     padding: 2px 1ch 4px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .head {
     display: flex;
@@ -331,17 +331,17 @@
     justify-content: space-between;
   }
   .name {
-    color: var(--vga-lightcyan, #5ff);
+    color: var(--accent);
   }
   .badge {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .badge.realm,
   .badge.menu {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .badge.lost {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .fields {
     display: grid;
@@ -351,7 +351,7 @@
   }
   .fields label {
     display: contents;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .fields label.tick {
     display: block;
@@ -361,7 +361,7 @@
     grid-column: 1 / -1;
   }
   .fixed {
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   .pw {
     display: flex;
@@ -375,22 +375,23 @@
   select {
     min-width: 0;
     font: inherit;
-    color: var(--vga-lightgray);
-    background: var(--vga-black, #000);
-    border: 1px solid var(--frame);
+    color: var(--text);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
   }
   .note {
     margin: 2px 0 0;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .reason,
   .confirm {
     margin: 2px 0;
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .problem {
     margin: 2px 0;
-    color: var(--vga-lightred, #f55);
+    color: var(--state-danger);
   }
   .acts {
     display: flex;
@@ -410,10 +411,11 @@
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   button:disabled {
     cursor: default;
@@ -421,7 +423,8 @@
   }
   /* Edits waiting for the save. */
   button.pending {
-    background: var(--vga-yellow);
+    background: var(--emphasis);
+    color: var(--text-on-fill);
   }
   .delete {
     margin-left: auto;
