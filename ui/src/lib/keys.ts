@@ -3,6 +3,7 @@
 // "Keys" table in docs/web-ui.md in step with it.
 
 import type { SessionState } from "../proto";
+import { PAUSE_KEY } from "./bot";
 
 export interface KeyRow {
   keys: string;
@@ -181,8 +182,8 @@ export const SETTINGS_PANEL_CODE = "KeyT";
 export const ACCOUNTS_PANEL_CODE = "KeyA";
 export const GEAR_CODE = "KeyE";
 export const BOSS_MODE_CODE = "KeyK";
-/** With Shift: Pause all (C-166). */
-export const PAUSE_ALL_KEY = "F9";
+/** With Shift: Pause all (C-166); the same key as one bot's pause. */
+export const PAUSE_ALL_KEY = PAUSE_KEY;
 export const ZOOM_IN_KEYS = ["+", "="];
 export const ZOOM_OUT_KEYS = ["-"];
 export const ZOOM_RESET_KEYS = ["0"];

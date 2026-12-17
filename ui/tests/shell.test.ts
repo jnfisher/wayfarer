@@ -132,13 +132,16 @@ describe("the roster", () => {
 });
 
 describe("Pause all", () => {
+  // a, c and e run a loop; b is off; d was paused before.
+  const looping = { task: "loop" as never };
   const characters: Record<string, CharacterState> = {
-    a: { bot: bot("running") },
+    a: { bot: bot("running", looping) },
     b: { bot: bot("stopped") },
-    c: { bot: bot("running") },
-    d: { bot: bot("paused") },
-    e: { bot: bot("running") },
+    c: { bot: bot("running", looping) },
+    d: { bot: bot("paused", looping) },
+    e: { bot: bot("running", looping) },
   };
+  const held = (...ids: string[]) => ids.map((id) => ({ id, route: true }));
 
   it("pauses the running ones, then resumes only those", () => {
     const first = pauseAll(SESSIONS, characters, []);
@@ -147,10 +150,15 @@ describe("Pause all", () => {
       ["c", "pause"],
       ["e", "pause"],
     ]);
-    expect(first.held).toEqual(["a", "c", "e"]);
+    expect(first.held).toEqual(held("a", "c", "e"));
 
     // The brain reports them paused; d was paused before and stays so.
-    const after = { ...characters, a: { bot: bot("paused") }, c: { bot: bot("paused") }, e: { bot: bot("paused") } };
+    const after = {
+      ...characters,
+      a: { bot: bot("paused", looping) },
+      c: { bot: bot("paused", looping) },
+      e: { bot: bot("paused", looping) },
+    };
     expect(pauseAllLabel(after, first.held)).toBe("Resume 3");
     const second = pauseAll(SESSIONS, after, first.held);
     expect(second.send).toEqual([
@@ -161,14 +169,49 @@ describe("Pause all", () => {
     expect(second.held).toEqual([]);
   });
 
+  it("holds a running bot with no route as off, and starts it again", () => {
+    // b is on with no loop or Go to: F9's pause turns it off, so it is held while stopped.
+    const chars = { ...characters, b: { bot: bot("running") } };
+    const first = pauseAll(SESSIONS, chars, []);
+    expect(first.send).toEqual([
+      ["a", "pause"],
+      ["b", "pause"],
+      ["c", "pause"],
+      ["e", "pause"],
+    ]);
+    expect(first.held).toContainEqual({ id: "b", route: false });
+
+    const after = {
+      ...chars,
+      a: { bot: bot("paused", looping) },
+      b: { bot: bot("stopped") },
+      c: { bot: bot("paused", looping) },
+      e: { bot: bot("paused", looping) },
+    };
+    expect(pauseAllLabel(after, first.held)).toBe("Resume 4");
+    expect(pauseAll(SESSIONS, after, first.held).send).toEqual([
+      ["a", "resume"],
+      ["b", "start"],
+      ["c", "resume"],
+      ["e", "resume"],
+    ]);
+    // A routeless bot that is paused (not off) is not held: it was not paused by Pause all.
+    expect(pauseAllLabel({ ...after, b: { bot: bot("paused") } }, [{ id: "b", route: false }])).toBe("Pause all");
+  });
+
   it("lets go of a bot resumed or stopped by hand meanwhile", () => {
-    const after = { ...characters, a: { bot: bot("paused") }, c: { bot: bot("running") }, e: { bot: bot("stopped") } };
-    expect(pauseAllLabel(after, ["a", "c", "e"])).toBe("Resume 1");
-    expect(pauseAll(SESSIONS, after, ["a", "c", "e"]).send).toEqual([["a", "resume"]]);
+    const after = {
+      ...characters,
+      a: { bot: bot("paused", looping) },
+      c: { bot: bot("running", looping) },
+      e: { bot: bot("stopped") },
+    };
+    expect(pauseAllLabel(after, held("a", "c", "e"))).toBe("Resume 1");
+    expect(pauseAll(SESSIONS, after, held("a", "c", "e")).send).toEqual([["a", "resume"]]);
     // Holding none still paused, it pauses again: c is running.
-    const none = { ...after, a: { bot: bot("running") } };
-    expect(pauseAllLabel(none, ["a", "c", "e"])).toBe("Pause all");
-    expect(pauseAll(SESSIONS, none, ["e"]).send).toEqual([
+    const none = { ...after, a: { bot: bot("running", looping) } };
+    expect(pauseAllLabel(none, held("a", "c", "e"))).toBe("Pause all");
+    expect(pauseAll(SESSIONS, none, held("e")).send).toEqual([
       ["a", "pause"],
       ["c", "pause"],
     ]);
@@ -255,5 +298,14 @@ describe("the top bar", () => {
     await fireEvent.click(within(menu).getByRole("menuitem", { name: /Old page/ }));
     expect(onmenu).toHaveBeenCalledWith("old");
     expect(MENU.find((m) => m.item === "parties")!.keys).toBe("Alt+P");
+  });
+
+  it("closes the menu on Esc with focus still on the Menu button", async () => {
+    mount();
+    const button = screen.getByRole("button", { name: "Menu" });
+    await fireEvent.click(button);
+    expect(screen.queryByRole("menu")).toBeTruthy();
+    await fireEvent.keyDown(button, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });

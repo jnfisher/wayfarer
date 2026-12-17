@@ -49,15 +49,13 @@
     if (open && !root.contains(e.target as Node)) open = false;
   }
 
+  // On the window: focus stays on the Menu button (or wherever it was) while the menu is open.
   function onkeydown(e: KeyboardEvent) {
-    if (open && e.key === "Escape") {
-      open = false;
-      e.stopPropagation();
-    }
+    if (open && e.key === "Escape") open = false;
   }
 </script>
 
-<svelte:window {onpointerdown} />
+<svelte:window {onpointerdown} {onkeydown} />
 
 <header class="top">
   <span class="name">wayfarer</span>
@@ -84,7 +82,7 @@
       >Menu</button
     >
     {#if open}
-      <ul role="menu" tabindex="-1" aria-label="Menu" {onkeydown}>
+      <ul role="menu" tabindex="-1" aria-label="Menu">
         {#each MENU as m (m.item)}
           <li role="none">
             <button role="menuitem" class:current={active === m.item} onclick={() => pick(m.item)}>

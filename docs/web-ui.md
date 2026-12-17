@@ -232,8 +232,11 @@ What is in it so far:
   minute while the page is open); **Pause all**; and the **Menu**.
 - **Pause all** (`Shift+F9`, on either page) pauses every bot that is running, as `F9` does for
   one, and then reads `Resume 4` (as many as it paused). Pressed again, it resumes exactly
-  those, and only those still paused: a bot you resumed or stopped by hand in between is left
-  as it is. It is greyed while no bot runs and it holds none.
+  those, as `F9` would, and only those it still holds: a bot you resumed or stopped by hand in
+  between is left as it is. A bot with a loop or Go to is held while paused and resumed; one
+  with neither is turned off by the pause (`F9` does the same), so it is held while off and
+  started again. One such bot you turn off by hand in between looks the same, and is started
+  too. It is greyed while no bot runs and it holds none.
 - **The menu** opens every panel today's bar opens, each as it is today in today's drawer on
   the right or over the tiles: Map, Parties, Blessings, Monster rules (the settings drawer,
   opened at the rules), Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme

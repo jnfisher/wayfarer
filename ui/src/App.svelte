@@ -13,6 +13,7 @@
     SAMPLE_MS,
     stillHeld,
     type ExpHistory,
+    type HeldBot,
     type MenuItem,
   } from "./lib/shell";
   import { GatewayClient, gatewayUrl, type ConnectionStatus, type TokenStore } from "./lib/gateway";
@@ -168,10 +169,12 @@
     applyTheme(initialTheme(next));
   }
 
-  // Pause all (Shift+F9): the bots it paused and holds until pressed again.
-  let pauseHeld = $state<string[]>([]);
+  // Pause all (Shift+F9): the bots it paused and holds until pressed again, each with whether it
+  // had a route (held paused, put back with resume) or not (held off, put back with start).
+  let pauseHeld = $state<HeldBot[]>([]);
   const characters = $derived(brain.attached ? brain.characters : {});
   const pauseLabel = $derived(pauseAllLabel(characters, pauseHeld));
+  // Enabled while it holds a bot to put back, paused or off, or some bot is running to pause.
   const pauseDisabled = $derived(
     stillHeld(characters, pauseHeld).length === 0 &&
       !sessions.some((s) => characters[s.id]?.bot?.state === "running"),

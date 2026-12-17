@@ -3,6 +3,7 @@
 // App.svelte keeps, so the tests drive them without Svelte.
 
 import type { BotAction, CharacterState, PartyStatus, SessionInfo } from "../proto";
+import { hasRoute } from "./bot";
 
 /** A row of the roster: the session and its place in the gateway's list (for `Alt+n`). */
 export interface RosterRow {
@@ -131,29 +132,44 @@ export function sparkline(history: ExpHistory, now: number, width: number, heigh
     .join(" ");
 }
 
+/** A bot Pause all holds: whether it had a loop or Go to when paused, which decides what it
+ * looks like while held and how it is put back. */
+export interface HeldBot {
+  id: string;
+  route: boolean;
+}
+
 /**
  * Pause all (`Shift+F9`, the top bar): with none held, pause every running bot (as `F9` does for
- * one) and hold them; with some held, resume those still paused and hold none. A held bot the
- * player has since resumed or stopped by hand is let go.
+ * one) and hold them; with some held, put back those still held (as `F9` does) and hold none. A
+ * held bot the player has since resumed or stopped by hand is let go. (Any bot still held
+ * makes a press put back, so the pausing branch never has held bots to merge with.)
+ *
+ * A bot with a loop or Go to pauses (`paused`, put back with `resume`); one with neither is
+ * turned off by `pause` (the brain's `pause()`: with nothing to go on with, pausing is turning
+ * the bot off), so it is held while `stopped` and put back with `start`. Caveat: a routeless
+ * held bot the player stops by hand meanwhile looks the same, and is started again.
  */
 export function pauseAll(
   sessions: SessionInfo[],
   characters: Record<string, CharacterState>,
-  held: string[],
-): { send: [string, BotAction][]; held: string[] } {
+  held: HeldBot[],
+): { send: [string, BotAction][]; held: HeldBot[] } {
   const still = stillHeld(characters, held);
-  if (still.length > 0) return { send: still.map((id) => [id, "resume"]), held: [] };
-  const running = sessions.filter((s) => characters[s.id]?.bot?.state === "running").map((s) => s.id);
-  return { send: running.map((id) => [id, "pause"]), held: running };
+  if (still.length > 0) return { send: still.map((h) => [h.id, h.route ? "resume" : "start"]), held: [] };
+  const running = sessions
+    .filter((s) => characters[s.id]?.bot?.state === "running")
+    .map((s) => ({ id: s.id, route: hasRoute(characters[s.id]?.bot) }));
+  return { send: running.map((h) => [h.id, "pause"]), held: running };
 }
 
-/** The held bots that are still paused. */
-export function stillHeld(characters: Record<string, CharacterState>, held: string[]): string[] {
-  return held.filter((id) => characters[id]?.bot?.state === "paused");
+/** The held bots still held: paused if they had a route, off if they had none. */
+export function stillHeld(characters: Record<string, CharacterState>, held: HeldBot[]): HeldBot[] {
+  return held.filter((h) => characters[h.id]?.bot?.state === (h.route ? "paused" : "stopped"));
 }
 
 /** The button's words: `Pause all`, or `Resume 4` while it holds four. */
-export function pauseAllLabel(characters: Record<string, CharacterState>, held: string[]): string {
+export function pauseAllLabel(characters: Record<string, CharacterState>, held: HeldBot[]): string {
   const n = stillHeld(characters, held).length;
   return n > 0 ? `Resume ${n}` : "Pause all";
 }
