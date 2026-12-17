@@ -288,7 +288,7 @@ brain's own words. No sound.
 | Hung up | The bot hung up at its line | danger |
 | Connection lost, Offline | The connection dropped and is retried; or it is closed (the card is dimmed and dashed) | danger; off |
 | Lost | The brain says it is lost ("lost in the dark", "lost the way"), or the party has the member lost in the dark | warning |
-| Under its flee line | HP under `health.flee_below_hp`, which the page asks each character's settings for while Command shows | fleeing |
+| Under its flee line | HP under `health.flee_below_hp`, which the page asks each character's settings for while Command shows, while Flee when low is on (not in Boss) | fleeing |
 
 **Focus.** A click on a card, or `Alt+1` to `Alt+6` for the card of that number, focuses it;
 the focused card has the accent border and carries the pane's controls ("The pane's controls"
@@ -306,7 +306,8 @@ screen in Play. Below the cards, for the character in focus:
   element's mark on each where the combat numbers know the spell's element), heals, loot,
   deaths, and the brain's notices (flees among them). Each member's own lines are its own; a
   line the whole room sees (a monster's death, coins dropped, a spell's strike that names no
-  caster) is shown once. An area cast shows the one amount the game showed. A line the log
+  caster) is shown once (another member's copy arriving within two seconds is the same line; a
+member's own repeat, two rats dying in one round, is two). An area cast shows the one amount the game showed. A line the log
   does not know is left out; the terminal (Play) has everything. The log holds what arrived
   since the page was opened. It stays at the bottom while you are there.
 - **Its attacks**: each source by its share of the character's damage (casts by name, the
@@ -317,7 +318,8 @@ screen in Play. Below the cards, for the character in focus:
   level with the time to it at this pace.
 
 **The input line** at the bottom is Play's, sending to the focused character with the same
-prefixes; `2:rest` names the second card.
+prefixes; `2:rest` names the second card. **Typing to** reads **focused card**, **every card**
+(those with a connection; an offline card is skipped) or **whole party**.
 
 ## Play
 

@@ -13,9 +13,9 @@
   import {
     cardAlert,
     commandGroups,
-    commandOrder,
     elementsBySpell,
     partyLog,
+    roomCardAt,
     type CardAlert,
     type LogEvent,
   } from "../lib/command";
@@ -34,6 +34,7 @@
     parties,
     names,
     focusedId,
+    order,
     client,
     log,
     tick,
@@ -54,6 +55,8 @@
     parties: PartyStatus[];
     names: Names;
     focusedId: string | undefined;
+    /** The cards' ids in the view's order (`commandOrder`), as App counts Alt+n. */
+    order: string[];
     client: GatewayClient;
     /** The events and notices the page holds; not reactive: `tick` says when they changed. */
     log: DevLog;
@@ -62,7 +65,7 @@
     stats: Record<string, Stats>;
     /** Each character's flee line (`health.flee_below_hp`), where the page has it. */
     fleeLines: Record<string, number>;
-    /** The last room card per character (C-163). */
+    /** The room cards, by character and room (C-163, `roomCardKey`). */
     roomCards: Record<string, MapRoomCard>;
     histories: Histories;
     offline: string | null;
@@ -87,7 +90,6 @@
     return out;
   });
   const groups = $derived(commandGroups(sessions, parties, chars, names, alerts));
-  const order = $derived(commandOrder(groups));
 
   const focused = $derived(focusedId && byId.has(focusedId) ? focusedId : undefined);
   const focusedInfo = $derived(focused ? byId.get(focused) : undefined);
@@ -111,12 +113,22 @@
     sendPane(client, sends, () => focused && onroute(focused));
   }
 
-  // The focused character's party, in the view's order: whose lines the log merges.
-  const members = $derived(
+  // The focused character's party, in the view's order: whose lines the log merges. Kept as a
+  // string so an HP tick, which builds the cards again, does not build the log again.
+  const memberKey = $derived(
     focused
       ? order
           .filter((id) => partySessions(parties, focused).includes(id))
-          .map((id) => ({ id, name: byId.get(id)?.name ?? id }))
+          .map((id) => `${id}\t${byId.get(id)?.name ?? id}`)
+          .join("\n")
+      : "",
+  );
+  const members = $derived(
+    memberKey
+      ? memberKey.split("\n").map((l) => {
+          const [id, name] = l.split("\t");
+          return { id, name };
+        })
       : [],
   );
   const elements = $derived(elementsBySpell(members.map((m) => stats[m.id]?.combat)));
@@ -142,11 +154,7 @@
     return partyLog(members, events, log.notes, elements);
   });
 
-  const card = $derived.by(() => {
-    const r = focused ? roomCards[focused] : undefined;
-    const at = fc?.position;
-    return r && at && r.map === at.map && r.room === at.room ? r : undefined;
-  });
+  const card = $derived(roomCardAt(roomCards, focused, fc?.position));
 
   // The input line: Play's, to the focused character; `2:` is the second card.
   let reach = $state<Reach>("focused");
@@ -160,9 +168,16 @@
     inRealm: sessions.filter((s) => s.state === "realm").map((s) => s.id),
   });
   const read = $derived(readLine(line, order.length, sessions));
-  const targets = $derived(
-    targetsOf(read.address, reach, targetContext).map((id) => ({ id, name: byId.get(id)?.name ?? id })),
-  );
+  /** Who a line goes to: "every card" skips the cards with no connection to send on. */
+  function targetIds(r: typeof read): string[] {
+    const ids = targetsOf(r.address, reach, targetContext);
+    if (r.address || reach !== "shown") return ids;
+    return ids.filter((id) => {
+      const state = byId.get(id)?.state;
+      return state !== "closed" && state !== "lost";
+    });
+  }
+  const targets = $derived(targetIds(read).map((id) => ({ id, name: byId.get(id)?.name ?? id })));
   const hint = $derived(
     targets.length === 0
       ? "Nobody to send to: the line stays until you choose who"
@@ -171,7 +186,7 @@
   const outbox = new Outbox();
   function sendLine(typed: string, keypad = false): boolean {
     const r = readLine(typed, order.length, sessions);
-    const ids = targetsOf(r.address, reach, targetContext);
+    const ids = targetIds(r);
     if (ids.length === 0) return false;
     outbox.lines(ids, r.text, (id, text) => client.sendLine(id, text));
     if (!keypad) for (const id of ids) histories.of(id).push(r.text);
@@ -228,6 +243,7 @@
     focusedId={focused}
     {histories}
     {reach}
+    reachLabels={{ focused: "focused card", shown: "every card" }}
     {targets}
     prefixed={read.address !== null}
     {hint}

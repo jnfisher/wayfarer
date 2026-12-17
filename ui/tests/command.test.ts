@@ -16,8 +16,11 @@ import {
   duration,
   elementsBySpell,
   fleeLineOf,
+  keepRoomCard,
   levelLine,
   partyLog,
+  roomCardAt,
+  roomCardKey,
   roomWords,
   type CardSlot,
   type LogEvent,
@@ -195,12 +198,15 @@ describe("alerts", () => {
     expect(cardAlert(realm, { bot: bot({ narration: 'Confused: "n" was lost, sending it again (1/5)' }) })).toBeNull();
   });
 
-  it("under its flee line, only when the line is known", () => {
-    const c: CharacterState = { hp: 30, hp_max: 100, bot: bot({ narration: "Fleeing north" }) };
+  it("under its flee line, only when the line is known and Flee when low is on", () => {
+    const c: CharacterState = { hp: 30, hp_max: 100, bot: bot({ narration: "Fleeing north", flee_on: true }) };
     expect(cardAlert(realm, c, 35)).toMatchObject({ kind: "low", label: "Under its flee line (35%)", token: "--state-fleeing" });
     expect(cardAlert(realm, c, 30)).toBeNull();
     expect(cardAlert(realm, c)).toBeNull();
-    expect(cardAlert(realm, { hp: 90, hp_max: 100 }, 35)).toBeNull();
+    expect(cardAlert(realm, { hp: 90, hp_max: 100, bot: bot({ flee_on: true }) }, 35)).toBeNull();
+    expect(cardAlert(realm, { ...c, bot: bot({ flee_on: false }) }, 35)).toBeNull();
+    expect(cardAlert(realm, { ...c, bot: bot({ flee_on: true, boss_mode: true }) }, 35)).toBeNull();
+    expect(cardAlert(realm, { hp: 30, hp_max: 100 }, 35)).toBeNull();
   });
 
   it("reads the flee line from a settings answer", () => {
@@ -266,6 +272,25 @@ describe("the party's log", () => {
     expect(partyLog(members, events, {}).map((e) => e.id)).toEqual([1, 3]);
   });
 
+  it("keeps one member's own repeats and drops the other member's copies of them", () => {
+    const line = "The giant rat falls to the ground.";
+    const events = {
+      e: [ev(1, 1000, "monster_death", line), ev(2, 1100, "monster_death", line)],
+      w: [ev(3, 1050, "monster_death", line), ev(4, 1150, "monster_death", line)],
+    };
+    expect(partyLog(members, events, {}).map((e) => [e.id, e.who])).toEqual([
+      [1, "Elsabet"],
+      [2, "Elsabet"],
+    ]);
+  });
+
+  it("does not drop every later copy of a line once one came with no time", () => {
+    const line = "The lava elemental falls to the ground.";
+    const first = { ...ev(1, 0, "monster_death", line), at: undefined };
+    const events = { e: [first, ev(3, 20_000, "monster_death", line)], w: [{ ...ev(2, 0, "monster_death", line), at: undefined }] };
+    expect(partyLog(members, events, {}).map((e) => e.id)).toEqual([1, 3]);
+  });
+
   it("names nobody for a strike in a party, its one member alone", () => {
     const strike = ev(1, 0, "spell_strike", "The streaking meteor strikes orc for 40 damage!", { dmg: 40, spells: ["meteor swarm"] });
     expect(partyLog(members, { e: [strike] }, {})[0].who).toBeUndefined();
@@ -309,6 +334,25 @@ describe("the room in a few words", () => {
     expect(roomWords(card({ kind: "shop" }), undefined)).toBe("a shop");
     expect(roomWords(card({}), undefined)).toBe("no spawns");
     expect(roomWords(undefined, undefined)).toBe("");
+  });
+
+  it("keeps a room's card when the character goes on and comes back (A, B, A)", () => {
+    let cards: Record<string, MapRoomCard> = {};
+    cards = keepRoomCard(cards, card({ room: 1, kind: "shop" }));
+    cards = keepRoomCard(cards, card({ room: 2, spawns: ["orc"] }));
+    // Back in room 1: its card is still there, so nothing need be asked and the words show.
+    expect(roomCardAt(cards, "a", { map: 1, room: 1 })?.kind).toBe("shop");
+    expect(roomCardAt(cards, "a", { map: 1, room: 2 })?.spawns).toEqual(["orc"]);
+    expect(roomCardAt(cards, "b", { map: 1, room: 1 })).toBeUndefined();
+    expect(roomCardAt(cards, "a", { map: 1 })).toBeUndefined();
+  });
+
+  it("keeps a few rooms' cards, the oldest dropped first", () => {
+    let cards: Record<string, MapRoomCard> = {};
+    for (const room of [1, 2, 3]) cards = keepRoomCard(cards, card({ room }), 2);
+    cards = keepRoomCard(cards, card({ room: 2, kind: "bank" }), 2);
+    expect(Object.keys(cards)).toEqual([roomCardKey("a", 1, 3), roomCardKey("a", 1, 2)]);
+    expect(roomCardAt(cards, "a", { map: 1, room: 2 })?.kind).toBe("bank");
   });
 });
 
@@ -453,7 +497,7 @@ describe("the view", () => {
     sysGoto: vi.fn(() => true),
   } as unknown as GatewayClient;
 
-  function mount(focusedId: string | undefined) {
+  function mount(focusedId: string | undefined, list = sessions) {
     const onfocus = vi.fn();
     const onplay = vi.fn();
     const log = emptyDevLog();
@@ -461,7 +505,7 @@ describe("the view", () => {
       { id: 1, at: 0, seq: 1, line_no: 0, name: "exp_gain", cat: "combat", fields: {}, line: "You gain 50 experience." },
     ];
     render(Command, {
-      sessions,
+      sessions: list,
       characters: {
         a: { class: "Druid", level: 38, hp: 400, hp_max: 455, mana: 90, mana_max: 210, room_title: "Lava Cavern", bot: bot({ narration: "Quake the lair" }) },
         b: { class: "Warrior", level: 36, hp: 381, hp_max: 624 },
@@ -470,6 +514,7 @@ describe("the view", () => {
       parties,
       names: namesOf(sessions),
       focusedId,
+      order: ["a", "b", "c"],
       client,
       log,
       tick: 1,
@@ -519,5 +564,14 @@ describe("the view", () => {
     await fireEvent.keyDown(input, { key: "Enter" });
     await new Promise((r) => setTimeout(r, 0));
     expect(client.sendLine).toHaveBeenCalledWith("c", "rest");
+  });
+
+  it("calls its reaches by the cards, and every card skips an offline one", async () => {
+    mount("a", [...sessions.slice(0, 2), session("c", "Thorne", "closed")]);
+    expect(screen.getByRole("button", { name: "focused card" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "every card" }));
+    const line = screen.getByRole("group", { name: "Typing to" }).parentElement!;
+    const who = [...line.querySelectorAll(".who")].map((e) => e.textContent);
+    expect(who).toEqual(["Elsabet", "Waychecka"]);
   });
 });

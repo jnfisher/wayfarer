@@ -8,12 +8,16 @@
   let {
     row,
     onsend,
+    open = $bindable(false),
+    onopen,
   }: {
     row: PaneControls;
     onsend: (sends: PaneSend[]) => void;
+    /** Whether the Connect ▾ menu is open; a header binds it to keep one menu open at a time. */
+    open?: boolean;
+    /** The Connect ▾ menu opened: the header closes its own. */
+    onopen?: () => void;
   } = $props();
-
-  let open = $state(false);
 </script>
 
 <svelte:window
@@ -91,6 +95,7 @@
           onclick={(e) => {
             e.stopPropagation();
             open = !open;
+            if (open) onopen?.();
           }}>▾</button
         >{/if}</span
     >

@@ -97,11 +97,14 @@
 
   /** Which menu is open: one at a time. */
   let open = $state<"party" | "more" | null>(null);
+  /** The controls' Connect ▾ menu: opening it closes the header's, and the other way round. */
+  let connectOpen = $state(false);
   let planOpen = $state(false);
 
   function toggle(menu: NonNullable<typeof open>, e: MouseEvent) {
     e.stopPropagation();
     open = open === menu ? null : menu;
+    connectOpen = false;
   }
 
   function send(sends: PaneSend[]) {
@@ -210,7 +213,7 @@
     <button class="btn" aria-label="More" aria-expanded={open === "more"} onclick={(e) => toggle("more", e)}>⋯</button>
   </div>
   <div class="row second">
-    <PaneControls {row} onsend={send} />
+    <PaneControls {row} onsend={send} bind:open={connectOpen} onopen={() => (open = null)} />
   </div>
   <div class="row third">
     <span class="room" title={c?.room_title ?? ""}>{c?.room_title ?? ""}</span>

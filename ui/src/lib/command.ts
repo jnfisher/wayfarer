@@ -236,7 +236,8 @@ const KILLED = "the character was killed";
  * The alert a card shows, the worst first, or null: dead (dying, or the bot stopped for a
  * death), hung up (the bot hung up at its line), disconnected (the connection dropped or is
  * closed), lost (the brain says so, or the party has the member lost in the dark), under its
- * flee line (HP below `health.flee_below_hp`, when the page knows it).
+ * flee line (HP below `health.flee_below_hp`, when the page knows it, while Flee when low is on
+ * and Boss is off: with fleeing off the line means nothing).
  */
 export function cardAlert(
   info: Pick<SessionInfo, "state">,
@@ -272,7 +273,8 @@ export function cardAlert(
       text: said && LOST.test(said) ? said : `Lost: ${member!.detail}`,
       token: "--state-warning",
     };
-  if (fleeLine !== undefined && fleeLine > 0 && c?.hp !== undefined && c.hp_max && c.hp * 100 < fleeLine * c.hp_max)
+  const fleeing = (bot?.flee_on ?? false) && !(bot?.boss_mode ?? false);
+  if (fleeing && fleeLine !== undefined && fleeLine > 0 && c?.hp !== undefined && c.hp_max && c.hp * 100 < fleeLine * c.hp_max)
     return {
       kind: "low",
       label: `Under its flee line (${fleeLine}%)`,
@@ -364,6 +366,38 @@ export function roomWords(card: MapRoomCard | undefined, here: RoomHere | undefi
   return parts.join(" · ");
 }
 
+/** How many rooms' cards the page keeps, across the characters; the oldest goes first. */
+export const ROOM_CARDS_KEPT = 64;
+
+/** The key a room's card is kept under: a room and a character (last, as an id may hold spaces). */
+export function roomCardKey(session: string, map: number, room: number): string {
+  return `${map} ${room} ${session}`;
+}
+
+/** The room cards with one more, kept by character and room, the oldest past `cap` dropped. */
+export function keepRoomCard(
+  cards: Record<string, MapRoomCard>,
+  card: MapRoomCard,
+  cap = ROOM_CARDS_KEPT,
+): Record<string, MapRoomCard> {
+  const key = roomCardKey(card.session, card.map, card.room);
+  const { [key]: _, ...rest } = cards;
+  const keys = Object.keys(rest);
+  const over = keys.length + 1 - cap;
+  for (let i = 0; i < over; i++) delete rest[keys[i]];
+  return { ...rest, [key]: card };
+}
+
+/** The card of the room a character is in, when the page has it. */
+export function roomCardAt(
+  cards: Record<string, MapRoomCard>,
+  session: string | undefined,
+  at: { map?: number; room?: number } | undefined,
+): MapRoomCard | undefined {
+  if (!session || at?.map === undefined || at.room === undefined) return undefined;
+  return cards[roomCardKey(session, at.map, at.room)];
+}
+
 // ---------------------------------------------------------------------------------------------
 // The party's log
 
@@ -430,6 +464,12 @@ const ROOM_WIDE = new Set([
 
 /** How close two members' copies of a room-wide line arrive. */
 const SAME_LINE_MS = 2000;
+
+/** Whether two copies' arrivals are close enough to be one line: both unknown counts as close. */
+function sameMoment(a: number | undefined, b: number | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return Math.abs(a - b) <= SAME_LINE_MS;
+}
 
 function num(v: unknown): number | null {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number.parseInt(v.trim(), 10) : NaN;
@@ -502,29 +542,35 @@ export function partyLog(
   elements: Map<string, number> = new Map(),
   limit = 200,
 ): LogEntry[] {
-  const all: { e: LogEntry; wide: string | null }[] = [];
+  const all: { e: LogEntry; from: string; wide: string | null }[] = [];
   const solo = members.length === 1;
   for (const m of members) {
     for (const e of events[m.id] ?? []) {
       const strike = e.name === "spell_strike";
       const entry = logEntryOf(e, strike && !solo ? undefined : m.name, elements);
-      if (entry) all.push({ e: entry, wide: ROOM_WIDE.has(e.name) ? `${e.name}\n${e.line.trim()}` : null });
+      if (entry) all.push({ e: entry, from: m.id, wide: ROOM_WIDE.has(e.name) ? `${e.name}\n${e.line.trim()}` : null });
     }
     for (const n of notes[m.id] ?? []) {
       if (n.kind === "brain") continue;
-      all.push({ e: { id: n.id, at: n.at, who: m.name, kind: noteKind(n), text: n.text, chips: [] }, wide: null });
+      all.push({ e: { id: n.id, at: n.at, who: m.name, kind: noteKind(n), text: n.text, chips: [] }, from: m.id, wide: null });
     }
   }
   all.sort((a, b) => a.e.id - b.e.id);
   const out: LogEntry[] = [];
-  const seen = new Map<string, number | undefined>();
-  for (const { e, wide } of all) {
+  // Each room-wide line kept, by its text: a copy from another member close in time is that
+  // line again and is absorbed, at most one copy per other member; a member's own repeat (two
+  // rats dying in one round) is a line of its own.
+  const kept = new Map<string, { from: string; at?: number; absorbed: Set<string> }[]>();
+  for (const { e, from, wide } of all) {
     if (wide !== null) {
-      if (seen.has(wide)) {
-        const then = seen.get(wide);
-        if (then === undefined || e.at === undefined || Math.abs(e.at - then) <= SAME_LINE_MS) continue;
+      const copies = kept.get(wide) ?? [];
+      const same = copies.find((k) => k.from !== from && !k.absorbed.has(from) && sameMoment(k.at, e.at));
+      if (same) {
+        same.absorbed.add(from);
+        continue;
       }
-      seen.set(wide, e.at);
+      copies.push({ from, at: e.at, absorbed: new Set() });
+      kept.set(wide, copies);
     }
     out.push(e);
   }

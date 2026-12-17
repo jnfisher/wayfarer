@@ -6,7 +6,7 @@
   import Roster from "./shell/Roster.svelte";
   import Play from "./play/Play.svelte";
   import Command from "./command/Command.svelte";
-  import { commandGroups, commandOrder, fleeLineOf } from "./lib/command";
+  import { commandGroups, commandOrder, fleeLineOf, keepRoomCard, roomCardKey } from "./lib/command";
   import { Histories } from "./lib/input";
   import {
     loadPanes,
@@ -291,7 +291,7 @@
   }
   /** Each character's flee line, from its settings, for the cards' "under its flee line". */
   let fleeLines = $state.raw<Record<string, number>>({});
-  /** The last room card per character, for the room bar's few words (C-163). */
+  /** The room cards, by character and room, for the room bar's few words (C-163). */
   let roomCards = $state.raw<Record<string, MapRoomCard>>({});
   const commandShown = $derived(page === "new" && view === "command" && status === "open" && brain.attached);
   // The flee lines are asked for once per character while Command shows, after the connection
@@ -310,24 +310,24 @@
       if (client.requestSettings(s.id, "character")) fleeAsked.add(s.id);
     }
   });
-  // The focused character's room card, asked for once per room it is seen in (a key, so a
-  // patch that leaves the room as it was asks nothing), since the connection opened.
+  // The focused character's room card, asked for when the page has none for the room it is
+  // in and no request for it is out (a key, so a patch that leaves the room as it was asks
+  // nothing). The cards are kept by character and room, so going back to a room has its words.
   const roomAt = $derived.by(() => {
     const id = sessions[focused]?.id;
     const at = id ? brain.characters[id]?.position : undefined;
-    return id && at?.map !== undefined && at.room !== undefined ? `${at.map} ${at.room} ${id}` : "";
+    return id && at?.map !== undefined && at.room !== undefined ? roomCardKey(id, at.map, at.room) : "";
   });
+  /** The rooms asked for and not yet answered. */
   const roomAsked = new Set<string>();
   $effect(() => {
     if (status !== "open" || !brain.attached) roomAsked.clear();
   });
   $effect(() => {
     const key = roomAt;
-    if (!commandShown || !key || roomAsked.has(key)) return;
+    if (!commandShown || !key || roomAsked.has(key) || untrack(() => roomCards[key])) return;
     const [map, room, ...rest] = key.split(" ");
     const id = rest.join(" ");
-    const have = untrack(() => roomCards[id]);
-    if (have && have.map === Number(map) && have.room === Number(room)) return;
     if (client.requestMapRoom(id, Number(map), Number(room))) roomAsked.add(key);
   });
   // The attacks and the log's elements: the focused character's party's stats, asked for when
@@ -638,7 +638,8 @@
           fleeLines = { ...fleeLines, [settings.session]: flee };
       },
       mapRoom: (card) => {
-        roomCards = { ...roomCards, [card.session]: card };
+        roomAsked.delete(roomCardKey(card.session, card.map, card.room));
+        roomCards = keepRoomCard(roomCards, card);
       },
       found: (found) => {
         foundBySession = { ...foundBySession, [found.session]: found };
@@ -916,6 +917,7 @@
         parties={brain.attached ? (parties ?? []) : []}
         {names}
         focusedId={sessions[focused]?.id}
+        order={commandIds}
         {client}
         log={dev}
         tick={devTick}
