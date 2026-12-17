@@ -37,7 +37,9 @@ stops?: Array<RoomKey>,
 visited?: { [key in string]: boolean }, 
 /**
  * The exits of `sheet` this character cannot pass (a level, class, race or alignment it
- * does not have, an item or key not held, a toll, a door beyond its strength): `[map,
- * room, dir]`, `dir` as in [`SheetExit`].
+ * does not have, an item or key not held that no shop sells, a toll, a door beyond its
+ * strength): `[map, room, dir]`, `dir` as in [`SheetExit`]. Only exits that ask something
+ * are looked at: a plain exit given up on this session is not listed, though
+ * [`MapCardExit::barred`] counts it.
  */
 barred?: Array<[number, number, number]>, };

@@ -6,8 +6,8 @@ import type { RoomKey } from "./RoomKey";
  */
 export type MapCardExit = { 
 /**
- * `n` ... `d`, or the phrase that takes a room command (`go vortex`): what `map_exit_request`
- * asks by.
+ * `n` ... `d`, or the command the walker types for a room command (`go vortex`): what
+ * `map_exit_request` asks by.
  */
 dir: string, to: RoomKey, 
 /**
@@ -19,6 +19,7 @@ what: string,
  */
 mark: number, 
 /**
- * This character cannot pass it.
+ * This character cannot pass it: the exit card's `passes` is false, which counts the exits
+ * given up on this session ([`MapMarks::barred`] leaves those out for a plain exit).
  */
 barred?: boolean, };

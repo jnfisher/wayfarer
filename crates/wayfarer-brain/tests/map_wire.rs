@@ -1,6 +1,10 @@
 //! The map on the wire (C-163, docs/brain.md "The map on the wire"): a sheet sent whole once, the
 //! marks with the character's state as it moves, and the cards of a room and of an exit. Against
 //! the fake gateway of `game/mod.rs`, on a paused clock.
+//!
+//! Each test takes over a second: nextest runs it in its own process, which loads the world
+//! pack (`game::world`: the game texts' patterns, the room graph and the places, most of the
+//! time). The two that load a changed copy of the pack as well take about twice that.
 
 mod game;
 
@@ -19,6 +23,9 @@ const BY_CHIEFTAIN: Key = (1, 1864);
 const STONE_HALLWAY: Key = (1, 1297);
 /// The Hidden Keep, with a hidden exit north that a search finds.
 const HIDDEN_KEEP: Key = (9, 724);
+/// The Homely Hearth's stairwell in Silvermere: up takes a room ticket, which its common room
+/// sells.
+const STAIRWELL: Key = (1, 313);
 
 async fn sheet(g: &mut Game, sheet: Option<u32>) -> MapSheet {
     g.send(ToClient::MapSheetRequest(MapSheetRequest {
@@ -91,13 +98,24 @@ async fn the_main_sheet_arrives_whole_in_size_with_no_names() {
     // In size: under 1.5 MB as it goes on the wire, before compression.
     let json = ToGateway::MapSheet(s.clone()).to_json();
     assert!(json.len() < 1_500_000, "{} bytes", json.len());
-    // No room names: those with a comma are never an area's.
-    for name in [
-        "Newhaven, Village Entrance",
-        "Newhaven, Arena",
-        "Crypt, Stone Hallway",
-    ] {
-        assert!(!json.contains(name), "{name}");
+    // No room names: none of the sheet's rooms' names is a string of it. An area is named for
+    // its rooms up to a comma, so a room whose whole name is an area's is left out.
+    let on_sheet: std::collections::HashSet<(i64, i64)> =
+        s.rooms.iter().map(|r| (r.0, r.1)).collect();
+    let areas: std::collections::HashSet<&str> = s.areas.iter().map(|a| a.name.as_str()).collect();
+    let mut names: Vec<String> = pack
+        .all_rooms()
+        .unwrap()
+        .into_iter()
+        .filter(|r| on_sheet.contains(&(r.map, r.room)) && !areas.contains(r.name.as_str()))
+        .map(|r| r.name)
+        .collect();
+    names.sort();
+    names.dedup();
+    assert!(names.len() > 500, "{}", names.len());
+    for name in &names {
+        let quoted = serde_json::to_string(name).unwrap();
+        assert!(!json.contains(&quoted), "{name}");
     }
     // Asked again, the same sheet.
     assert_eq!(sheet(&mut g, Some(1)).await, s);
@@ -314,4 +332,58 @@ async fn an_old_pack_answers_no_places_and_nothing_breaks() {
     assert_eq!(marks.at, Some(RoomKey { map: 1, room: 2143 }));
     assert!(marks.visited.is_empty());
     assert!(seen.iter().any(|m| matches!(m, ToGateway::MapView { .. })));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_exit_whose_item_a_shop_sells_is_not_barred_on_the_card_or_the_marks() {
+    let (mut g, run) = Game::start(SessionState::Realm, STAIRWELL).await;
+    let up = exit_card(&mut g, STAIRWELL, "u").await;
+    assert_eq!(up.kind, "an item gate");
+    assert!(up.passes, "{up:?}");
+    assert!(up.does.starts_with("Buys a room ticket at "), "{}", up.does);
+    let card = room_card(&mut g, STAIRWELL).await;
+    let on_card = card.exits.iter().find(|e| e.dir == "u").unwrap();
+    assert!(!on_card.barred);
+    let (seen, _) = g.close(run).await;
+    let marks = as_ui_sees(&seen).map.unwrap();
+    assert!(marks.sheet.is_some());
+    let u = wayfarer_world::mm::direction("u").unwrap() as u8;
+    assert!(
+        !marks.barred.contains(&(STAIRWELL.0, STAIRWELL.1, u)),
+        "{:?}",
+        marks.barred
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hidden_exit_a_gate_bars_says_the_gate_not_that_it_is_unknown() {
+    // The Hidden Keep's north, searched for, made to lead into a player's house (a room with no
+    // name, `Gate::Unnamed`) in a copy of the pack. Loading a second world takes about a second
+    // in a debug build: the game texts' patterns and the room graph.
+    let north = atlas()
+        .graph
+        .edges(HIDDEN_KEEP)
+        .iter()
+        .find(|e| e.kind == wayfarer_world::ExitType::Hidden && e.dir == 0)
+        .expect("the hidden exit north")
+        .to;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("house.sqlite");
+    std::fs::copy(common::pack_path(), &path).unwrap();
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute(
+            "UPDATE rooms SET name = '' WHERE map = ?1 AND room = ?2",
+            [north.0, north.1],
+        )
+        .unwrap();
+    let world = wayfarer_brain::World::from_pack(WorldPack::open(&path).unwrap()).unwrap();
+    let clock = wayfarer_brain::FixedClock(std::time::UNIX_EPOCH + Duration::from_secs(T0));
+    let brain =
+        wayfarer_brain::Brain::new(world, Arc::new(clock), None).with_settings(test_settings(""));
+    let (mut g, run) = Game::start_brain(SessionState::Realm, room(HIDDEN_KEEP), brain).await;
+    let c = exit_card(&mut g, HIDDEN_KEEP, "n").await;
+    assert!(!c.passes);
+    assert_eq!(c.does, "Cannot pass: it leads into a player's house");
+    g.close(run).await;
 }

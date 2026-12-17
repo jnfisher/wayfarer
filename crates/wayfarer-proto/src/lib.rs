@@ -1423,8 +1423,10 @@ pub struct MapMarks {
     #[ts(as = "Option<BTreeMap<String, bool>>", optional)]
     pub visited: BTreeMap<String, bool>,
     /// The exits of `sheet` this character cannot pass (a level, class, race or alignment it
-    /// does not have, an item or key not held, a toll, a door beyond its strength): `[map,
-    /// room, dir]`, `dir` as in [`SheetExit`].
+    /// does not have, an item or key not held that no shop sells, a toll, a door beyond its
+    /// strength): `[map, room, dir]`, `dir` as in [`SheetExit`]. Only exits that ask something
+    /// are looked at: a plain exit given up on this session is not listed, though
+    /// [`MapCardExit::barred`] counts it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<(i64, i64, u8)>>", optional)]
     pub barred: Vec<(i64, i64, u8)>,
@@ -1472,7 +1474,8 @@ pub struct MapBoss {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last_killed: Option<String>,
-    /// Minutes until it should be up; absent when it should be up now.
+    /// Minutes until it should be up; absent both when it should be up now and when its regen
+    /// time is not known (`regen_hours` absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub up_in_minutes: Option<u32>,
@@ -1481,15 +1484,16 @@ pub struct MapBoss {
 /// An exit on a room's card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct MapCardExit {
-    /// `n` ... `d`, or the phrase that takes a room command (`go vortex`): what `map_exit_request`
-    /// asks by.
+    /// `n` ... `d`, or the command the walker types for a room command (`go vortex`): what
+    /// `map_exit_request` asks by.
     pub dir: String,
     pub to: RoomKey,
     /// Its kind in words: `an exit`, `a locked door`, `a hidden exit`.
     pub what: String,
     /// One of the `MARK_` codes.
     pub mark: u8,
-    /// This character cannot pass it.
+    /// This character cannot pass it: the exit card's `passes` is false, which counts the exits
+    /// given up on this session ([`MapMarks::barred`] leaves those out for a plain exit).
     #[serde(default, skip_serializing_if = "is_false")]
     #[ts(as = "Option<bool>", optional)]
     pub barred: bool,

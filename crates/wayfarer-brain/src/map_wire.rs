@@ -15,7 +15,8 @@ use wayfarer_proto::{
 };
 use wayfarer_world::sheets::opposite;
 use wayfarer_world::{
-    Edge, ExitType, Gate, Key, LockState, MapArea, Place, RoomGraph, Sheet, Traveller, WorldPack,
+    Edge, ExitItem, ExitType, Gate, Key, LockState, MapArea, Place, RoomGraph, Sheet, Traveller,
+    WorldPack,
 };
 
 use crate::brain::Atlas;
@@ -80,14 +81,28 @@ impl MapPlaces {
         !self.misfits.contains(&(from, dir))
     }
 
-    /// The exits of sheet `id` that `t` cannot pass: `[map, room, dir]`.
-    pub fn barred(&self, graph: &RoomGraph, id: u32, t: &Traveller) -> Vec<(i64, i64, u8)> {
+    /// The exits of sheet `id` that `t` cannot pass: `[map, room, dir]`. Only those that ask
+    /// something of who goes through ([`MapPlaces`]'s gated ones): a plain exit given up this
+    /// session is not marked, though the room's card calls it barred. An Item or Key exit whose
+    /// item a shop sells is not barred, as the exit's card says: the walk buys it on the way
+    /// ([`crate::walker::passes_buying`]).
+    pub fn barred(
+        &self,
+        graph: &RoomGraph,
+        items: &BTreeMap<i64, ExitItem>,
+        id: u32,
+        t: &Traveller,
+    ) -> Vec<(i64, i64, u8)> {
         let Some(gated) = self.gated.get(&id) else {
             return Vec::new();
         };
         gated
             .iter()
-            .filter(|&&(k, d)| graph.edge(k, d).is_some_and(|e| !t.can_take(e)))
+            .filter(|&&(k, d)| {
+                graph
+                    .edge(k, d)
+                    .is_some_and(|e| !crate::walker::passes_buying(items, t, e))
+            })
             .map(|&(k, d)| (k.0, k.1, d))
             .collect()
     }
@@ -315,31 +330,33 @@ pub(crate) fn marks(atlas: &Atlas, places: Option<&MapPlaces>, m: &MarksIn<'_>) 
             .map(|k| (format!("{}/{}", k.0, k.1), true))
             .collect::<BTreeMap<_, _>>(),
         barred: match (places, sheet) {
-            (Some(p), Some(id)) => p.barred(&atlas.graph, id, m.traveller),
+            (Some(p), Some(id)) => p.barred(&atlas.graph, &atlas.exit_items, id, m.traveller),
             _ => Vec::new(),
         },
     }
 }
 
-/// The way `dir` names among the exits of `room`: a direction (`n`, `north`), or the phrase of
-/// a room command or crossing.
+/// The way `dir` names among the exits of `room`: a direction (`n`, `north`), or the command
+/// ([`way_name`]) or a phrase of a room command or crossing.
 pub(crate) fn exit_named<'g>(graph: &'g RoomGraph, room: Key, dir: &str) -> Option<&'g Edge> {
     let edges = graph.edges(room);
     match wayfarer_world::mm::direction(dir) {
         Some(d) => edges.iter().find(|e| {
             usize::from(e.dir) == d && !e.kind.is_command() && e.kind != ExitType::RemoteAction
         }),
-        None => edges
-            .iter()
-            .find(|e| e.kind.is_command() && e.taken_by(dir)),
+        None => edges.iter().find(|e| {
+            e.kind.is_command()
+                && (e.taken_by(dir)
+                    || (!e.command.is_empty() && e.command.eq_ignore_ascii_case(dir.trim())))
+        }),
     }
 }
 
-/// What `map_exit_request` and a card's exits call a way: `n` ... `d`, or a room command's
-/// phrase.
+/// What `map_exit_request` and a card's exits call a way: `n` ... `d`, or what the walker
+/// types for a room command or crossing.
 pub(crate) fn way_name(e: &Edge) -> String {
     if e.kind.is_command() {
-        e.phrases.first().cloned().unwrap_or_default()
+        e.command.clone()
     } else {
         wayfarer_world::mm::DIRS[usize::from(e.dir)].to_owned()
     }

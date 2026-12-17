@@ -13,6 +13,7 @@ regen_hours?: number,
  */
 last_killed?: string, 
 /**
- * Minutes until it should be up; absent when it should be up now.
+ * Minutes until it should be up; absent both when it should be up now and when its regen
+ * time is not known (`regen_hours` absent).
  */
 up_in_minutes?: number, };

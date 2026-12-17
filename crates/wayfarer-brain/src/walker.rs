@@ -31,8 +31,8 @@ use std::collections::BTreeSet;
 use wayfarer_parse::typed::{GameEvent, Refusal};
 use wayfarer_proto::{BossLair, RoomKey, Walking};
 use wayfarer_world::{
-    Belief, Edge, ExitType, Gate, Key, LockState, Purchase, Route, Step, mm, route_buying,
-    route_within,
+    Belief, Category, Edge, ExitType, Gate, Key, LockState, Purchase, Route, Step, Traveller, mm,
+    route_buying, route_within,
 };
 
 use crate::brain::Atlas;
@@ -1406,6 +1406,37 @@ impl Walker {
     }
 }
 
+/// The item a shop sells (`items`, [`wayfarer_world::exit_items::load`]) that would open the
+/// Item or Key exit `e` to `t`, who lacks it: the walk buys it on the way, as
+/// [`route_buying`] plans. `None` when `t` passes anyway, or no bought item would help.
+pub(crate) fn bought_open<'a>(
+    items: &'a std::collections::BTreeMap<i64, wayfarer_world::ExitItem>,
+    t: &Traveller,
+    e: &Edge,
+) -> Option<&'a wayfarer_world::ExitItem> {
+    let (Gate::Item { item: n } | Gate::Key { item: n }) = e.gate else {
+        return None;
+    };
+    let sold = items.get(&n).filter(|s| !s.shops.is_empty())?;
+    if t.holds(n) || t.can_take(e) {
+        return None;
+    }
+    let mut with = t.clone();
+    with.items.insert(n);
+    with.keys.insert(n);
+    with.can_take(e).then_some(sold)
+}
+
+/// Whether `t` gets through exit `e`, buying its item on the way when a shop sells it: what
+/// the map's barred marks and an exit's card ([`exit_words`]) both go by, so they agree.
+pub(crate) fn passes_buying(
+    items: &std::collections::BTreeMap<i64, wayfarer_world::ExitItem>,
+    t: &Traveller,
+    e: &Edge,
+) -> bool {
+    t.can_take(e) || bought_open(items, t, e).is_some()
+}
+
 /// The words of exit `e` for the character at `pos` ([`ExitWords`]); `search_limit` as the
 /// walker's.
 #[allow(clippy::too_many_lines)]
@@ -1637,8 +1668,13 @@ pub(crate) fn exit_words(pos: &Position, atlas: &Atlas, e: &Edge, search_limit: 
                     .search_odds()
                     .map_or_else(String::new, |p| format!(" ({p}% a search)"));
                 format!("Searches {way} up to {search_limit} times{odds}, then goes through")
-            } else {
+            } else if known_would_take(t, e) {
                 "Cannot pass: not known to be here, so no route searches for it".to_owned()
+            } else if !missing.is_empty() {
+                format!("Cannot pass: needs {}, not carried", missing.join(" and "))
+            } else {
+                // A gate bars it: left to the gate's wording below.
+                format!("Goes {way}")
             };
         }
         ExitType::Text => {
@@ -1701,20 +1737,30 @@ pub(crate) fn exit_words(pos: &Position, atlas: &Atlas, e: &Edge, search_limit: 
     } else if w.passes && matches!(e.gate, Gate::Item { .. }) && w.meets == Some(true) {
         w.does = format!("Goes {way} with {needs}");
     }
-    // An Item or Key exit whose item a shop sells: the walk buys it on the way.
-    if !w.passes
-        && let Gate::Item { item: n } | Gate::Key { item: n } = e.gate
-        && let Some(sold) = atlas.exit_items.get(&n)
-        && let Some(&shop) = sold.shops.first()
-    {
+    // An Item or Key exit whose item a shop sells: the walk buys it on the way, at the shop
+    // nearest the route (`route_buying` picks it, so a card names it only when there is one).
+    if let Some(sold) = bought_open(&atlas.exit_items, t, e) {
         w.passes = true;
-        w.does = format!(
-            "Buys a {} at {} on the way, then goes {way}",
-            sold.name,
-            room_name(atlas, shop)
-        );
+        let at = match sold.shops.as_slice() {
+            [shop] => room_name(atlas, *shop),
+            _ => "the nearest shop that sells it".to_owned(),
+        };
+        w.does = format!("Buys a {} at {at} on the way, then goes {way}", sold.name);
     }
+    debug_assert_eq!(
+        w.passes,
+        e.kind != ExitType::RemoteAction && passes_buying(&atlas.exit_items, t, e),
+        "the card and the map's marks agree"
+    );
     w
+}
+
+/// Whether `t` would take the hidden exit `e` if it were known to be there: if so, not being
+/// known is all it lacks.
+fn known_would_take(t: &Traveller, e: &Edge) -> bool {
+    let mut known = t.clone();
+    known.allow.insert(Category::Hidden);
+    known.can_take(e)
 }
 
 /// "a door", "a locked gate", "an open door".
