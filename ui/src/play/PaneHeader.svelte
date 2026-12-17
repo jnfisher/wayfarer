@@ -37,6 +37,7 @@
     onhide,
     onhelp,
     onroute,
+    onsettings = () => {},
   }: {
     info: SessionInfo;
     /** The pane's place on screen, from 1: what `2:` and Alt+2 name. */
@@ -64,6 +65,8 @@
     onhelp: () => void;
     /** Route… with no route: open the map on its loops and Go to box. */
     onroute: () => void;
+    /** Settings…: the settings view on this character. */
+    onsettings?: () => void;
   } = $props();
 
   const VIEWS: { view: PaneView; label: string; title: string }[] = [
@@ -126,6 +129,9 @@
         return;
       case "help":
         onhelp();
+        return;
+      case "settings":
+        onsettings();
         return;
       default:
         send(sends);

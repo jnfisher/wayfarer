@@ -1905,6 +1905,10 @@ pub struct SettingRow {
     pub help: String,
     /// The group's table name: `health`, `movement`, `bot`, `spells`, `cash`, `combat`.
     pub group: String,
+    /// The settings view's section: `staying_alive`, `fighting`, `healing`, `boss_fights`,
+    /// `party`, `coins` or `travel` (empty from a brain older than the sections).
+    #[serde(default)]
+    pub section: String,
     /// `essential`, `standard` or `advanced`.
     pub tier: String,
     pub kind: SettingKind,

@@ -175,7 +175,9 @@ export function pauseAllLabel(characters: Record<string, CharacterState>, held: 
 }
 
 /** The new page's views (C-170): Command first, where the page opens; Play beside it. */
-export type View = "command" | "play" | "damage" | "combat";
+/** `settings` is a full view too (C-174), opened from the menu, Alt+T or a pane's ⋯, with no
+ * tab of its own. */
+export type View = "command" | "play" | "damage" | "combat" | "settings";
 
 export const VIEWS: { view: View; label: string; title: string }[] = [
   { view: "command", label: "Command", title: "Every character as a card, by party; the focused one's room, log and attacks" },

@@ -43,6 +43,7 @@
     onhide,
     onhelp,
     onroute,
+    onsettings = () => {},
   }: {
     info: SessionInfo;
     number: number;
@@ -75,6 +76,8 @@
     onhide: () => void;
     onhelp: () => void;
     onroute: () => void;
+    /** Settings… in the pane's menu. */
+    onsettings?: () => void;
   } = $props();
 
   // `tick` is bumped when any character's events change; `version` only when this one's did,
@@ -134,6 +137,7 @@
     {onhide}
     {onhelp}
     {onroute}
+    {onsettings}
   />
   <div class="screen">
     <Terminal

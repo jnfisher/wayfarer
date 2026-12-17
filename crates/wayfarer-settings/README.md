@@ -3,9 +3,13 @@
 Settings declared once (`docs/plan/04-settings.md`). A leaf crate: it depends on `toml` only.
 
 - **`CATALOGUE`**: every `Setting` with its key (`group.name`), label, help sentence, kind (a
-  whole number in a range, a switch, or one of some words) and default, unit, tier, group and
-  MegaMud equivalent. A test fails if one lacks help, a unit, or a default inside its range, or
-  is declared twice.
+  whole number in a range, a switch, or one of some words) and default, unit, tier, group,
+  section and MegaMud equivalent. A test fails if one lacks help, a unit, or a default inside
+  its range, or is declared twice.
+- **`Section`** (`SECTIONS`): where the settings view shows a setting, by what the player is
+  trying to do (Staying alive, Fighting, Healing and blessings, Boss fights, Party, Coins and
+  items, Travel and the bot). Only the forms use it; the file's tables are the groups. A test
+  prints each section's size and fails if one holds none or more than 12.
 - **`Overrides`**: the values one layer sets, and only those. `Overrides::parse` reads a TOML
   file (one table per group) and refuses an unknown key, a wrong type, a word that is not an
   option or a number out of range; `to_toml` writes it back.

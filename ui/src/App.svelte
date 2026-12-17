@@ -8,6 +8,7 @@
   import Command from "./command/Command.svelte";
   import Damage from "./damage/Damage.svelte";
   import Combat from "./combat/Combat.svelte";
+  import Settings from "./settings/Settings.svelte";
   import { fightsKey, type FightsMessage } from "./lib/damage";
   import { commandGroups, commandOrder, fleeLineOf, keepRoomCard, roomCardKey } from "./lib/command";
   import { Histories } from "./lib/input";
@@ -55,7 +56,7 @@
   import CombatZoom from "./CombatZoom.svelte";
   import { detailKey, type CombatDetailMessage } from "./lib/combat-zoom";
   import { gearRefusal, type GearDetailMessage, type GearPlanMessage } from "./lib/gear";
-  import type { SettingsMessage } from "./lib/settings";
+  import type { SectionId, SettingsMessage } from "./lib/settings";
   import { planRefusal, type SpellPlan } from "./lib/spells";
   import { STATS_REFRESH_MS, type Stats } from "./lib/stats";
   import { PAUSE_KEY, START_KEY, botKeyAction } from "./lib/bot";
@@ -279,6 +280,24 @@
 
   // The new page's view (C-170): it opens on Command; Play beside it.
   let view = $state<View>("command");
+  /** The settings view's section (C-174), kept while the view is closed. */
+  let settingsSection = $state<SectionId>("staying_alive");
+  /** The settings view on a character (the menu, Alt+T, a pane's Settings…), from the view it
+   * was opened over; again goes back there. */
+  let beforeSettings: View = "command";
+  function openSettings(id?: string, section?: SectionId) {
+    if (id) focusCard(id);
+    if (section) settingsSection = section;
+    gearOpen = false;
+    // Today's settings drawer, if it was left open, gives way to the view.
+    if (devPrefs.open && devPrefs.panel === "settings") devPrefs.open = false;
+    if (view === "settings" && !id && !section) {
+      view = beforeSettings;
+      return;
+    }
+    if (view !== "settings") beforeSettings = view;
+    view = "settings";
+  }
   /** The Command view's cards in order: what Alt+n counts there. */
   const commandIds = $derived(
     commandOrder(commandGroups(sessions, brain.attached ? (parties ?? []) : [], characters, names)),
@@ -405,7 +424,13 @@
 
   /** The panel open now, for the menu's tick. */
   const activeMenu = $derived<MenuItem | null>(
-    gearOpen ? "gear" : page === "new" && mapOpen ? "map" : devPrefs.open && !(page === "new" && devPrefs.panel === "map") ? devPrefs.panel : null,
+    gearOpen
+      ? "gear"
+      : page === "new" && view === "settings"
+        ? settingsSection === "monster_rules"
+          ? "monster-rules"
+          : "settings"
+        : page === "new" && mapOpen ? "map" : devPrefs.open && !(page === "new" && devPrefs.panel === "map") ? devPrefs.panel : null,
   );
 
   /** A pick from the new page's menu: what today's bar button or key does. */
@@ -424,7 +449,16 @@
       case "gear":
         gearOpen = pressTab(devPrefs, gearOpen, "gear");
         return;
+      case "settings":
+        // The new page's settings are a full view (C-174).
+        openSettings();
+        return;
       case "monster-rules": {
+        if (page === "new") {
+          // The settings view's own section (C-174).
+          openSettings(undefined, "monster_rules");
+          return;
+        }
         // Today the rules are at the foot of the settings drawer: open it there.
         gearOpen = false;
         devPrefs.open = true;
@@ -865,6 +899,12 @@
       view = "combat";
       return;
     }
+    if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && drawer === "settings") {
+      // The new page's Alt+T is the settings view on the focused character (C-174).
+      e.preventDefault();
+      openSettings();
+      return;
+    }
     if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && drawer === "map") {
       // The new page's map is its own panel (C-171), not the drawer's.
       e.preventDefault();
@@ -1066,6 +1106,23 @@
         }}
         onhelp={toggleHelp}
       />
+    {:else if page === "new" && view === "settings"}
+      <Settings
+        {sessions}
+        focusedId={sessions[focused]?.id}
+        characters={brain.attached ? brain.characters : null}
+        settings={settingsBySession}
+        attached={brain.attached}
+        {offline}
+        bind:section={settingsSection}
+        onfocus={focusCard}
+        onrequest={(id, layer) => client.requestSettings(id, layer)}
+        onsave={(id, layer, changes) => client.saveSettings(id, layer, changes)}
+        onrule={(id, pattern, rule) => client.setMonsterRule(id, pattern, rule)}
+        onattackspell={(id, spell) => client.setAttackSpell(id, spell)}
+        onareaspell={(id, spell) => client.setAreaSpell(id, spell)}
+        oncollect={(id, items) => client.setCollectItems(id, items)}
+      />
     {:else if page === "new" && view === "combat"}
       <Combat
         parties={brain.attached ? (parties ?? []) : []}
@@ -1128,6 +1185,7 @@
           openMap(true);
         }}
         onhelp={toggleHelp}
+        onsettings={(id) => openSettings(id)}
         onkeys={(id) => {
           if (id) focusPane(id);
           keysId = id;

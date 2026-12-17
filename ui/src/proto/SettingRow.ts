@@ -15,6 +15,11 @@ key: string, label: string, help: string,
  */
 group: string, 
 /**
+ * The settings view's section: `staying_alive`, `fighting`, `healing`, `boss_fights`,
+ * `party`, `coins` or `travel` (empty from a brain older than the sections).
+ */
+section: string, 
+/**
  * `essential`, `standard` or `advanced`.
  */
 tier: string, kind: SettingKind, 

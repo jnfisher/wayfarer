@@ -151,7 +151,7 @@ export const KEY_ROWS: KeyRow[] = [
   {
     group: "Bot",
     keys: "Alt+T, or the settings button",
-    does: "Open the drawer on the focused character's settings (the form, \"The settings\" below), or close it (on a Mac, Option)",
+    does: "Open the drawer on the focused character's settings (the form, \"The settings\" below), or close it (on a Mac, Option). On the new page it opens the settings view on the focused character, and again goes back",
   },
   {
     group: "Accounts",
