@@ -586,6 +586,13 @@ pub struct SourceDamage {
     pub damage: i64,
     /// Its lines: blows (misses among them), casts' and chains' lines.
     pub lines: u32,
+    /// An area spell's (C-172): its damage with what its lines did not show, an estimate.
+    /// Each area line shows the first monster's amount only; this counts it once for every
+    /// monster the room held at the cast. Never in `damage` or any total; absent for a source
+    /// with no area line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub about: Option<i64>,
 }
 
 /// One fighter's part of a fight (C-160): a session.
@@ -663,6 +670,11 @@ pub struct FightGroup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub overkill_per_mille: Option<u32>,
+    /// How many of the `times` fights the overkill is from (C-172): fewer than `times` makes
+    /// it an estimate for the group.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    #[ts(as = "Option<u32>", optional)]
+    pub overkill_of: u32,
     /// The commonest opener.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -705,6 +717,103 @@ pub struct FightStats {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<FightRow>>", optional)]
     pub under_way: Vec<FightRow>,
+    /// The game's round, in milliseconds (C-172): what turns damage per round into damage
+    /// per second.
+    #[serde(default = "round_ms")]
+    pub round_ms: u32,
+    /// The rounds of the fights over in the window (C-172), each fight once however many
+    /// members were in it: what the party's damage per round is over.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    #[ts(as = "Option<u32>", optional)]
+    pub fought_rounds: u32,
+    /// Each member's damage and damage taken over the fights over in the window, by source
+    /// (C-172): every member of `members` that fought, most damage first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<MemberDamage>>", optional)]
+    pub totals: Vec<MemberDamage>,
+    /// The newest fight over (C-172), one round or more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last: Option<FightRow>,
+    /// The fights over by the step of `minute_step` minutes they started
+    /// in (C-172), oldest first, at most [`FIGHT_POINTS`]; steps with no fight are left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FightMinute>>", optional)]
+    pub minutes: Vec<FightMinute>,
+    /// How many minutes each of `minutes` covers (C-172): 1, more when the fights span more
+    /// than [`FIGHT_POINTS`] minutes. The steps count from the first fight's minute.
+    #[serde(default = "one_u32", skip_serializing_if = "is_one_u32")]
+    #[ts(as = "Option<u32>", optional)]
+    pub minute_step: u32,
+    /// What happened between the fights (C-172), oldest first: the party moved to another
+    /// area, a member fled or died. The newest [`FIGHT_MARKS`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FightMark>>", optional)]
+    pub marks: Vec<FightMark>,
+}
+
+/// One step's fights (C-172), in a [`FightStats`]: a minute, or
+/// [`FightStats::minute_step`] minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FightMinute {
+    /// The step's start (RFC 3339), on a whole minute.
+    pub at: String,
+    /// The rounds of the fights that started in it.
+    pub rounds: u32,
+    /// Each member's damage in them, in the order of [`FightStats::members`].
+    pub damage: Vec<i64>,
+}
+
+/// What a [`FightMark`] marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FightMarkKind {
+    /// The first fight in another area than the fight before it.
+    Moved,
+    Fled,
+    Died,
+}
+
+/// A moment on the fights' time line (C-172).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FightMark {
+    /// RFC 3339: the fight's start for a move, its end for a flight or a death.
+    pub at: String,
+    pub kind: FightMarkKind,
+    /// Who fled or died.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub who: Option<SessionId>,
+    /// The area moved to: a room's name up to its first comma.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub area: Option<String>,
+}
+
+/// How many marks a [`FightStats`] carries.
+pub const FIGHT_MARKS: usize = 100;
+
+/// At most this many entries in [`FightStats::minutes`]: a longer span is summed into steps
+/// of several minutes (the Damage view's chart has as many points).
+pub const FIGHT_POINTS: usize = 120;
+
+/// The game's round in milliseconds (`kb/combat.md` "The round").
+pub const ROUND_MS: u32 = 5000;
+
+fn round_ms() -> u32 {
+    ROUND_MS
+}
+
+fn one_u32() -> u32 {
+    1
+}
+
+fn is_one_u32(n: &u32) -> bool {
+    *n == 1
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }
 
 /// How many longer fights a [`FightStats`] lists.

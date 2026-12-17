@@ -39,6 +39,7 @@ import type { SpellPlan } from "./spells";
 import type { CombatDetailMessage } from "./combat-zoom";
 import type { GearDetailMessage, GearPlanMessage } from "./gear";
 import type { Stats } from "./stats";
+import type { FightsMessage } from "./damage";
 
 /** The part of the browser's `WebSocket` the client uses. */
 export interface SocketLike {
@@ -110,6 +111,8 @@ export interface GatewayEvents {
   gearDetail?(detail: GearDetailMessage): void;
   /** A character's combat numbers over a window, with their histograms, for the combat zoom. */
   combatDetail?(detail: CombatDetailMessage): void;
+  /** A character's or its party's fights (C-160), for the Damage view (C-172). */
+  fights?(fights: FightsMessage): void;
   /** A character's settings, for the settings tab. */
   settings?(settings: SettingsMessage): void;
   /** What a `find` found, for the map panel's go box. */
@@ -353,6 +356,16 @@ export class GatewayClient {
    * `combat_detail` answer, C-125); false when not connected. */
   requestCombatDetail(session: string, window: CombatWindow): boolean {
     return this.send({ type: "combat_detail_request", session, window });
+  }
+
+  /** Ask for a character's fights, or (`party`) its party's, that started at or after `since`
+   * (RFC 3339; absent, every fight kept): a `fights` answer (C-160, C-172). False when not
+   * connected. */
+  requestFights(session: string, party: boolean, since?: string): boolean {
+    const msg: Extract<ToGateway, { type: "fights_request" }> = { type: "fights_request", session };
+    if (party) msg.party = true;
+    if (since !== undefined) msg.since = since;
+    return this.send(msg);
   }
 
   /** Ask for a room's card (a `map_room` answer, C-163); false when not connected. */
@@ -612,6 +625,9 @@ export class GatewayClient {
         break;
       case "combat_detail":
         this.opts.events.combatDetail?.(message);
+        break;
+      case "fights":
+        this.opts.events.fights?.(message);
         break;
       case "settings":
         this.opts.events.settings?.(message);

@@ -175,11 +175,12 @@ export function pauseAllLabel(characters: Record<string, CharacterState>, held: 
 }
 
 /** The new page's views (C-170): Command first, where the page opens; Play beside it. */
-export type View = "command" | "play";
+export type View = "command" | "play" | "damage";
 
 export const VIEWS: { view: View; label: string; title: string }[] = [
   { view: "command", label: "Command", title: "Every character as a card, by party; the focused one's room, log and attacks" },
   { view: "play", label: "Play", title: "The characters' terminals, one to six, and the input line" },
+  { view: "damage", label: "Damage", title: "How the party fights: damage per round by source, rounds to clear a room, where the time goes" },
 ];
 
 /** What the new page's menu opens: today's drawer tabs and overlays, and the way back. */

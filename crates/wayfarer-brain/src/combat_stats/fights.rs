@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use wayfarer_parse::typed::{Blow, GameEvent};
 use wayfarer_proto::{
-    FIGHT_ROWS, FightGroup, FightOpener, FightResult, FightRow, FightStats, MemberDamage, RoomKey,
-    RoundsBin, SourceDamage,
+    FIGHT_MARKS, FIGHT_POINTS, FIGHT_ROWS, FightGroup, FightMark, FightMarkKind, FightMinute,
+    FightOpener, FightResult, FightRow, FightStats, MemberDamage, ROUND_MS, RoomKey, RoundsBin,
+    SourceDamage,
 };
 
 use super::{EXP_AFTER_KILL, ROUND_SPAN, split_key};
@@ -38,6 +39,37 @@ pub const SAME_FIGHT_MS: i64 = 5000;
 pub struct Source {
     pub damage: i64,
     pub lines: u32,
+    /// Its lines that were an area spell's (C-172), their damage, and that damage counted
+    /// once for each monster the room held at the line: the estimate of what they did.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub area_lines: u32,
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub area_damage: i64,
+    #[serde(default, skip_serializing_if = "is_zero_i64")]
+    pub area_about: i64,
+}
+
+impl Source {
+    fn add(&mut self, o: &Source) {
+        self.damage += o.damage;
+        self.lines += o.lines;
+        self.area_lines += o.area_lines;
+        self.area_damage += o.area_damage;
+        self.area_about += o.area_about;
+    }
+
+    /// The estimate of its damage with what its area lines did not show; `None` with none.
+    pub fn about(&self) -> Option<i64> {
+        (self.area_lines > 0).then(|| self.damage - self.area_damage + self.area_about)
+    }
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+fn is_zero_i64(n: &i64) -> bool {
+    *n == 0
 }
 
 /// A monster that died in the fight, and what the character's lines did to it.
@@ -302,9 +334,17 @@ pub struct FightLog {
     room: Option<Key>,
     foes: Vec<(String, Option<i64>)>,
     hp_percent: Option<i32>,
+    /// The next line is an area spell's, cast with this many monsters in the room (C-172).
+    area: Option<u64>,
 }
 
 impl FightLog {
+    /// The next own line is an area spell's, cast with `present` monsters in the room: its
+    /// damage was done to each of them, and only the first's shows.
+    pub fn area_line(&mut self, present: u64) {
+        self.area = Some(present);
+    }
+
     /// Where the character is and what here is to be fought (monsters by name without
     /// adjectives, lower case, with their hit points in the pack where it gives one), and its
     /// HP in percent, before the next line. A fight whose room is left is over (`left`); one
@@ -343,6 +383,7 @@ impl FightLog {
         own: Option<(&str, i64)>,
         now: Instant,
     ) {
+        let area = self.area.take();
         self.due(now);
         if matches!(ev, GameEvent::YouKilled) {
             if self.open.is_some() {
@@ -374,6 +415,11 @@ impl FightLog {
             let s = f.sources.entry(key.to_owned()).or_default();
             s.damage += damage;
             s.lines += 1;
+            if let Some(present) = area {
+                s.area_lines += 1;
+                s.area_damage += damage;
+                s.area_about += damage * i64::try_from(present.max(1)).unwrap_or(1);
+            }
             match &f.opener {
                 None => {
                     f.opener = Some(key.to_owned());
@@ -566,7 +612,8 @@ impl FightLog {
 }
 
 /// The fights asked for, of one member or of several (a party), into a `fights` answer.
-/// `rows`: each member's fights over, any order; `under_way` each member's fight going on.
+/// `rows`: each member's fights over, any order; `under_way` each member's fight going on;
+/// `area_of` a room's area, for the marks where the party moved (C-172).
 pub fn fight_stats(
     session: &str,
     party: bool,
@@ -574,8 +621,15 @@ pub fn fight_stats(
     members: Vec<String>,
     rows: &[(String, Fight)],
     under_way: &[(String, Fight)],
+    area_of: &dyn Fn(Key) -> Option<String>,
 ) -> FightStats {
     let mut fights = join(rows, party);
+    // Oldest first, for the minutes and the marks.
+    fights.sort_by_key(|j| j.started_ms());
+    let (minutes, minute_step) = minutes(&fights, &members);
+    let marks = marks(&fights, area_of);
+    let fought_rounds: u64 = fights.iter().map(|j| u64::from(j.rounds())).sum();
+    let totals = totals(rows, &members);
     // Newest first.
     fights.sort_by_key(|j| std::cmp::Reverse(j.started_ms()));
     let mut bins = [0u32; 4];
@@ -623,7 +677,141 @@ pub fn fight_stats(
                 row
             })
             .collect(),
+        round_ms: ROUND_MS,
+        fought_rounds: u32::try_from(fought_rounds).unwrap_or(u32::MAX),
+        totals,
+        last: fights.first().map(|j| j.row()),
+        minutes,
+        minute_step,
+        marks,
     }
+}
+
+/// A fighter's sources as rows, most damage first.
+fn source_rows(sources: &BTreeMap<String, Source>) -> Vec<SourceDamage> {
+    let mut rows: Vec<SourceDamage> = sources
+        .iter()
+        .map(|(k, s)| {
+            let (kind, name) = split_key(k);
+            SourceDamage {
+                kind: kind.to_owned(),
+                name,
+                damage: s.damage,
+                lines: s.lines,
+                about: s.about(),
+            }
+        })
+        .collect();
+    rows.sort_by_key(|s| std::cmp::Reverse(s.damage));
+    rows
+}
+
+/// Each member's damage, damage taken and sources over its fights, those of `members` that
+/// fought, most damage first.
+fn totals(rows: &[(String, Fight)], members: &[String]) -> Vec<MemberDamage> {
+    let mut out: Vec<MemberDamage> = members
+        .iter()
+        .filter_map(|m| {
+            let mut sources: BTreeMap<String, Source> = BTreeMap::new();
+            let mut taken = 0;
+            let mut any = false;
+            for (_, f) in rows.iter().filter(|(who, _)| who == m) {
+                any = true;
+                taken += f.taken;
+                for (k, s) in &f.sources {
+                    sources.entry(k.clone()).or_default().add(s);
+                }
+            }
+            any.then(|| MemberDamage {
+                member: m.clone(),
+                damage: sources.values().map(|s| s.damage).sum(),
+                taken,
+                sources: source_rows(&sources),
+            })
+        })
+        .collect();
+    out.sort_by_key(|m| std::cmp::Reverse(m.damage));
+    out
+}
+
+/// The fights (oldest first) by the step they started in: their rounds and each member's
+/// damage, in the order of `members`; and the step in minutes. A step is a minute, or as many
+/// as keep the steps from the first fight's minute to the last's at [`FIGHT_POINTS`] or fewer
+/// (the chart's rule), so a long run does not send thousands of minutes every poll.
+fn minutes(fights: &[Joined], members: &[String]) -> (Vec<FightMinute>, u32) {
+    let first = fights
+        .first()
+        .map_or(0, |j| j.started_ms().div_euclid(60_000));
+    let last = fights
+        .last()
+        .map_or(0, |j| j.started_ms().div_euclid(60_000));
+    let span = u64::try_from(last - first + 1).unwrap_or(1).max(1);
+    let step = span.div_ceil(FIGHT_POINTS as u64).max(1);
+    let step_i = i64::try_from(step).unwrap_or(i64::MAX);
+    let mut by: BTreeMap<i64, (u64, Vec<i64>)> = BTreeMap::new();
+    for j in fights {
+        let minute = j.started_ms().div_euclid(60_000);
+        let (rounds, damage) = by
+            .entry(first + (minute - first).div_euclid(step_i) * step_i)
+            .or_insert_with(|| (0, vec![0; members.len()]));
+        *rounds += u64::from(j.rounds());
+        for (m, f) in &j.parts {
+            if let Some(i) = members.iter().position(|x| x == m) {
+                damage[i] += f.damage();
+            }
+        }
+    }
+    let out = by
+        .into_iter()
+        .map(|(minute, (rounds, damage))| FightMinute {
+            at: crate::stats::rfc3339_at(minute * 60),
+            rounds: u32::try_from(rounds).unwrap_or(u32::MAX),
+            damage,
+        })
+        .collect();
+    (out, u32::try_from(step).unwrap_or(u32::MAX))
+}
+
+/// The marks between the fights (oldest first): a fight in another area than the one before
+/// it with an area, and a member that fled or died; the newest [`FIGHT_MARKS`].
+fn marks(fights: &[Joined], area_of: &dyn Fn(Key) -> Option<String>) -> Vec<FightMark> {
+    let mut out = Vec::new();
+    let mut was: Option<String> = None;
+    for j in fights {
+        let area = j
+            .parts
+            .iter()
+            .find_map(|(_, f)| f.room)
+            .and_then(area_of)
+            .filter(|a| !a.is_empty());
+        if let Some(area) = area {
+            if was.as_ref().is_some_and(|w| *w != area) {
+                out.push(FightMark {
+                    at: crate::stats::rfc3339_at(j.started_ms().div_euclid(1000)),
+                    kind: FightMarkKind::Moved,
+                    who: None,
+                    area: Some(area.clone()),
+                });
+            }
+            was = Some(area);
+        }
+        for (kind, r) in [
+            (FightMarkKind::Died, FightResult::Died),
+            (FightMarkKind::Fled, FightResult::Fled),
+        ] {
+            for (m, f) in j.parts.iter().filter(|(_, f)| f.result == r) {
+                out.push(FightMark {
+                    at: crate::stats::rfc3339_at(f.ended_ms.div_euclid(1000)),
+                    kind,
+                    who: Some((*m).to_owned()),
+                    area: None,
+                });
+            }
+        }
+    }
+    let skip = out.len().saturating_sub(FIGHT_MARKS);
+    out.drain(..skip);
+    out
 }
 
 /// One fight: a member's row, or several members' rows joined.
@@ -742,27 +930,11 @@ impl Joined<'_> {
         let mut members: Vec<MemberDamage> = self
             .parts
             .iter()
-            .map(|(m, f)| {
-                let mut sources: Vec<SourceDamage> = f
-                    .sources
-                    .iter()
-                    .map(|(k, s)| {
-                        let (kind, name) = split_key(k);
-                        SourceDamage {
-                            kind: kind.to_owned(),
-                            name,
-                            damage: s.damage,
-                            lines: s.lines,
-                        }
-                    })
-                    .collect();
-                sources.sort_by_key(|s| std::cmp::Reverse(s.damage));
-                MemberDamage {
-                    member: (*m).to_owned(),
-                    damage: f.damage(),
-                    taken: f.taken,
-                    sources,
-                }
+            .map(|(m, f)| MemberDamage {
+                member: (*m).to_owned(),
+                damage: f.damage(),
+                taken: f.taken,
+                sources: source_rows(&f.sources),
             })
             .collect();
         members.sort_by_key(|m| std::cmp::Reverse(m.damage));
@@ -822,8 +994,9 @@ fn groups(fights: &[&Joined]) -> Vec<FightGroup> {
         damage: i64,
         kills: u64,
         exp: u64,
-        /// Overkill and the damage of the fights that have one.
+        /// Overkill and the damage of the fights that have one, and how many they are.
         overkill: Option<(i64, i64)>,
+        overkill_of: u32,
         /// The counts seen of each name.
         counts: BTreeMap<String, (u32, u32)>,
         /// Openers by how often, with the newest's order to break ties.
@@ -843,6 +1016,7 @@ fn groups(fights: &[&Joined]) -> Vec<FightGroup> {
             let (sum, of) = g.overkill.get_or_insert((0, 0));
             *sum += o;
             *of += damage;
+            g.overkill_of += 1;
         }
         for (name, n) in monsters {
             let c = g.counts.entry(name).or_insert((n, n));
@@ -885,6 +1059,7 @@ fn groups(fights: &[&Joined]) -> Vec<FightGroup> {
                 overkill_per_mille: g.overkill.and_then(|(o, of)| {
                     (of > 0).then(|| u32::try_from(o.max(0) * 1000 / of).unwrap_or(u32::MAX))
                 }),
+                overkill_of: g.overkill_of,
                 opened_by,
                 exp_each: u64::try_from(div_round(i64::try_from(g.exp).unwrap_or(i64::MAX), times))
                     .unwrap_or(0),

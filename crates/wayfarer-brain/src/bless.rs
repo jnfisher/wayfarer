@@ -33,8 +33,9 @@ use wayfarer_world::{BuffDef, BuffItem, ItemPlace};
 use crate::executor::{Action, Expect, Outcome};
 use crate::modes::{Mode, Step, View};
 
-/// A round: one general spell goes per round (`kb/spells.md`).
-const ROUND: Duration = Duration::from_secs(5);
+/// A round: one general spell goes per round (`kb/spells.md`); the game's round,
+/// [`wayfarer_proto::ROUND_MS`].
+const ROUND: Duration = Duration::from_millis(wayfarer_proto::ROUND_MS as u64);
 /// Failed casts in a row before the spell is held.
 const FAILS: u32 = 3;
 /// How long a spell that keeps failing is left alone.

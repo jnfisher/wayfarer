@@ -12,4 +12,11 @@ name?: string, damage: number,
 /**
  * Its lines: blows (misses among them), casts' and chains' lines.
  */
-lines: number, };
+lines: number, 
+/**
+ * An area spell's (C-172): its damage with what its lines did not show, an estimate.
+ * Each area line shows the first monster's amount only; this counts it once for every
+ * monster the room held at the cast. Never in `damage` or any total; absent for a source
+ * with no area line.
+ */
+about?: number, };

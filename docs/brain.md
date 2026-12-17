@@ -1650,6 +1650,19 @@ fight each character was in, whoever drove it.
   damage and the commonest opener, and the longer fights as rows, newest first, 200 at most.
   The fight going on comes as `under_way`, its numbers so far, counted in none of the rest.
   Where the time goes is the run's `time` in `stats`, as it is.
+- **For the Damage view** (C-172) the answer also carries the round's length (`round_ms`,
+  5000), the rounds of the fights over (each party fight once), each member's damage, damage
+  taken and sources summed over them (`totals`), the newest fight over (`last`), the fights by
+  the minute they started in with each member's damage (`minutes`; over a span longer than
+  120 minutes, by steps of as many minutes as keep it to 120 entries, `minute_step`, the
+  chart's limit, so a run's poll every 15 s stays small), and the marks between
+  them (`marks`): a fight in another area than the one before it (the area is a room's name
+  up to its first comma, as on the map), a member that fled or died.
+- **Area lines.** A line of an area spell (one whose record hits the room) shows the first
+  monster's amount only. The row keeps, per source, how many of its lines were an area
+  spell's, their damage, and their damage counted once for each monster the room held at the
+  cast (as `area_seen` in the combat numbers); the answer's `about` for that source is its
+  damage with the unseen part estimated so, marked as an estimate and never in a total.
 
 ## Errands
 

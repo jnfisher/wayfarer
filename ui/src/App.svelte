@@ -6,6 +6,8 @@
   import Roster from "./shell/Roster.svelte";
   import Play from "./play/Play.svelte";
   import Command from "./command/Command.svelte";
+  import Damage from "./damage/Damage.svelte";
+  import { fightsKey, type FightsMessage } from "./lib/damage";
   import { commandGroups, commandOrder, fleeLineOf, keepRoomCard, roomCardKey } from "./lib/command";
   import { Histories } from "./lib/input";
   import {
@@ -294,6 +296,8 @@
     focused = i;
     view = "play";
   }
+  /** The brain's `fights` answers for the Damage view (C-172), by `fightsKey`. */
+  let fightsBy = $state.raw<Record<string, FightsMessage>>({});
   /** Each character's flee line, from its settings, for the cards' "under its flee line". */
   let fleeLines = $state.raw<Record<string, number>>({});
   /** The room cards, by character and room, for the room bar's few words (C-163). */
@@ -676,6 +680,9 @@
       stats: (stats) => {
         statsBySession = { ...statsBySession, [stats.session]: stats };
       },
+      fights: (f) => {
+        fightsBy = { ...fightsBy, [fightsKey(f.session, f.party)]: f };
+      },
       combatDetail: (detail) => {
         combatDetails = { ...combatDetails, [detailKey(detail.session, detail.window)]: detail };
       },
@@ -909,8 +916,8 @@
       return;
     }
     if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && FOCUS_TILE_CODE.test(e.code)) {
-      // On the new page Alt+n is the nth pane on screen (Play) or card (Command), as `n:` on the
-      // input line is.
+      // On the new page Alt+n is the nth pane on screen (Play) or card (Command; Damage counts
+      // as Command and shows that character's party), as `n:` on the input line is.
       const n = Number(e.code.slice(5)) - 1;
       const id = view === "play" ? shownPanes[n] : commandIds[n];
       if (id) {
@@ -1049,6 +1056,18 @@
           openMap(true);
         }}
         onhelp={toggleHelp}
+      />
+    {:else if page === "new" && view === "damage"}
+      <Damage
+        parties={brain.attached ? (parties ?? []) : []}
+        {names}
+        characters={brain.attached ? brain.characters : null}
+        focusedId={sessions[focused]?.id}
+        {client}
+        fights={fightsBy}
+        stats={statsBySession}
+        live={status === "open" && !!brain.attached}
+        {offline}
       />
     {:else if page === "new"}
       <Play

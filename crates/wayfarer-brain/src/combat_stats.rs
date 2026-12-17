@@ -658,6 +658,8 @@ pub struct CombatTally {
     /// The line just seen was one of the character's own: its source (an [`Tally::attacks`]
     /// key, `opening` or `weave`) and damage, for the fights record (C-160).
     own_src: Option<(String, i64)>,
+    /// That line was an area spell's, cast with this many monsters in the room (C-172).
+    own_area: Option<u64>,
     /// Each fight's record (C-160).
     fights: FightLog,
 }
@@ -994,9 +996,11 @@ impl CombatTally {
                 let a = self.cast_attack(&name);
                 a.hit(damage, false);
                 add_element(&mut a.elements, element, damage);
-                if f.as_ref().is_some_and(|f| f.area) {
+                let area = f.as_ref().is_some_and(|f| f.area);
+                if area {
                     a.area_seen += present;
                 }
+                self.own_area = area.then_some(present);
                 self.whose.chain = f
                     .and_then(|f| f.chain)
                     .map(|next| (format!("{CAST_KEY}{name}"), next.to_lowercase(), until));
@@ -1051,6 +1055,7 @@ impl CombatTally {
         self.own_line = None;
         self.cast_seen = None;
         self.own_src = None;
+        self.own_area = None;
         // A blow on the character is answered by its shield on the very next line or never:
         // any other line in between (another's blow, a party member's spell) ends it. A prompt
         // is no line of anybody's act.
@@ -1225,6 +1230,11 @@ impl CombatTally {
     pub fn foe_event(&mut self, ev: &GameEvent, foe: Option<&str>, now: Instant) {
         // The fights record (C-160) sees every line, the character's own with their source.
         let own = self.own_src.take();
+        if let Some(present) = self.own_area.take()
+            && own.is_some()
+        {
+            self.fights.area_line(present);
+        }
         self.fights
             .line(ev, foe, own.as_ref().map(|(k, d)| (k.as_str(), *d)), now);
         // A spell line of the character's own (C-159) carries its element.
