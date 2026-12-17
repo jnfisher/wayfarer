@@ -233,9 +233,12 @@ impl Attack {
     fn row(&self, key: &str) -> AttackRow {
         let (kind, name) = split_key(key);
         let d = self.damage.row(kind, 0);
-        // Casts cost mana, hits and resists alike; a failed cast costs it too; a chain's links
-        // each their own.
-        let mana = u64::try_from(self.mana.max(0)).unwrap_or(0) * (self.hits + self.resisted)
+        // A landed cast costs its mana; a failed or resisted one half, rounded down
+        // (`kb/spells.md` "Casting": a failed elemental fury of 5 costs 2 in a live log); a
+        // chain's links each their own.
+        let mana = u64::try_from(self.mana.max(0)).unwrap_or(0);
+        let mana = mana * self.hits
+            + mana / 2 * self.resisted
             + u64::try_from(self.link_mana.max(0)).unwrap_or(0);
         let spell = matches!(kind, "cast" | "proc");
         AttackRow {
@@ -1900,8 +1903,8 @@ mod tests {
         let g = row(&w, "god's wrath");
         assert_eq!(g.kind, "cast");
         assert_eq!((g.tries, g.hits, g.resisted), (4, 2, 2));
-        // 70 damage for 4 casts of 14 mana: 1.25 a mana.
-        assert_eq!((g.mana, g.per_mana_hundredths), (56, 125));
+        // 70 damage for 2 casts of 14 mana and 2 misses of half that: 1.66 a mana.
+        assert_eq!((g.mana, g.per_mana_hundredths), (42, 166));
         assert_eq!(w.attacks.len(), 1);
     }
 

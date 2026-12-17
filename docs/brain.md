@@ -1451,7 +1451,8 @@ and the `bs` no longer waits. A cast with damage is a hit of its spell; `cast_fa
 miss of the spell it names, when the `spells` screen lists that spell as an attack (a heal's or
 a blessing's failure is not); `cast_resisted`, which names no spell, a miss of the attack spell
 sent in the last 10 s (`a spell` when none). Each spell's mana is the `spells` screen's: every
-hit and miss costs it, and its damage per mana is the hits' damage over that. Every value of
+hit costs it and every miss half of it, rounded down (the game's price of a failed or resisted
+cast, `kb/spells.md`), and its damage per mana is the hits' damage over that. Every value of
 the round's damage, of every hit's damage and of each attack's hits is counted too, for
 histograms.
 
@@ -1484,9 +1485,12 @@ on its own session's numbers; nothing moves between sessions.
   and `lines` (its damage lines). A plain spell's every line is a cast (meteor swarm four times
   a round is four). A chain's first spell is the cast; the strikes of the spells it chains to
   are lines of that cast, in the starter's row with their own elements, never rows of their
-  own: elemental fury a round is one cast, four lines (two if the monster dies on the second
-  link). Mana is the screen's (else the record's) per cast, and each link's record cost per
-  link line.
+  own: elemental fury a round is one cast, a line per link in the order stone, lightning, fire,
+  ice, each after a prompt of its own, and fewer when the monster dies first (the remaining
+  links neither print nor cost). Mana is the screen's (else the record's) per cast, and each
+  link's record cost per link line: fury's 5 a line. A failed fury ("You attempt to cast
+  elemental fury, but fail.") is a miss of the row with half its mana and no lines; the game
+  may try again in the same round, and a landed try is a cast as any other.
 - **Sources.** A weapon's spell is a `proc` row, `<weapon>: <spell>`: no mana, no tries beyond
   its lines, and not in the `cast` damage row (its kill is a spell kill all the same). A
   damage shield's line (`The collar spikes stab orc for 9 damage!`, or a shared text as above)

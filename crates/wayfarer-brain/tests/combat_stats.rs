@@ -149,6 +149,9 @@ fn forked_lightning_is_two_casts_of_two_lines() {
     );
 }
 
+/// Elemental fury's lines in the order a live log shows them (2026-12-17): the start, stone,
+/// lightning, fire; the fourth, ice, is from the server's source (in the log every monster was
+/// dead by the third). Each link after the first comes after a fresh prompt, 5 mana lower.
 const FURY: [&str; 4] = [
     "Shards of stone slice giant rat for {} damage!",
     "Lightning strikes giant rat for {} damage!",
@@ -156,20 +159,29 @@ const FURY: [&str; 4] = [
     "Ice freezes giant rat for {} damage!",
 ];
 
-/// One round of elemental fury: its start, then `links` of its four lines, `dmg` each.
-fn fury_round(s: &mut Script, links: usize, dmg: i64) {
-    s.line("You summon the power of the elements!");
-    for l in &FURY[..links] {
-        s.line(&l.replace("{}", &dmg.to_string()));
+/// One round of elemental fury as the game prints it: the start and the first link together,
+/// then each further link after a prompt, `mana` before the round, 5 a link.
+fn fury_round(s: &mut Script, links: usize, dmg: i64, mana: i64) {
+    s.line(&format!(
+        "[HP=40/MA={mana}]:You summon the power of the elements!"
+    ));
+    for (i, l) in FURY[..links].iter().enumerate() {
+        let l = l.replace("{}", &dmg.to_string());
+        if i == 0 {
+            s.line(&l);
+        } else {
+            let left = mana - 5 * i64::try_from(i).unwrap();
+            s.line(&format!("[HP=40/MA={left}]:{l}"));
+        }
     }
 }
 
 #[test]
 fn elemental_fury_is_one_cast_with_a_line_per_link() {
     let mut s = Script::new(&[("fury", "elemental fury", 5)]);
-    fury_round(&mut s, 4, 10);
+    fury_round(&mut s, 4, 10, 100);
     s.round();
-    fury_round(&mut s, 4, 10);
+    fury_round(&mut s, 4, 10, 80);
     let w = s.wire();
     // One row: the links are lines of the cast that started them, never rows of their own.
     let spells: Vec<_> = w.attacks.iter().filter(|r| r.kind == "cast").collect();
@@ -190,19 +202,45 @@ fn elemental_fury_is_one_cast_with_a_line_per_link() {
 #[test]
 fn a_fury_round_cut_short_by_the_death_has_two_lines_and_is_a_spell_kill() {
     let mut s = Script::new(&[("fury", "elemental fury", 5)]);
-    fury_round(&mut s, 2, 12);
-    s.line("The giant rat falls to the ground with a tortured squeak.");
+    // As in the live log: stone and lightning, the death, and no fire or ice.
+    fury_round(&mut s, 2, 12, 100);
+    s.line("[HP=40/MA=90]:The giant rat falls to the ground with a tortured squeak.");
     let w = s.wire();
     let fury = row(&w, "cast", Some("elemental fury"));
     assert_eq!((fury.casts, fury.lines), (1, 2));
+    // The links that never came are not charged.
     assert_eq!(fury.mana, 10);
     assert_eq!((w.kills, w.spell_kills), (1, 1));
-    // The next round's start begins a new cast, the chain's leftover link forgotten.
+    // The next round's start begins a new cast, the chain's leftover links forgotten; this one
+    // ends on fire, the most the live log shows.
     s.round();
-    fury_round(&mut s, 1, 12);
+    fury_round(&mut s, 3, 12, 90);
+    s.line("[HP=40/MA=75]:The giant rat falls to the ground with a tortured squeak.");
     let w = s.wire();
     let fury = row(&w, "cast", Some("elemental fury"));
-    assert_eq!((fury.casts, fury.lines), (2, 3));
+    assert_eq!((fury.casts, fury.lines), (2, 5));
+    assert_eq!(fury.mana, 25);
+    assert_eq!((w.kills, w.spell_kills), (2, 2));
+}
+
+#[test]
+fn a_failed_fury_then_one_that_lands_in_the_same_round() {
+    // The live log's round: the casting roll fails (2 mana, half of 5, no lines), then the next
+    // try lands with its three lines.
+    let mut s = Script::new(&[("fury", "elemental fury", 5)]);
+    s.line("You attempt to cast elemental fury, but fail.");
+    fury_round(&mut s, 3, 20, 98);
+    let w = s.wire();
+    let fury = row(&w, "cast", Some("elemental fury"));
+    assert_eq!(
+        (fury.tries, fury.hits, fury.resisted, fury.casts, fury.lines),
+        (2, 1, 1, 1, 3)
+    );
+    assert_eq!(fury.mana, 2 + 15);
+    assert_eq!(w.cast_misses, 1);
+    let mut by = fury.elements.clone();
+    by.sort_by_key(|e| e.element);
+    assert_eq!(by, [el(FIRE, 20), el(STONE, 20), el(LIGHTNING, 20)]);
 }
 
 #[test]
@@ -339,7 +377,8 @@ fn a_tally_saved_before_loads_and_keeps_its_numbers() {
     assert_eq!(w.since, "1970-01-01T00:16:40Z");
     let gw = row(&w, "cast", Some("god's wrath"));
     assert_eq!((gw.tries, gw.hits, gw.resisted), (3, 2, 1));
-    assert_eq!((gw.casts, gw.lines, gw.mana), (2, 2, 42));
+    // Its counts as saved; the mana is worked out from them, a miss at half price: 2 × 14 + 7.
+    assert_eq!((gw.casts, gw.lines, gw.mana), (2, 2, 35));
     assert!(gw.elements.is_empty());
     assert_eq!(gw.area_seen, 0);
     assert_eq!(w.cast_accuracy_per_mille, 666);
