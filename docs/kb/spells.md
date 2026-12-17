@@ -196,6 +196,22 @@ Quicksilver database, whose messages are the stock ones plus eight.
 - **Chains.** A spell with ability 151 casts another when it lands. Elemental fury (716, stone)
   casts 718 (lightning), which casts 719 (fire), which casts 720 (ice): four spells of 250
   energy and 5 mana each, four lines a round, and the chain stops when the monster dies.
+  A live log of eleven landed furies on one monster each bears this out [C live log,
+  2026-12-17, wayfarer C-159]:
+  - A landed fury prints "You summon the power of the elements!" (716's starting line), then
+    "Shards of stone slice <monster> for N damage!", "Lightning strikes <monster> for N
+    damage!", "Fire burns <monster> for N damage!", always in that order. The start and the
+    stone line come together; lightning and fire each come after a fresh prompt.
+  - Mana goes down 5 for each damage line, the start and the stone line 5 between them: the
+    start costs nothing of its own. Two lines cost 10, three 15.
+  - Seven casts reached fire, four ended on lightning with the monster's gold and death line
+    next; no line of a link after the death, and no mana for it.
+  - The ice line (720) never came: every monster in the log was dead by the fire line, so the
+    fourth link stays as the source has it, unseen live.
+  - A failed casting roll prints "You attempt to cast elemental fury, but fail." and costs 2
+    mana (half of 5, rounded down, as "Casting" says), no start and no strike. In the same
+    round a second try landed with its three lines: auto-combat tries again while the round's
+    energy lasts [I from the energy loop under "Casting"].
 - **A weapon's on-hit spell** (Auto Use 114 with One Time Cast 43; 129 of 383 weapons) prints
   its caster's line straight after the wielder's hit line.
 - **Damage shields** (ability 137; 9 messages on 8 items and 6 spells) print a line per blow

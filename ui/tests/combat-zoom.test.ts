@@ -35,9 +35,10 @@ const base: CombatStats = {
   no_weave: [],
   attacks: [],
   monsters: [],
+  elements: [],
 };
 
-const blow = { crits: 0, dodged: 0, glances: 0, resisted: 0, mana: 0, per_mana_hundredths: 0 };
+const blow = { crits: 0, dodged: 0, glances: 0, resisted: 0, mana: 0, per_mana_hundredths: 0, casts: 0, lines: 0, elements: [], area_seen: 0 };
 
 const sasha: CombatStats = {
   ...base,
@@ -46,10 +47,10 @@ const sasha: CombatStats = {
     { ...blow, kind: "swing", tries: 300, hits: 210, misses: 90, min: 4, max: 40, avg_tenths: 190 },
     { ...blow, kind: "backstab", tries: 50, hits: 40, crits: 10, misses: 10, min: 80, max: 260, avg_tenths: 1500 },
   ],
-  taken: { blows: 200, hits: 50, misses: 100, dodged: 30, deflected: 20, min: 3, max: 40, avg_tenths: 120 },
+  taken: { blows: 200, hits: 50, misses: 100, dodged: 30, deflected: 20, min: 3, max: 40, avg_tenths: 120, spell_hits: 0, spell_damage: 0, elements: [] },
   monsters: [
-    { name: "salamander", kills: 10, exp: 15000, rounds: 40, dealt: 4400, taken: 300, blows: 80, hits: 20 },
-    { name: "fire lizard", kills: 2, exp: 800, rounds: 6, dealt: 500, taken: 90, blows: 12, hits: 6 },
+    { name: "salamander", kills: 10, exp: 15000, rounds: 40, dealt: 4400, taken: 300, blows: 80, hits: 20, elements: [] },
+    { name: "fire lizard", kills: 2, exp: 800, rounds: 6, dealt: 500, taken: 90, blows: 12, hits: 6, elements: [] },
   ],
 };
 

@@ -5,12 +5,12 @@ use std::collections::BTreeMap;
 use wayfarer_proto::{
     AccountCharacter, AccountServer, Accounts, AttackRow, AttackSpellOption, BlessingSpell,
     BlessingTarget, Blessings, Bot, BotAction, BotMode, BotState, CharacterState, Chunk,
-    ClientKind, CoinCount, Coins, CollectItem, CombatStats, DamageRow, DecodeError, Encumbrance,
-    ExitKind, ExpSample, Family, FoeRow, Found, FoundKind, FoundRoom, GearBuff, GearDetail,
-    GearDetailMove, GearDetailRequest, GearFilter, GearInputs, GearMonster, GearMonsterScore,
-    GearMonsters, GearMove, GearMoveScore, GearPlan, GearPlanRequest, GearRow, GearSource,
-    GearSourceKind, GearStatus, GearWhatIf, GeneratedLoop, Journey, LoopStop, MapExit, MapRoom,
-    MegaMudLoop, MemberState, MemberStatus, MonsterRuleEntry, MonsterRuleKind, PROTOCOL,
+    ClientKind, CoinCount, Coins, CollectItem, CombatStats, DamageRow, DecodeError, ElementDamage,
+    Encumbrance, ExitKind, ExpSample, Family, FoeRow, Found, FoundKind, FoundRoom, GearBuff,
+    GearDetail, GearDetailMove, GearDetailRequest, GearFilter, GearInputs, GearMonster,
+    GearMonsterScore, GearMonsters, GearMove, GearMoveScore, GearPlan, GearPlanRequest, GearRow,
+    GearSource, GearSourceKind, GearStatus, GearWhatIf, GeneratedLoop, Journey, LoopStop, MapExit,
+    MapRoom, MegaMudLoop, MemberState, MemberStatus, MonsterRuleEntry, MonsterRuleKind, PROTOCOL,
     ParseCounts, PartyDef, PartyRank, PartyStatus, Position, RoomKey, RoomKind, RuleSource,
     RunSummary, SessionAction, SessionInfo, SessionState, SettingChange, SettingKind, SettingRow,
     SettingValue, SettingsFile, SpellPlanItem, Stashed, Stats, StatsPart, TakenRow, TimeSpent,
@@ -367,6 +367,13 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                         avg_tenths: 300,
                         mana: 56,
                         per_mana_hundredths: 160,
+                        casts: 3,
+                        lines: 3,
+                        elements: vec![ElementDamage {
+                            element: 1,
+                            damage: 90,
+                        }],
+                        area_seen: 0,
                     }],
                     taken: Some(TakenRow {
                         blows: 10,
@@ -377,6 +384,12 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                         min: 4,
                         max: 30,
                         avg_tenths: 145,
+                        spell_hits: 1,
+                        spell_damage: 14,
+                        elements: vec![ElementDamage {
+                            element: 1,
+                            damage: 14,
+                        }],
                     }),
                     monsters: vec![FoeRow {
                         name: "salamander".into(),
@@ -387,6 +400,11 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                         taken: 87,
                         blows: 10,
                         hits: 6,
+                        elements: Vec::new(),
+                    }],
+                    elements: vec![ElementDamage {
+                        element: 1,
+                        damage: 90,
                     }],
                 }),
                 time: Some(Box::new(TimeSpent {
@@ -406,7 +424,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                     copper: 6,
                 }],
             },
-            r#"{"type":"stats","session":"kasimir","runs":[{"started_at":"2026-10-19T12:00:00Z","minutes":2,"exp_per_hour":540,"kills":2,"deaths":0,"flees":0,"rests":1,"exp_gained":18}],"samples":[{"at":"2026-10-19T12:01:00Z","exp":355,"hp":30}],"combat":{"since":"2026-10-24T12:00:00Z","swings":4,"accuracy_per_mille":750,"crit_rate_per_mille":333,"rows":[{"kind":"hit","count":2,"per_mille":500,"min":21,"max":84,"avg_tenths":525}],"misses":1,"dodged":0,"glances":0,"backstab_tries":0,"backstab_crits":0,"cast_misses":0,"cast_accuracy_per_mille":0,"kills":1,"flees":0,"lowest_hp":50,"weaves_resisted":0,"spell_kills":0,"intercepts":0,"no_weave":[],"attacks":[{"kind":"cast","name":"god's wrath","tries":4,"hits":3,"crits":0,"misses":0,"dodged":0,"glances":0,"resisted":1,"min":21,"max":40,"avg_tenths":300,"mana":56,"per_mana_hundredths":160}],"taken":{"blows":10,"hits":6,"misses":2,"dodged":1,"deflected":1,"min":4,"max":30,"avg_tenths":145},"monsters":[{"name":"salamander","kills":1,"exp":1500,"rounds":3,"dealt":225,"taken":87,"blows":10,"hits":6}]},"time":{"fight_secs":52,"flee_secs":0,"rest_secs":30,"walk_secs":25,"upkeep_secs":3,"wait_secs":10,"paused_secs":0,"away_secs":0},"stashed":[{"room":"15:12","gold":76,"silver":9,"copper":6}]}"#,
+            r#"{"type":"stats","session":"kasimir","runs":[{"started_at":"2026-10-19T12:00:00Z","minutes":2,"exp_per_hour":540,"kills":2,"deaths":0,"flees":0,"rests":1,"exp_gained":18}],"samples":[{"at":"2026-10-19T12:01:00Z","exp":355,"hp":30}],"combat":{"since":"2026-10-24T12:00:00Z","swings":4,"accuracy_per_mille":750,"crit_rate_per_mille":333,"rows":[{"kind":"hit","count":2,"per_mille":500,"min":21,"max":84,"avg_tenths":525}],"misses":1,"dodged":0,"glances":0,"backstab_tries":0,"backstab_crits":0,"cast_misses":0,"cast_accuracy_per_mille":0,"kills":1,"flees":0,"lowest_hp":50,"weaves_resisted":0,"spell_kills":0,"intercepts":0,"no_weave":[],"attacks":[{"kind":"cast","name":"god's wrath","tries":4,"hits":3,"crits":0,"misses":0,"dodged":0,"glances":0,"resisted":1,"min":21,"max":40,"avg_tenths":300,"mana":56,"per_mana_hundredths":160,"casts":3,"lines":3,"elements":[{"element":1,"damage":90}],"area_seen":0}],"taken":{"blows":10,"hits":6,"misses":2,"dodged":1,"deflected":1,"min":4,"max":30,"avg_tenths":145,"spell_hits":1,"spell_damage":14,"elements":[{"element":1,"damage":14}]},"monsters":[{"name":"salamander","kills":1,"exp":1500,"rounds":3,"dealt":225,"taken":87,"blows":10,"hits":6,"elements":[]}],"elements":[{"element":1,"damage":90}]},"time":{"fight_secs":52,"flee_secs":0,"rest_secs":30,"walk_secs":25,"upkeep_secs":3,"wait_secs":10,"paused_secs":0,"away_secs":0},"stashed":[{"room":"15:12","gold":76,"silver":9,"copper":6}]}"#,
         ),
         (
             ToGateway::SpellPlan {

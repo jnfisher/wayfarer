@@ -1859,9 +1859,10 @@ impl Bot {
         says
     }
 
-    /// A line from the game as it came: Fight counts an area spell's casts by its line (C-105).
-    pub fn line(&mut self, line: &str) {
-        self.fight.line(line);
+    /// A cast of the character's own, as the combat numbers took it (C-159): Fight counts an
+    /// area spell's casts by it (C-105).
+    pub fn own_cast(&mut self, spell: &str, strike: bool) {
+        self.fight.own_cast(spell, strike);
     }
 
     /// A monster died (`name`, as the room showed it): Task counts it for the stop it is at.

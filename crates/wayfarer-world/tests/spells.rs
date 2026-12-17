@@ -196,3 +196,46 @@ fn the_buff_items_are_the_unlimited_items_whose_use_casts_a_lasting_spell() {
             .is_none()
     );
 }
+
+#[test]
+fn strikes_know_elements_chains_starts_and_weapons() {
+    let pack = WorldPack::open(common::pack_path()).unwrap();
+    let spells = Spells::load(&pack).unwrap();
+    let s = spells.strikes();
+    // Elemental fury: stone, casting lightning, fire, then ice, each 5 mana.
+    let fury = s.spell("elemental fury").unwrap();
+    assert_eq!((fury.element, fury.start, fury.class), (2, true, true));
+    let mut chain = vec![];
+    let mut next = fury.chain.clone();
+    while let Some(n) = next {
+        let link = s.spell(&n).unwrap();
+        chain.push((n.clone(), link.element, link.mana, link.start));
+        next = link.chain.clone();
+    }
+    assert_eq!(
+        chain,
+        [
+            ("elemental lightning".to_owned(), 3, 5, false),
+            ("elemental fire".to_owned(), 1, 5, false),
+            ("elemental ice".to_owned(), 0, 5, false),
+        ]
+    );
+    let fork = s.spell("Forked Lightning").unwrap();
+    assert_eq!(
+        (fork.element, fork.start, fork.chain.as_deref()),
+        (3, true, None)
+    );
+    // Of the two fireballs, the class's: an area spell.
+    let fbal = s.spell("fireball").unwrap();
+    assert!(fbal.class && fbal.area && fbal.element == 1);
+    assert_eq!(s.weapon_spell("Golden Broadsword"), Some("lightning hits"));
+    assert_eq!(s.weapon_spell("shortsword"), None);
+    // Sunsword's text is a damage shield's too.
+    assert!(s.spell("sunsword").unwrap().shield_text);
+    let def = spells.find("Druid", "fury", "elemental fury").unwrap();
+    assert_eq!(def.chain.as_deref(), Some("elemental lightning"));
+    assert_eq!(
+        def.start_line.as_deref(),
+        Some("You summon the power of the elements!")
+    );
+}
