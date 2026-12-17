@@ -5,7 +5,7 @@
   import TopBar from "./shell/TopBar.svelte";
   import Roster from "./shell/Roster.svelte";
   import Panel from "./shell/Panel.svelte";
-  import { takeFocus } from "./lib/focus";
+  import { inertWhile, takeFocus } from "./lib/focus";
   import Play from "./play/Play.svelte";
   import Command from "./command/Command.svelte";
   import Damage from "./damage/Damage.svelte";
@@ -178,6 +178,8 @@
   function pressPanel(panel: OverPanel) {
     overPanel = togglePanel(overPanel, panel);
   }
+  /** The top bar's menu is open: Esc closes it, and nothing under it with the same key. */
+  let menuOpen = $state(false);
   let gearPlans = $state.raw<Record<string, GearPlanMessage>>({});
   let gearDetails = $state.raw<Record<string, GearDetailMessage>>({});
   let gearRefusals = $state.raw<Record<string, string>>({});
@@ -202,6 +204,8 @@
   let page = $state<Page>(choosePage(location.search, browserStorage() as Storage | undefined));
   function switchPage(next: Page) {
     page = next;
+    // A panel over the new page's view is not opened again by coming back to it.
+    if (next !== "new") overPanel = null;
     savePage(next, browserStorage() as Storage | undefined);
     // The address says the page too, so a reload opens the one chosen.
     const url = new URL(location.href);
@@ -209,6 +213,27 @@
     history.replaceState(history.state, "", url);
     applyTheme(initialTheme(next));
   }
+
+  /** On the new page a panel or the combat zoom covers the view: the view is `inert` under it,
+   * so a click, Tab or a focus change in the view (Alt+n, a chip) cannot take the keyboard. */
+  const underPanel = $derived(page === "new" && (overPanel !== null || combatZoom !== null));
+  // The new page's combat zoom is opened from its Stats panel: it goes when the panel goes.
+  $effect(() => {
+    if (page === "new" && overPanel === null) untrack(() => (combatZoom = null));
+  });
+  // When the panel over the view closes and focus had nowhere to go back to (it was opened from
+  // the menu, whose item is gone), the view's input line takes the keyboard again.
+  let wasUnder = false;
+  $effect(() => {
+    const under = underPanel;
+    if (wasUnder && !under)
+      void tick().then(() => {
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        document.querySelector<HTMLElement>(".body > .view input[aria-label='Input line']")?.focus();
+      });
+    wasUnder = under;
+  });
 
   /** The gear planner shows: over the view on the new page, over the tiles on today's. */
   const gearShown = $derived(page === "new" ? overPanel === "gear" : gearOpen);
@@ -891,6 +916,7 @@
       else gearOpen = pressTab(devPrefs, gearOpen, "gear");
       return;
     }
+    if (menuOpen && e.key === "Escape") return; // The top bar's menu closes; nothing else.
     if (combatZoom && e.key === "Escape" && !helpArea) {
       e.preventDefault();
       combatZoom = null;
@@ -901,12 +927,15 @@
       // its own, Esc leaves the box first, so an edit is not thrown away by one key.
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         if (inOtherTextField(e.target)) (e.target as HTMLElement).blur();
         else overPanel = null;
         return;
       }
       if (overPanel === "help" && e.key === HELP_KEY && !inOtherTextField(e.target)) {
+        // Not on to an input line, whose ? would open Help again.
         e.preventDefault();
+        e.stopPropagation();
         overPanel = null;
         return;
       }
@@ -1171,6 +1200,7 @@
         }}
         onpauseall={pressPauseAll}
         onmenu={openFromMenu}
+        bind:open={menuOpen}
       />
     {:else}
       <div class="bar">
@@ -1210,6 +1240,9 @@
     {/if}
   {/snippet}
   <div class="body" bind:clientWidth={bodyW} bind:clientHeight={bodyH}>
+    <!-- The view and the map; `inert` under a panel (`display: contents`, so it lays out as
+         though it were not there). -->
+    <div class="view" use:inertWhile={underPanel}>
     {#if page === "new" && view === "command"}
       <Command
         {sessions}
@@ -1432,6 +1465,7 @@
         {/snippet}
       </MapDock>
     {/if}
+    </div>
     {#if page !== "new" && devPrefs.open}
       <!-- A drawer on the right of the tiles, a third of the width at most; the tiles refit. -->
       <aside class="drawer" aria-label="{devPrefs.panel} panel">
@@ -1490,6 +1524,7 @@
         focusedId={sessions[focused]?.id}
         onfocus={(id) => (view === "play" ? focusPane(id) : focusCard(id))}
         onclose={() => (overPanel = null)}
+        covered={combatZoom !== null}
       >
         {#if overPanel === "help"}
           <Help frame="page" />
@@ -1661,6 +1696,9 @@
     inset: 0;
     z-index: 26;
     outline: none;
+  }
+  .view {
+    display: contents;
   }
   .body {
     flex: 1;

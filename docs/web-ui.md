@@ -274,6 +274,12 @@ it; `Esc` in a text box of the panel (a name, a password, the dev panel's filter
 first, so one key does not throw an edit away. Choosing a view on the bar, `Alt+S`, `Alt+T`,
 `Alt+M` or `Alt+G` puts the panel away and shows what was asked for.
 
+While a panel is open the keyboard is its own: the view underneath takes no click, `Tab` or
+focus, so picking a character (a chip, `Alt+1`..`Alt+6`) never sends typing to the input line
+under it. When the panel closes the keyboard goes back where it was, or to the view's input line
+if the panel was opened from the menu. With the menu open, `Esc` closes the menu only. A panel is
+put away by going to the old page, and is not open again on coming back.
+
 Each panel is the one today's drawer shows, with everything it does there ("The parties", "The
 blessings", "The stats", "The accounts", "The gear planner", "The dev panel" below), drawn with
 the theme's tokens: in Modern it has the new views' type and colours, in Classic it looks as it

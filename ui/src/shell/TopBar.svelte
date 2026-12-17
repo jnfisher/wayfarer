@@ -18,6 +18,7 @@
     onview,
     onpauseall,
     onmenu,
+    open = $bindable(false),
   }: {
     /** The party's exp per hour. */
     expRate: number;
@@ -34,13 +35,14 @@
     onview: (view: View) => void;
     onpauseall: () => void;
     onmenu: (item: MenuItem) => void;
+    /** The menu is open: Esc closes it before anything under it (App.svelte). */
+    open?: boolean;
   } = $props();
 
   const SPARK_W = 60;
   const SPARK_H = 16;
   const points = $derived(sparkline(history, now, SPARK_W, SPARK_H));
 
-  let open = $state(false);
   let theme = $state<ThemeName>(currentTheme());
   $effect(() => onThemeChange((name) => (theme = name)));
   let root: HTMLElement;

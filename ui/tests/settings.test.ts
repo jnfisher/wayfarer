@@ -228,6 +228,22 @@ describe("the rulers", () => {
     expect(screen.getByRole("slider", { name: "Flee below" }).getAttribute("aria-valuenow")).toBe("20");
   });
 
+  it("keeps a value on its way to one character off the next one's ruler, and off another layer", async () => {
+    const onset = vi.fn();
+    const { rerender } = render(Ruler, { ruler: HP_RULER, rows: rows(), owner: "a", onset });
+    await fireEvent.keyDown(screen.getByRole("slider", { name: "Flee below" }), { key: "ArrowRight" });
+    expect(screen.getByRole("slider", { name: "Flee below" }).getAttribute("aria-valuenow")).toBe("26");
+    // Bram, with the same flee line: his mark is his own value, and a step goes on from it.
+    await rerender({ ruler: HP_RULER, rows: rows(), owner: "b", onset });
+    const flee = screen.getByRole("slider", { name: "Flee below" });
+    expect(flee.getAttribute("aria-valuenow")).toBe("25");
+    await fireEvent.keyDown(flee, { key: "ArrowRight" });
+    expect(onset.mock.calls.at(-1)).toEqual(["health.flee_below_hp", 26]);
+    // The same for another layer of the same character.
+    await rerender({ ruler: HP_RULER, rows: rows(), owner: "b", layer: "server", onset });
+    expect(screen.getByRole("slider", { name: "Flee below" }).getAttribute("aria-valuenow")).toBe("25");
+  });
+
   it("lists the lines that are off under the bar, with no mark", () => {
     render(Ruler, { ruler: MANA_RULER, rows: rows({ "spells.area": "off" }), onset: () => {} });
     expect(screen.queryByRole("slider", { name: "Rest for mana below" })).toBeNull();

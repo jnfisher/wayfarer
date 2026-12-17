@@ -341,6 +341,7 @@
             rulers={onlySet ? [] : (SECTION_RULERS[spec.id] ?? [])}
             {rows}
             {layer}
+            owner={focusedId}
             {items}
             empty={onlySet ? "This file sets nothing in this section." : "No essential setting here: All shows the rest."}
             onset={setLine}

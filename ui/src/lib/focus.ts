@@ -10,3 +10,10 @@ export function takeFocus(node: HTMLElement): { destroy: () => void } {
     },
   };
 }
+
+/** `inert` while `on`: under a panel nothing takes a click, Tab or focus (C-175). Set as the
+ * attribute, which the input line also checks before it takes the keyboard. */
+export function inertWhile(node: HTMLElement, on: boolean): { update: (on: boolean) => void } {
+  node.toggleAttribute("inert", on);
+  return { update: (next) => node.toggleAttribute("inert", next) };
+}

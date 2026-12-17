@@ -7,7 +7,7 @@
   // same component today's drawer shows; this frame gives it the new page's frame, and the
   // theme's tokens do the rest. `Esc` and the panel's key are App.svelte's.
   import type { Snippet } from "svelte";
-  import { takeFocus } from "../lib/focus";
+  import { inertWhile, takeFocus } from "../lib/focus";
   import type { SessionInfo } from "../proto";
 
   let {
@@ -17,6 +17,7 @@
     focusedId,
     onfocus,
     onclose,
+    covered = false,
     children,
   }: {
     title: string;
@@ -27,12 +28,14 @@
     focusedId?: string;
     onfocus?: (id: string) => void;
     onclose: () => void;
+    /** Something is open over it (the combat zoom): `inert` until it closes. */
+    covered?: boolean;
     children: Snippet;
   } = $props();
 
 </script>
 
-<div class="over" role="dialog" aria-label={title} tabindex="-1" use:takeFocus data-panel={title}>
+<div class="over" role="dialog" aria-label={title} tabindex="-1" use:inertWhile={covered} use:takeFocus data-panel={title}>
   <header class="top">
     <span class="name">{title}</span>
     {#if keys}<kbd>{keys}</kbd>{/if}

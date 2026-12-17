@@ -11,6 +11,7 @@
     ruler,
     rows,
     layer = "character",
+    owner,
     onset,
   }: {
     ruler: Ruler;
@@ -18,6 +19,8 @@
     rows: SettingRow[];
     /** The file being edited: its lines are limited only where they move the value in force. */
     layer?: string;
+    /** Whose settings these are (the session): a value on its way is theirs alone. */
+    owner?: string;
     /** Set a line to a per cent. */
     onset: (key: string, value: number) => void;
   } = $props();
@@ -32,6 +35,24 @@
   const PENDING_MS = 2000;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   onDestroy(() => timers.forEach((t) => clearTimeout(t)));
+  // Another character or layer: a value on its way to the last one is not shown, or stepped
+  // from, on this one (the ruler stays mounted as the focus or the layer changes).
+  const whose = $derived(`${owner}:${layer}`);
+  let lastWhose: string | undefined;
+  $effect(() => {
+    const now = whose;
+    if (lastWhose === undefined || lastWhose === now) {
+      lastWhose = now;
+      return;
+    }
+    lastWhose = now;
+    untrack(() => {
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+      if (Object.keys(pending).length > 0) pending = {};
+      drag = null;
+    });
+  });
 
   function send(key: string, value: number) {
     pending = { ...pending, [key]: value };

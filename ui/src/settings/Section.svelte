@@ -13,6 +13,7 @@
     rulers = [],
     rows,
     layer = "character",
+    owner,
     items,
     empty,
     onset,
@@ -27,6 +28,8 @@
     rows: SettingRow[];
     /** The file being edited, for the rulers' limits. */
     layer?: string;
+    /** Whose settings these are, for the rulers. */
+    owner?: string;
     items: SectionItem[];
     /** What to say when nothing shows. */
     empty: string;
@@ -49,7 +52,7 @@
   {#if rulers.length > 0}
     <div class="rulers" class:one={rulers.length === 1}>
       {#each rulers as r (r.id)}
-        <Ruler ruler={r} {rows} {layer} {onset} />
+        <Ruler ruler={r} {rows} {layer} {owner} {onset} />
       {/each}
     </div>
   {/if}
