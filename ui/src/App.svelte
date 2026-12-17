@@ -828,6 +828,14 @@
           devPrefs.open = true;
           devPrefs.panel = "map";
         }}
+        onroute={(id) => {
+          // As Alt+G: the map on its loops and Go to box.
+          focusPane(id);
+          gearOpen = false;
+          devPrefs.open = true;
+          devPrefs.panel = "map";
+          goAsked += 1;
+        }}
         onhelp={toggleHelp}
         onkeys={(id) => {
           if (id) focusPane(id);

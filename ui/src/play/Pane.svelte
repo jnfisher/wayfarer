@@ -34,6 +34,7 @@
     onalone,
     onhide,
     onhelp,
+    onroute,
   }: {
     info: SessionInfo;
     number: number;
@@ -60,6 +61,7 @@
     onalone: () => void;
     onhide: () => void;
     onhelp: () => void;
+    onroute: () => void;
   } = $props();
 
   let terminal: Terminal | undefined = $state();
@@ -99,6 +101,7 @@
     {onalone}
     {onhide}
     {onhelp}
+    {onroute}
   />
   <div class="screen">
     <Terminal

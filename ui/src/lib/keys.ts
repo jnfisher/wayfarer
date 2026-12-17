@@ -124,12 +124,12 @@ export const KEY_ROWS: KeyRow[] = [
   },
   {
     group: "Bot",
-    keys: "F10, or [■] in the tile's header",
+    keys: "F10, or [■] in the tile's header, or ✕ on a pane's route",
     does: "Drop the focused character's loop or Go to: it plays on where it is (paused, it stays off); with neither, turn the bot off, or on",
   },
   {
     group: "Bot",
-    keys: "F9, or [║] and [►] in the tile's header",
+    keys: "F9, or [║] and [►] in the tile's header, or a pane's Off, Stay and paused route",
     does: "Pause the focused character's loop or Go to and go on with it; with neither, turn the bot off and on where it stands (fight what comes, rest when low)",
   },
   {
@@ -140,7 +140,7 @@ export const KEY_ROWS: KeyRow[] = [
   },
   {
     group: "Bot",
-    keys: "Alt+K, or [-] / [☠] in the tile's header",
+    keys: "Alt+K, or [-] / [☠] in the tile's header, or a pane's Boss",
     does: "Boss fight mode on or off for the focused character's whole party (or the character, out of one); Shift+click the button for that character only (on a Mac, Option)",
   },
   {

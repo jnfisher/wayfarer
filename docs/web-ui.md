@@ -148,10 +148,10 @@ but no pause sign, so pause is `[║]`.
 | `Alt+B`, or the `blessings` button | Open the drawer on the blessings: tick the lasting spells each character keeps on itself (bless, barkskin, holy aura); ● marks one that is on (on a Mac, `Option`) |
 | `Alt+E`, or the `gear` button | Open the gear planner over the tiles for the focused character: every weapon it could use, scored by attack, bash and smash against its monsters; `Alt+E` again or `Esc` closes it (on a Mac, `Option`) |
 | Click a column's heading, or a row, in the gear planner | Sort by that column (again: the other way round); a row opens its detail under it: each monster's numbers for each move |
-| `F10`, or `[■]` in the tile's header | Drop the focused character's loop or Go to: it plays on where it is (paused, it stays off); with neither, turn the bot off, or on |
-| `F9`, or `[║]` and `[►]` in the tile's header | Pause the focused character's loop or Go to and go on with it; with neither, turn the bot off and on where it stands (fight what comes, rest when low) |
+| `F10`, or `[■]` in the tile's header, or `✕` on a pane's route | Drop the focused character's loop or Go to: it plays on where it is (paused, it stays off); with neither, turn the bot off, or on |
+| `F9`, or `[║]` and `[►]` in the tile's header, or a pane's Off, Stay and paused route | Pause the focused character's loop or Go to and go on with it; with neither, turn the bot off and on where it stands (fight what comes, rest when low) |
 | `Shift+F9`, or `Pause all` on the new page's top bar | Pause every bot that is running, as `F9` does for one; again puts back exactly the ones it paused (the button reads `Resume` and how many it holds) |
-| `Alt+K`, or `[-]` / `[☠]` in the tile's header | Boss fight mode on or off for the focused character's whole party (or the character, out of one); `Shift`+click the button for that character only (on a Mac, `Option`) |
+| `Alt+K`, or `[-]` / `[☠]` in the tile's header, or a pane's Boss | Boss fight mode on or off for the focused character's whole party (or the character, out of one); `Shift`+click the button for that character only (on a Mac, `Option`) |
 | `Alt+S`, or the `stats` button | Open the drawer on the stats of the focused character's runs: exp per hour, kills, deaths and flees, now and for the last runs; or close it (on a Mac, `Option`) |
 | `Alt+T`, or the `settings` button | Open the drawer on the focused character's settings (the form, "The settings" below), or close it (on a Mac, `Option`) |
 | `Alt+A`, or the `accounts` button | Open the drawer on the accounts: servers, characters, BBS users and passwords. Save writes wayfarer.toml and credentials.toml: a new character connects (its BBS account is made if the BBS doesn't know it, and it stops at the MajorMUD menu for you to make the character), a changed one logs on again, the rest keep playing (on a Mac, `Option`) |
@@ -290,14 +290,10 @@ the focused pane, alone or not, as on a tile.
    and numbers, the mana bar and numbers when the class has mana, the run's exp per hour, the
    party chip (`Leading 4`, `Following Elsabet`, `Separated`; a click leaves the party or
    joins one, as the tile's chip does), **Map** (the map panel on this character), **Keys**
-   and `⋯` (show alone, take off screen, help).
-2. Today's bot controls, from the same rules as the tile's: start, pause or off, resume and
-   drop the route (`F9`, `F10`), **Boss** (the whole party; `Shift`+click for this character
-   alone; `Alt+K`), the **Combat** and **Flee when low** switches, **Errands** (pick up all,
-   equip all, train, recover the death pile, the spell plan, sysop goto, cancel), and the
-   connection badge with log off, or connect and its "recover in Silvermere". The pane's own
-   controls replace this row later (`docs/plan/11-modern-ui.md` "The pane's controls").
-3. The room's title and the narration line (an errand in progress instead, while there is one).
+   and `⋯`.
+2. The pane's controls (below).
+3. The room's title and the narration line, with a dot in the colour of the bot's state; the
+   reason on hover. An errand under way shows there instead, with **Cancel errand**.
 
 The bars move to their new length over about 300 ms; nothing blinks or pulses.
 
@@ -336,6 +332,60 @@ border turns the warning colour with a **KEYS** tag, and the input line says "ke
 Kasimir: Esc Esc or Keys to leave" and shows the keys sent. `Esc` goes to the game; a second
 `Esc` straight after it leaves keys mode instead. One pane at a time: focusing another pane
 leaves it too.
+
+### The pane's controls
+
+The header's second row answers "what is the bot doing?" with one control and "how does it
+behave?" with two switches. Every control of a tile has a place here or in `⋯` (the table
+below).
+
+**One control, exactly one lit:**
+
+| State | What it means | A click on it |
+|---|---|---|
+| **Off** | The bot sends nothing: you play | Pauses (`F9`). A loop or Go to is kept and shown "· paused"; a click here ends boss fight mode, which is kept only when the bot is turned off with `F9` |
+| **Stay** (**Follow** for a party follower) | On with no route: it heals, blesses, rests and fights where it stands | Off: starts it (`F9`; a kept route is dropped first). On a route: drops the route and stays on (`F10`) |
+| The route | A loop, "⟳ Orc Barracks 53/104", or a Go to, "→ Newhaven, Arena" | Paused: goes on with it (`F9`). `✕` drops it (`F10`): the bot stays on, or stays off if it was off. With no route it reads **Route…** and opens the map on its loops and Go to box (as `Alt+G`) |
+| **Boss** | Boss fight mode, with its rules ("The bot" above) | Turns it on for the whole party; `Shift`+click for this character alone (`Alt+K`). Kept while off: goes on with it |
+
+From **Boss**, clicking another state turns boss fight mode off the same way (the party, or
+`Shift` for one) and then does what that state does: **Stay** plays on where it stands, **Off**
+pauses, **Route…** opens the map.
+
+**Two switches**, to the right, in every state: **Combat** (off, the bot attacks nothing and
+does not fight back; a Go to that fights nothing on the way shows it off) and **Flee when
+low** (on with Start, a loop or a Go to, off at every entry into the realm; struck through and
+locked in boss fight mode, the reason on hover). Hovering either says what it does now.
+
+**`⋯`** has the game server's address at the top, then today's errand menu: **Pick up all**,
+**Equip all**, **Train**, **Recover death pile** (greyed with no death on record), **Spell
+plan…**, **Cancel errand** (greyed with none under way); an errand under way greys the others,
+and a follower's walking errands say it leaves the party first. Then **Sysop goto** with its
+towns (the whole party goes), **Log off**, **Show alone** (`Alt+Z`), **Minimise** (takes the
+pane off screen; the roster puts it back) and **Help** (`?`).
+
+**Not in the realm** the row gives way to the connection's badge and **Connect**, with
+"Connect and recover in Silvermere" on its `▾`, or **Log off** while it is connected but not yet
+in. Back in the realm the controls return as they were.
+
+`F9`, `F10` and `Alt+K` act on the focused pane as on a tile.
+
+| Today's tile | In the pane |
+|---|---|
+| `[►]` start, `F9` | **Stay** |
+| `[║]` off or pause, `F9` | **Off**; a route is kept and shown paused |
+| `[►]` resume the route | Click the paused route |
+| `[■]` drop the route, `F10` | `✕` on the route (or **Stay**, which drops it and stays on) |
+| `[-]` / `[☠]` boss fight mode, `Alt+K` | **Boss**, same rules, `Shift`+click for one |
+| `[»]` flee switch | **Flee when low**, same rules |
+| `[⚔]` Combat switch; the map's "fight on the way" | **Combat** |
+| The map's Go to, loops, walk once, stop | Unchanged, in the map; **Route…** opens it |
+| `[▼]` errands, sysop goto | `⋯`, unchanged |
+| Party chip, `[party]` | Unchanged, on the first row |
+| Connection badge, `[connect ▾]`, `[log off]` | Badge and **Connect ▾** out of the realm; **Log off** in `⋯` |
+| Server address, `[▬]` minimise | `⋯` |
+| Keys | **Keys**, on the first row |
+| Narration line, its reason on hover | Unchanged, with a dot for the state |
 
 ## The drawer
 
