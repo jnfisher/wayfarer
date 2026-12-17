@@ -2374,6 +2374,12 @@ pub enum ToClient {
         #[ts(type = "Record<string, unknown>")]
         fields: serde_json::Map<String, serde_json::Value>,
         line: String,
+        /// The line's colours: `[offset, SGR parameters]`, the offset in UTF-16 code units of
+        /// `line` (as JavaScript counts), the colour in force at its start first; left out
+        /// when it has none (a prompt, an echo, a line sent uncoloured).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<(u32, String)>>", optional)]
+        colours: Vec<(u32, String)>,
     },
     Character {
         session: SessionId,
@@ -3084,6 +3090,12 @@ pub enum ToGateway {
         #[ts(type = "Record<string, unknown>")]
         fields: serde_json::Map<String, serde_json::Value>,
         line: String,
+        /// The line's colours: `[offset, SGR parameters]`, the offset in UTF-16 code units of
+        /// `line` (as JavaScript counts), the colour in force at its start first; left out
+        /// when it has none (a prompt, an echo, a line sent uncoloured).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<(u32, String)>>", optional)]
+        colours: Vec<(u32, String)>,
     },
     /// Brain → UIs: the whole character snapshot.
     Character {
@@ -3896,6 +3908,7 @@ impl ToGateway {
                 cat,
                 fields,
                 line,
+                colours,
             } => ToClient::Event {
                 session,
                 seq,
@@ -3904,6 +3917,7 @@ impl ToGateway {
                 cat,
                 fields,
                 line,
+                colours,
             },
             Self::Character { session, state } => ToClient::Character { session, state },
             Self::CharacterPatch { session, patch } => ToClient::CharacterPatch { session, patch },

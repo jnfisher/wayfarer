@@ -31,6 +31,12 @@ parser.sent("a rat");                                          // so its echo is
   form and statline OFF (`PromptParser`).
 - **Every line is an event**: lines nothing recognises are `unknown` (`unclassified`), or
   `room_desc` after a room title.
+- **Colours**: each line's event carries the line's colours (`Event::colours`, SGR parameters
+  at byte offsets, the colour in force at its start first); a prompt and an echo none.
+- **Full-screen sequences**: a clear (`ESC[2J`) or a cursor placed (`ESC[row;colH`) is no
+  event; `Parser::take_screens` gives those seen, by the line they were in, told once and at
+  the end of the chunk while that line is unfinished (C-169: the brain sends them to the page
+  as `screen`).
 - `helpers`: splitting exits, the inventory list and `Also here`.
 - **Game texts** come from the stock-world export (`GameTexts::from_export`) or from plain
   records (`GameTexts::from_records`), which `wayfarer_world::WorldPack::game_texts` fills

@@ -529,6 +529,7 @@ async fn brain_messages_reach_the_uis_subscribed_to_their_session_untouched() {
             cat: "combat".into(),
             fields: fields.as_object().unwrap().clone(),
             line: "You slash the giant rat for 7 damage!".into(),
+            colours: Vec::new(),
         },
         ToGateway::Character {
             session: OTHER.into(),

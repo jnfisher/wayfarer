@@ -84,6 +84,21 @@ pub struct CutLine {
     pub text: String,
     /// `(offset, parameters)`: `(11, "1;35")` for `ESC[1;35m` before the 12th byte.
     pub colours: Vec<(usize, String)>,
+    /// The line held a sequence of a full-screen display ([`screen_sequence`]) not yet told
+    /// with [`LineCutter::take_screen`]: what it was.
+    pub screen: Option<&'static str>,
+}
+
+/// What an ANSI sequence (`ESC[` `params` `last`) says of a full-screen display, which the
+/// game itself never sends in the realm (only the BBS's menus and the full-screen editors do;
+/// C-169): `clear` the screen (`ESC[2J`) or `cursor` placed (`ESC[row;colH`, `ESC[H`).
+/// Moving the cursor along the line (`ESC[79D`, which opens nearly every message) is not.
+pub fn screen_sequence(params: &str, last: char) -> Option<&'static str> {
+    match last {
+        'J' if params == "2" => Some("clear"),
+        'H' | 'f' => Some("cursor"),
+        _ => None,
+    }
 }
 
 /// Cuts text into lines incrementally.
@@ -95,6 +110,8 @@ pub struct LineCutter {
     cur: String,
     /// The SGR sequences dropped from `cur`, each at the count of chars before it.
     colours: Vec<(usize, String)>,
+    /// A full-screen sequence was dropped from `cur` and not yet told (C-169).
+    screen: Option<&'static str>,
 }
 
 impl LineCutter {
@@ -133,7 +150,11 @@ impl LineCutter {
         self.run(true, out);
         let cur = std::mem::take(&mut self.cur);
         let colours = std::mem::take(&mut self.colours);
+        let at = out.len();
         Self::cut(cur, colours, false, out);
+        if let Some(line) = out.get_mut(at) {
+            line.screen = self.screen.take();
+        }
     }
 
     /// The text of the line in progress, for recognising a prompt before its line ends. `None`
@@ -143,6 +164,13 @@ impl LineCutter {
             return None;
         }
         Some(self.cur.chars().filter(|&c| c != '\x07').collect())
+    }
+
+    /// A full-screen sequence (a clear or a cursor placement) in the line in progress, told
+    /// once: the line it is in, when it ends, does not carry it again. A full-screen display
+    /// waits for a key with no line ended, so it is told before its line is.
+    pub fn take_screen(&mut self) -> Option<&'static str> {
+        self.screen.take()
     }
 
     fn run(&mut self, last: bool, out: &mut Vec<CutLine>) {
@@ -169,6 +197,12 @@ impl LineCutter {
                     if n > 2 && s[i + 1] == '[' && s[i + n - 1] == 'm' {
                         let params: String = s[i + 2..i + n - 1].iter().collect();
                         self.colours.push((self.cur.chars().count(), params));
+                    } else if n > 2 && s[i + 1] == '[' {
+                        let params: String = s[i + 2..i + n - 1].iter().collect();
+                        if let Some(what) = screen_sequence(&params, s[i + n - 1]) {
+                            // The first one in the line says what it was.
+                            self.screen.get_or_insert(what);
+                        }
                     }
                     i += n;
                 }
@@ -201,7 +235,11 @@ impl LineCutter {
     fn line_break(&mut self, out: &mut Vec<CutLine>) {
         let cur = std::mem::take(&mut self.cur);
         let colours = std::mem::take(&mut self.colours);
+        let at = out.len();
         Self::cut(cur, colours, true, out);
+        if let Some(line) = out.get_mut(at) {
+            line.screen = self.screen.take();
+        }
     }
 
     /// Bells go; then CR LF is one line break and a lone CR another. `colours` are at char
@@ -230,12 +268,12 @@ impl LineCutter {
             if text.contains('\r') {
                 out.extend(text.split('\r').map(|t| CutLine {
                     text: t.to_owned(),
-                    colours: Vec::new(),
+                    ..CutLine::default()
                 }));
             } else {
                 out.push(CutLine {
                     text,
-                    colours: Vec::new(),
+                    ..CutLine::default()
                 });
             }
             return;
@@ -268,6 +306,7 @@ impl LineCutter {
             out.push(CutLine {
                 text: piece.to_owned(),
                 colours: own,
+                screen: None,
             });
             start += len + 1; // the CR
         }

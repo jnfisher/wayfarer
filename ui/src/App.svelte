@@ -17,6 +17,7 @@
     type Preset,
   } from "./lib/panes";
   import { keepTerminals } from "./lib/terminals";
+  import { loadViews, saveViews, type PaneView } from "./lib/reader";
   import { applyTheme, choosePage, initialTheme, savePage, type Page } from "./lib/theme";
   import {
     addSample,
@@ -225,6 +226,12 @@
   const order = $derived(rosterOrder(sessions, brain.attached ? (parties ?? []) : []));
   const shownPanes = $derived(panesShown(paneChoice, order, sessions[focused]?.id));
   let keysId = $state<string | null>(null);
+  // Each character's pane body, Terminal or Reader (C-169), kept per browser.
+  let paneViews = $state.raw<Record<string, PaneView>>(loadViews(browserStorage() as Storage | undefined));
+  function chooseView(id: string, view: PaneView) {
+    paneViews = { ...paneViews, [id]: view };
+    saveViews(browserStorage() as Storage | undefined, paneViews);
+  }
   function choosePanes(ids: string[]) {
     paneChoice = ids;
     savePanes(browserStorage() as Storage | undefined, ids);
@@ -819,6 +826,10 @@
         alone={zoomedIn}
         {keysId}
         {histories}
+        views={paneViews}
+        onview={chooseView}
+        log={dev}
+        tick={devTick}
         onfocus={focusPane}
         onhide={togglePaneOf}
         onalone={() => (zoomedIn = !zoomedIn)}

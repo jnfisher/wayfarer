@@ -289,8 +289,8 @@ the focused pane, alone or not, as on a tile.
    the connection, out of the realm), the pane's number, the name, class and level, the HP bar
    and numbers, the mana bar and numbers when the class has mana, the run's exp per hour, the
    party chip (`Leading 4`, `Following Elsabet`, `Separated`; a click leaves the party or
-   joins one, as the tile's chip does), **Map** (the map panel on this character), **Keys**
-   and `⋯`.
+   joins one, as the tile's chip does), **Reader** or **Terminal** (the pane's body, below),
+   **Map** (the map panel on this character), **Keys** and `⋯`.
 2. The pane's controls (below).
 3. The room's title and the narration line, with a dot in the colour of the bot's state; the
    reason on hover. An errand under way shows there instead, with **Cancel errand**.
@@ -332,6 +332,38 @@ border turns the warning colour with a **KEYS** tag, and the input line says "ke
 Kasimir: Esc Esc or Keys to leave" and shows the keys sent. `Esc` goes to the game; a second
 `Esc` straight after it leaves keys mode instead. One pane at a time: focusing another pane
 leaves it too.
+
+### Reader
+
+A pane's body is its terminal or **Reader**, switched on the header's first row and kept per
+character in this browser (`localStorage`, `wayfarer.reader`; Terminal until chosen). Reader
+shows the same game as a page in the theme's own type, drawn from the parser's events (the
+ones the dev panel lists) in the order they came, one row a line:
+
+| The game's line | In Reader |
+|---|---|
+| A room (title, description, `Also here:`, items and light, exits) | A card: the title as a heading, the description folded to two lines with **more**, who is here and the exits as chips. The newest card, when it is the room the character is in, takes who is here from the brain (C-164): hostile monsters in the danger colour, a boss with `☠`, players dashed |
+| A blow or a cast: yours, a monster's, another player's | Its words, with the amount right-aligned in the colour of who took it: the danger colour for you, the good colour for a monster, the warning colour for another player; `✦` marks a spell's (or a damage shield's) amount. A miss, dodge or glance is dimmed and has no amount |
+| Talk: says, gossips, telepaths, broadcasts, yells, and any other talk the parser reads with a speaker and words | The speaker's name in bold, how it was said, then the words |
+| Your commands (the bot's and yours, as the game echoed them) | `› sw`, on a line of their own |
+| `*Combat Engaged*`, `*Combat Off*` | A rule across the page |
+| A death (yours or a monster's), exp gained, loot and coins | The line as the game wrote it, with a dot in the colour of death, exp or loot |
+| A line Reader has no drawing for, an event name it has never seen included | The line's text in the game's colours (the theme's sixteen), carried from the line before as the terminal carries them |
+
+Nothing the game sent is dropped or moved; the prompt is not drawn (the header shows HP and
+mana). Reader starts with what the page holds of the character's events, the last 2,000 the
+dev panel keeps, under "Earlier lines are in Terminal". The header, the input line and the bot
+are the same whichever body is shown, and the terminal carries on underneath.
+
+**Back to Terminal by itself** in keys mode, and when the game clears the screen or places the
+cursor (the BBS's menus, the full-screen editors): the pane shows its terminal with "Reader
+paused: full-screen" (or "keys mode") at the top right, and **Reader** on the switch struck
+through, and goes back to Reader at the next prompt, when the pane scrolls again. The brain
+tells the page of such a screen with a `screen` event ([protocol.md](protocol.md)); the page
+never reads the terminal's bytes.
+
+Not drawn yet: the element of a spell's amount (the events do not carry it; the combat numbers
+do).
 
 ### The pane's controls
 

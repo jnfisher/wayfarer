@@ -3,7 +3,8 @@
   // dot, the name, class and level, the HP and mana bars, exp per hour), the party chip, Map,
   // Keys and ⋯. Second row: the pane's controls (C-168, "The pane's controls"): Off, Stay, the
   // route or Boss, exactly one lit, and the Combat and Flee when low switches; out of the realm
-  // the connection's badge and Connect. Third row: the room and the narration line.
+  // the connection's badge and Connect. Third row: the room and the narration line. The first
+  // row carries the Reader or Terminal switch too (C-169, "Reader").
   import { paneControls, sendPane, type PaneMenuItem, type PaneSend } from "../lib/bot";
   import type { GatewayClient } from "../lib/gateway";
   import { classBadge } from "../lib/classes";
@@ -11,6 +12,7 @@
   import { fraction, paneChipText, showsMana, stateDot } from "../lib/panes";
   import { expPerHour, rate } from "../lib/shell";
   import { planRow, planTotals, type SpellPlan } from "../lib/spells";
+  import type { PaneView } from "../lib/reader";
   import type { CharacterState, PartyStatus, SessionInfo } from "../proto";
   import PaneMenu from "./PaneMenu.svelte";
 
@@ -25,6 +27,9 @@
     planRefusal,
     keys,
     alone,
+    view,
+    paused,
+    onview,
     onkeys,
     onmap,
     onalone,
@@ -45,6 +50,11 @@
     keys: boolean;
     /** Shown alone (Alt+Z). */
     alone: boolean;
+    /** The body chosen: the terminal or Reader. */
+    view: PaneView;
+    /** Why Reader gives way to the terminal now, if it does. */
+    paused: string | null;
+    onview: (view: PaneView) => void;
     onkeys: () => void;
     onmap: () => void;
     onalone: () => void;
@@ -54,6 +64,11 @@
     /** Route… with no route: open the map on its loops and Go to box. */
     onroute: () => void;
   } = $props();
+
+  const VIEWS: { view: PaneView; label: string; title: string }[] = [
+    { view: "reader", label: "Reader", title: "The game as a page: rooms as cards, damage lined up on the right" },
+    { view: "terminal", label: "Terminal", title: "The game's own screen: exactly what it sent" },
+  ];
 
   const c = $derived(character);
   const badge = $derived(classBadge(c?.class));
@@ -159,6 +174,20 @@
         >Party…</button
       >
     {/if}
+    <div class="seg view" role="group" aria-label="Terminal or Reader">
+      {#each VIEWS as v (v.view)}
+        <span class="vseg" class:lit={view === v.view} class:paused={v.view === "reader" && view === "reader" && paused}>
+          <button
+            aria-pressed={view === v.view}
+            title={v.view === "reader" && view === "reader" && paused ? paused : v.title}
+            onclick={(e) => {
+              e.stopPropagation();
+              onview(v.view);
+            }}>{v.label}</button
+          >
+        </span>
+      {/each}
+    </div>
     <button
       class="btn"
       title="Open the map of {info.name}'s surroundings (Alt+M)"
@@ -517,6 +546,26 @@
   }
   .segment.lit button {
     color: var(--text-strong);
+  }
+  .vseg {
+    display: inline-flex;
+  }
+  .vseg + .vseg {
+    border-left: var(--border-panel) var(--line);
+  }
+  .vseg button {
+    border: none;
+    color: var(--text-dim);
+  }
+  .vseg.lit {
+    background: var(--surface-hover);
+  }
+  .vseg.lit button {
+    color: var(--accent);
+  }
+  .vseg.lit.paused button {
+    color: var(--text-dim);
+    text-decoration: line-through;
   }
   .segment.stay.lit button {
     color: var(--state-running);

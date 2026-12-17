@@ -13,6 +13,12 @@
   before display or parsing. [C]
 - Line ends are CR LF, sometimes bare CR. The full-screen editor (FSD) uses cursor positioning
   heavily. [C]
+- In the realm the game moves the cursor only along the line (`ESC[79D ESC[K` before nearly
+  every message); it never clears the screen (`ESC[2J`) or places the cursor (`ESC[row;colH`
+  or `f`). Those come from MBBSEmu's menus and logon screens, MajorMUD's own menu and entry
+  banner, and the full-screen editor, so either one means the screen is no longer a scrolling
+  one until the next prompt. [C every capture in wayfarer's `tests/fixtures/captures/`: the
+  only such sequences are at the BBS logon, the menus and the realm's entry]
 - Monster names are coloured by alignment, so colour carries meaning; keep the ANSI when
   classifying. [F, from John] The data gives alignment directly too (see `combat.md`).
 

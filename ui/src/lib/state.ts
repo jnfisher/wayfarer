@@ -90,6 +90,8 @@ export interface DevEvent {
   cat: string;
   fields: Record<string, unknown>;
   line: string;
+  /** The line's colours, `[offset, SGR parameters]` (C-169: Reader draws them). */
+  colours?: [number, string][];
 }
 
 export type DevNoteKind = "notice" | "warning" | "brain";
