@@ -27,7 +27,7 @@ import {
   type SheetMarks,
   type SheetView,
 } from "./sheet";
-import { CLASSIC_MAP, FONT_FAMILY } from "./theme";
+import { CLASSIC_MAP, FONT_FAMILY, VGA_THEME } from "./theme";
 
 /** The canvas' colours, read from the theme's tokens (MapCanvas.svelte). */
 export interface SheetColours {
@@ -41,6 +41,8 @@ export interface SheetColours {
   door: string;
   locked: string;
   barred: string;
+  /** A level gate's mark: apart from barred red and locked yellow. */
+  gate: string;
   here: string;
   candidate: string;
   route: string;
@@ -65,6 +67,7 @@ export const PLAIN_COLOURS: SheetColours = {
   door: CLASSIC_MAP.exit,
   locked: CLASSIC_MAP.loop,
   barred: CLASSIC_MAP.door,
+  gate: VGA_THEME.brightBlue!,
   here: CLASSIC_MAP.here,
   candidate: CLASSIC_MAP.loop,
   route: CLASSIC_MAP.route,
@@ -403,7 +406,7 @@ function markColour(m: ExitMark, c: SheetColours): string {
     case MARK_LOCKED:
       return c.locked;
     case MARK_GATE:
-      return c.barred;
+      return c.gate;
     case MARK_DOOR:
       return c.door;
     default:

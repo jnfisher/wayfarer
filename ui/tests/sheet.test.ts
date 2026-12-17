@@ -246,6 +246,22 @@ describe("the sheet", () => {
     expect(markAtPoint(p, v, px + 2, py - 1)).toBe(mark);
   });
 
+  it("takes a click on a room's centre for the room, not its mark, at the marks' smallest zoom", () => {
+    const door = 7 * 2; // 14: a door east
+    const v = view(MARK_MIN, s.x[door], s.y[door]);
+    const p = plan(s, v, W, H);
+    const m = p.marks.find((k) => !k.misfit && k.from === door && k.dir === 2);
+    expect(m).toBeTruthy();
+    const [cx, cy] = toScreen(v, s.x[door], s.y[door]);
+    expect(markAtPoint(p, v, cx, cy)).toBeNull();
+    // A little off centre toward the mark is still the room.
+    expect(markAtPoint(p, v, cx + 2, cy)).toBeNull();
+    expect(roomAtPoint(s, v, cx, cy)).toBe(door);
+    // On the mark, the mark.
+    const [mx, my] = toScreen(v, m!.x, m!.y);
+    expect(markAtPoint(p, v, mx + 1, my)).toBe(m);
+  });
+
   it("marks special exits on their line, barred ones too, from the marks' zoom on", () => {
     const door = 7 * 2; // 14: a door east
     const v = view(40, s.x[door], s.y[door]);

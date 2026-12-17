@@ -90,6 +90,7 @@
       door: t("--text", PLAIN_COLOURS.door),
       locked: t("--emphasis", PLAIN_COLOURS.locked),
       barred: t("--state-danger", PLAIN_COLOURS.barred),
+      gate: t("--state-mana", PLAIN_COLOURS.gate),
       here: t("--accent", PLAIN_COLOURS.here),
       candidate: t("--emphasis", PLAIN_COLOURS.candidate),
       route: t("--map-route", PLAIN_COLOURS.route),
@@ -128,6 +129,24 @@
     return pic;
   }
 
+  // The screen's pixel ratio: a window moved to another screen, or the page zoomed, draws again.
+  let dpr = $state(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
+  $effect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    let mq: MediaQueryList | null = null;
+    const changed = () => {
+      dpr = window.devicePixelRatio || 1;
+      watch();
+    };
+    const watch = () => {
+      mq?.removeEventListener("change", changed);
+      mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      mq.addEventListener("change", changed);
+    };
+    watch();
+    return () => mq?.removeEventListener("change", changed);
+  });
+
   // One draw a frame, however many changes came in it.
   let frame = 0;
   $effect(() => {
@@ -143,6 +162,7 @@
       selected,
       selectedMark,
       colours,
+      dpr,
     };
     if (!canvas || width === 0 || height === 0) return;
     cancelAnimationFrame(frame);
@@ -162,10 +182,11 @@
     selected: number;
     selectedMark: ExitMark | null;
     colours: SheetColours;
+    dpr: number;
   }) {
     if (!canvas) return;
     const t0 = performance.now();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = d.dpr;
     const w = Math.round(d.width * dpr);
     const h = Math.round(d.height * dpr);
     if (canvas.width !== w) canvas.width = w;

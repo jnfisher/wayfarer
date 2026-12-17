@@ -64,6 +64,9 @@
     following?: string | null;
     /** A line over the map, for the new panel showing this one with an old world pack. */
     note?: string;
+    /** Show the "fight on the way" tick. The new panel's fallback for an old pack leaves it out:
+     * its walks do not take it, and the tick would change this page's stored setting. */
+    fightTick?: boolean;
   }
 
   let {
@@ -86,6 +89,7 @@
     onlook,
     goAsked = 0,
     note,
+    fightTick = true,
   }: Props = $props();
 
   function storage(): LayoutStorage | undefined {
@@ -99,7 +103,7 @@
    * and the ones under way when it changes (kept in the browser). */
   let goFight = $state(loadGoFight(storage()));
   /** `walk_to`'s `fight`: left out while ticked. */
-  const fightArg = $derived(goFight ? undefined : false);
+  const fightArg = $derived(goFight || !fightTick ? undefined : false);
 
   function toggleFight() {
     goFight = !goFight;
@@ -339,12 +343,14 @@
       onstage={stage}
     >
       {#snippet extra()}
-        <label
-          class="fight"
-          title="Whether a Go to (a click on the map or the go box) fights on the way. Unticked, it fights nothing until it arrives, not even what attacks; it runs below the flee line. Changing it changes the walks under way too."
-        >
-          <input type="checkbox" checked={goFight} onchange={toggleFight} /> fight on the way
-        </label>
+        {#if fightTick}
+          <label
+            class="fight"
+            title="Whether a Go to (a click on the map or the go box) fights on the way. Unticked, it fights nothing until it arrives, not even what attacks; it runs below the flee line. Changing it changes the walks under way too."
+          >
+            <input type="checkbox" checked={goFight} onchange={toggleFight} /> fight on the way
+          </label>
+        {/if}
       {/snippet}
     </GoBox>
     <LoopsList

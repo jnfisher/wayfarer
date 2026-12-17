@@ -79,8 +79,9 @@ describe("the new map panel", () => {
   it("shows today's drawing for a pack built before places, and says it needs rebuilding", () => {
     mount({ character: { position: { map: 1, room: 10, candidates: 1 } }, missing: "no places" });
     expect(screen.getByText(/built before rooms had fixed places/)).toBeTruthy();
-    // Today's panel, with its fight tick.
-    expect(screen.getByText("fight on the way")).toBeTruthy();
+    // Today's panel, without its fight tick: the walks here do not take it.
+    expect(screen.getByLabelText("Go to")).toBeTruthy();
+    expect(screen.queryByText("fight on the way")).toBeNull();
   });
 
   it("says so without a brain or a position", () => {
@@ -106,6 +107,25 @@ describe("the new map panel", () => {
     expect(c.onclose).toHaveBeenCalledTimes(1);
     await fireEvent.click(screen.getByRole("button", { name: "Esc" }));
     expect(c.onclose).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes an open card when the sheet shown changes under it", async () => {
+    const other: MapSheet = { ...made, sheet: 2, name: "Elsewhere", rooms: [[2, 20, 0, 0, 0, 0, 0]], exits: [] };
+    const sheets = { 1: indexSheet(made), 2: indexSheet(other) };
+    const fled = { at: new Date().toISOString(), kind: "flee", map: 1, room: 11, name: "" };
+    const calls = { onsheet: vi.fn(), onroomcard: vi.fn(), onexitcard: vi.fn(), onwalk: vi.fn(), onstop: vi.fn(), onclose: vi.fn(), onmode: vi.fn() };
+    const props = { session, character: { ...here, places: [fled] }, attached: true, mode: "over", sheets, roomCards: {}, exitCards: {}, ...calls };
+    const { rerender } = render(MapPanel2, props as never);
+    // The eye on a recent place opens its room's card.
+    await fireEvent.click(screen.getByRole("button", { name: "Go list" }));
+    await fireEvent.click(screen.getByRole("button", { name: /fled|flee/i }));
+    await fireEvent.click(screen.getByRole("button", { name: "Show on the map" }));
+    expect(screen.getByRole("dialog", { name: "Room 1:11" })).toBeTruthy();
+    // The character walks onto another sheet: the card (indexed on the old one) closes.
+    const moved = { position: { map: 2, room: 20, candidates: 1 }, map: { sheet: 2, at: { map: 2, room: 20 }, sure: true }, places: [fled] };
+    await rerender({ ...props, character: moved } as never);
+    expect(screen.getByText("Elsewhere, level 0")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Room 1:11" })).toBeNull();
   });
 
   it("steps the zoom by name and says which", async () => {

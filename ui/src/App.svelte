@@ -368,13 +368,18 @@
   let exitCards = $state.raw<Record<string, MapExitCard>>({});
   /** The sheets asked for and not yet answered: by id, or `own <session>`. */
   const sheetAsked = new Set<string>();
+  /** Who asked for each sheet by id: a "missing" answer names no sheet, only the session. */
+  const sheetAskedBy = new Map<string, string>();
   /** The world pack the sheets kept are from. */
   let sheetPack: string | undefined;
   const EXIT_CARDS_KEPT = 64;
   function askSheet(id: string, sheet?: number) {
     const key = sheet === undefined ? `own ${id}` : String(sheet);
     if (sheetAsked.has(key)) return;
-    if (client.requestMapSheet(id, sheet)) sheetAsked.add(key);
+    if (client.requestMapSheet(id, sheet)) {
+      sheetAsked.add(key);
+      if (sheet !== undefined) sheetAskedBy.set(key, id);
+    }
   }
   function askRoomCard(id: string, map: number, room: number) {
     const key = roomCardKey(id, map, room);
@@ -640,6 +645,7 @@
         if (s !== "open") {
           mapAsked.clear();
           sheetAsked.clear();
+          sheetAskedBy.clear();
         }
         status = s;
         reason = detail?.reason ?? "";
@@ -657,6 +663,7 @@
         if (attached !== brain.attached) {
           mapAsked.clear();
           sheetAsked.clear();
+          sheetAskedBy.clear();
         }
         applyBrainState(brain, attached);
       },
@@ -698,10 +705,17 @@
       mapSheet: (sheet) => {
         if (sheet.missing) {
           sheetAsked.delete(`own ${sheet.session}`);
+          // A sheet this session asked for by id is not coming either: it may be asked again.
+          for (const [k, by] of sheetAskedBy) {
+            if (by !== sheet.session) continue;
+            sheetAsked.delete(k);
+            sheetAskedBy.delete(k);
+          }
           sheetMissing = { ...sheetMissing, [sheet.session]: sheet.missing };
           return;
         }
         sheetAsked.delete(String(sheet.sheet));
+        sheetAskedBy.delete(String(sheet.sheet));
         sheetAsked.delete(`own ${sheet.session}`);
         sheets = { ...sheets, [sheet.sheet]: indexSheet(sheet) };
         if (sheetMissing[sheet.session]) {
@@ -747,6 +761,7 @@
             sheets = {};
             sheetMissing = {};
             sheetAsked.clear();
+            sheetAskedBy.clear();
           }
           sheetPack = pack;
         }

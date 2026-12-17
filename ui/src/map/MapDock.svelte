@@ -31,7 +31,9 @@
     if (what === "move" && (e.target as HTMLElement).closest("button, input, a")) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    drag = { what, x: e.clientX, y: e.clientY, from: structuredClone($state.snapshot(place)) };
+    // From where it is shown: the place kept may lie outside a view that has since shrunk.
+    const kept = structuredClone($state.snapshot(place));
+    drag = { what, x: e.clientX, y: e.clientY, from: { ...kept, over: fitOver(kept.over, viewW, viewH), pinnedW: fitPinned(kept.pinnedW, viewW) } };
     live = drag.from;
   }
 
@@ -44,7 +46,8 @@
     else live = { ...f, pinnedW: Math.max(MIN_W, f.pinnedW - dx) };
   }
 
-  function onpointerup() {
+  /** The drag's end: let go, or the pointer taken away (cancelled, capture lost). */
+  function end() {
     if (!drag || !live) return;
     const next: MapPlace = { ...live, over: fitOver(live.over, viewW, viewH) };
     drag = null;
@@ -53,7 +56,7 @@
   }
 </script>
 
-<svelte:window {onpointermove} {onpointerup} />
+<svelte:window {onpointermove} onpointerup={end} onpointercancel={end} onlostpointercapture={end} />
 
 {#if shown.mode === "over"}
   <div class="dock over" style:left="{over.x}px" style:top="{over.y}px" style:width="{over.w}px" style:height="{over.h}px">

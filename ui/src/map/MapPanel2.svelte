@@ -127,7 +127,7 @@
     untrack(() => {
       shownSheet = null;
       following = true;
-      card = null;
+      opened = null;
       pending = null;
     });
   });
@@ -153,7 +153,14 @@
 
   const visited = $derived(sheet && !away ? visitedMask(sheet, marks?.visited) : undefined);
   const onSheet = $derived(sheet ? sheetMarks(sheet, away ? undefined : marks, visited) : undefined);
-  const barred = $derived(barredSet(away ? undefined : marks));
+  // The same set while its contents are, so a move (new marks) does not plan the view again.
+  let lastBarred = new Set<string>();
+  const barred = $derived.by(() => {
+    const next = barredSet(away ? undefined : marks);
+    if (next.size === lastBarred.size && [...next].every((k) => lastBarred.has(k))) return lastBarred;
+    lastBarred = next;
+    return next;
+  });
   const here = $derived(onSheet?.here ?? -1);
 
   // Follow: the character's room in the middle, on its level, as it moves and as the panel's
@@ -170,7 +177,7 @@
   function centre() {
     shownSheet = null;
     following = true;
-    card = null;
+    opened = null;
   }
 
   // Zoom by the buttons: about the middle, eased over a few frames so nothing jumps; Far also
@@ -192,6 +199,7 @@
     };
     anim = requestAnimationFrame(step);
   }
+  $effect(() => () => cancelAnimationFrame(anim));
   function zoomStep(dir: 1 | -1) {
     zoomSmooth(stepFrom(view.scale, dir));
   }
@@ -218,9 +226,10 @@
     if (level === view.level) return;
     view = { ...view, level };
     following = false;
-    card = null;
+    opened = null;
   }
-  const levelIndex = $derived(sheet ? sheet.levels.indexOf(view.level) : -1);
+  const levelDown = $derived(!!sheet && stepLevel(sheet, view.level, -1) !== view.level);
+  const levelUp = $derived(!!sheet && stepLevel(sheet, view.level, 1) !== view.level);
   const hereLevel = $derived(sheet && here >= 0 ? sheet.level[here] : undefined);
 
   // The loops list's picks, and the loop drawn: hovered or picked, else the one the bot runs.
@@ -267,21 +276,27 @@
 
   // The card open: a room's, or an exit's. Each open asks the brain afresh (the distance
   // changes as the character moves); what the page had shows meanwhile.
+  // A card belongs to the sheet it was opened on (its index and mark are that sheet's): when the
+  // sheet shown changes, by the player or by following the character onto another, it closes.
   type Card =
-    | { kind: "room"; key: RoomKey; index: number; x: number; y: number }
-    | { kind: "exit"; from: RoomKey; dir: string; mark: ExitMark | null; x: number; y: number };
-  let card = $state<Card | null>(null);
+    | { kind: "room"; sheet: number; key: RoomKey; index: number; x: number; y: number }
+    | { kind: "exit"; sheet: number; from: RoomKey; dir: string; mark: ExitMark | null; x: number; y: number };
+  let opened = $state<Card | null>(null);
+  const card = $derived(opened && opened.sheet === sheetId ? opened : null);
+  $effect(() => {
+    if (opened && opened.sheet !== sheetId) untrack(() => (opened = null));
+  });
 
   function openRoom(i: number, x: number, y: number) {
     if (!sheet || !session) return;
     const key = { map: sheet.map[i], room: sheet.room[i] };
-    card = { kind: "room", key, index: i, x, y };
+    opened = { kind: "room", sheet: sheet.id, key, index: i, x, y };
     onroomcard(session.id, key.map, key.room);
   }
 
   function openExit(from: RoomKey, dir: string, mark: ExitMark | null, x: number, y: number) {
-    if (!session) return;
-    card = { kind: "exit", from, dir, mark, x, y };
+    if (!session || sheetId === undefined) return;
+    opened = { kind: "exit", sheet: sheetId, from, dir, mark, x, y };
     onexitcard(session.id, from.map, from.room, dir);
   }
 
@@ -301,7 +316,7 @@
   function showSheet(id: number, key: RoomKey) {
     shownSheet = id === marks?.sheet ? null : id;
     following = false;
-    card = null;
+    opened = null;
     pending = { key, open: false };
   }
 
@@ -310,7 +325,7 @@
     view = centreOn({ ...view, level: sheet.level[i] }, sheet.x[i], sheet.y[i], width, height);
     following = false;
     if (open) openRoom(i, width / 2, height / 2);
-    else card = null;
+    else opened = null;
   }
 
   // A room to centre on: once its sheet is here and the canvas has a size.
@@ -445,7 +460,7 @@
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
-    if (card) card = null;
+    if (card) opened = null;
     else onclose();
   }
 
@@ -514,6 +529,7 @@
         {goAsked}
         following={leader}
         note={OLD_PACK}
+        fightTick={false}
       />
     </div>
   {:else if !known}
@@ -572,7 +588,7 @@
           onroom={openRoom}
           {onmark}
           {ondouble}
-          onempty={() => (card = null)}
+          onempty={() => (opened = null)}
           onmanual={() => {
             following = false;
             cancelAnimationFrame(anim);
@@ -596,7 +612,7 @@
               onstage={() => card?.kind === "room" && stageRoom(card.key, roomCard?.name ?? `${card.key.map}:${card.key.room}`)}
               oncentre={() => card?.kind === "room" && centreRoom(card.index, true)}
               onexit={chip}
-              onclose={() => (card = null)}
+              onclose={() => (opened = null)}
             />
           </div>
         {:else if card?.kind === "exit"}
@@ -611,7 +627,7 @@
               ongo={() => exitTo && walk(exitCard?.to ?? exitTo.key)}
               onshort={() => card?.kind === "exit" && walk(card.from, false)}
               onshow={exitShow}
-              onclose={() => (card = null)}
+              onclose={() => (opened = null)}
             />
           </div>
         {/if}
@@ -630,11 +646,11 @@
         <button aria-label="Zoom in" title="Zoom in" onclick={() => zoomStep(1)}>+</button>
       </div>
       <div class="levels" role="group" aria-label="Level">
-        <button aria-label="Level down" disabled={!sheet || levelIndex <= 0} onclick={() => changeLevel(-1)}>▼</button>
+        <button aria-label="Level down" disabled={!levelDown} onclick={() => changeLevel(-1)}>▼</button>
         <span class="level" title="The level shown; the ones above and below show faintly"
           >Level {view.level}{hereLevel !== undefined && hereLevel !== view.level ? ` (${who} on ${hereLevel})` : ""}</span
         >
-        <button aria-label="Level up" disabled={!sheet || levelIndex < 0 || levelIndex >= sheet.levels.length - 1} onclick={() => changeLevel(1)}
+        <button aria-label="Level up" disabled={!levelUp} onclick={() => changeLevel(1)}
           >▲</button
         >
       </div>

@@ -596,8 +596,10 @@ export function roomAtPoint(s: SheetIndex, v: SheetView, px: number, py: number)
   return best;
 }
 
-/** The mark of a plan under a canvas point, within `slop` pixels (the nearest). */
-export function markAtPoint(p: DrawPlan, v: SheetView, px: number, py: number, slop = 7): ExitMark | null {
+/** The mark of a plan under a canvas point, within `slop` pixels (the nearest). The slop shrinks
+ * with the cells: a mark sits about half a cell from its room's centre, so at `MARK_MIN` a fixed
+ * 7 px would take clicks meant for the room. */
+export function markAtPoint(p: DrawPlan, v: SheetView, px: number, py: number, slop = Math.min(7, v.scale * 0.3)): ExitMark | null {
   let best: ExitMark | null = null;
   let bestD = slop;
   for (const m of p.marks) {
