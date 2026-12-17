@@ -250,6 +250,12 @@ pub struct Registry {
     /// direction ("The ice golem stomps in from the %s!"): the text to the monster (C-090).
     named_moves: HashMap<String, String>,
     monster_names: HashSet<String>,
+    /// The spell texts were read by their place (C-157), not by their wording.
+    by_place: bool,
+    /// Each spell text: the names of the spells that print it, in record order.
+    spell_names: HashMap<String, Vec<String>>,
+    /// Each starting text: the names of the spells that print it first.
+    start_names: HashMap<String, Vec<String>>,
     pub(crate) join: Vec<(String, JoinRule)>,
     pub(crate) exit_tail: Vec<String>,
 }
@@ -277,6 +283,28 @@ impl Builder {
         &mut self,
         text: &str,
         role: &str,
+        cat: &str,
+        prio: i32,
+        num: i32,
+        mon: Option<&str>,
+    ) {
+        let args = table()
+            .roles
+            .args
+            .get(role)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        self.add_text_args(text, role, args, cat, prio, num, mon);
+    }
+
+    /// `add_text` with the role's arguments given: a spell's texts are filled by its flags,
+    /// not by the role alone (C-157).
+    #[allow(clippy::too_many_arguments)]
+    fn add_text_args(
+        &mut self,
+        text: &str,
+        role: &str,
+        args: &[String],
         cat: &str,
         prio: i32,
         num: i32,
@@ -314,12 +342,6 @@ impl Builder {
         {
             return;
         }
-        let args = table()
-            .roles
-            .args
-            .get(role)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
         let mut p = Pattern::new(role, cat, prio, template_regex(text, args));
         p.template = Some(text.to_owned());
         p.example = text.to_owned();
@@ -336,6 +358,19 @@ impl Builder {
     /// A pattern of wayfarer's own for `text` (not in the prototype's list), unless a role
     /// other than the catch-all `wccmsg` has the text.
     fn add_own(&mut self, text: &str, role: &str, cat: &str, prio: i32, num: i32) {
+        self.add_own_args(text, role, &[], cat, prio, num);
+    }
+
+    /// `add_own` with the role's arguments.
+    fn add_own_args(
+        &mut self,
+        text: &str,
+        role: &str,
+        args: &[String],
+        cat: &str,
+        prio: i32,
+        num: i32,
+    ) {
         let text = text.trim_end_matches(is_py_space);
         if text.chars().count() < 4 || !template_tokens(text).iter().any(|t| t.chars().count() >= 3)
         {
@@ -356,7 +391,7 @@ impl Builder {
         {
             return;
         }
-        let mut p = Pattern::new(role, cat, prio, template_regex(text, &[]));
+        let mut p = Pattern::new(role, cat, prio, template_regex(text, args));
         p.template = Some(text.to_owned());
         p.example = text.to_owned();
         p.msgnum = Some(num);
@@ -388,6 +423,9 @@ impl Registry {
         let mut verbs = Verbs::default();
         let mut monster_names = HashSet::new();
         let mut room_names = HashSet::new();
+        let mut by_place = false;
+        let mut spell_names: HashMap<String, Vec<String>> = HashMap::new();
+        let mut start_names: HashMap<String, Vec<String>> = HashMap::new();
 
         if let Some(w) = texts {
             room_names = w.room_names.iter().cloned().collect();
@@ -493,25 +531,70 @@ impl Registry {
                 .extend(["punches", "kicks", "jumpkicks", "attacks"].map(String::from));
             verbs.miss.insert("swing at".into());
             verbs.miss3.insert("swings at".into());
-            // spell cast texts to caster / target / room (LJNSPELL.C:297-420). The first text
-            // is the caster's own line, and it need not start with "You": meteor swarm's is
-            // "Your streaking %s strikes %s for %d damage!" (mental blast's and magma blast's
-            // open the same way), which the prototype read as the room's text, so Asa's casts
-            // were never counted (2026-11-26). A first text opening "Your " is the caster's;
-            // the rest is the prototype's reading, which `tests/generated.rs` holds to.
-            let you = Regex::new(r"\byou(?:r)?\b").expect("compiles");
-            for &n in &w.spell_msgs {
-                if let Some(m) = msg(n) {
+            // spell cast texts to caster / target / room (LJNSPELL.C:297-420), by their place
+            // (C-157): text 0 is the caster's, 1 the target's, 2 the room's, whatever the
+            // words, filled by the spell's flags. A caster's text that is also the room's
+            // names nobody, so it is a strike that cannot say whose it was (`spell_strike`).
+            if w.spells.is_empty() {
+                // Texts with no spell records (a source that predates C-157): read by their
+                // wording, as the prototype did, except that a first text opening "Your " is
+                // the caster's (meteor swarm's "Your streaking %s strikes %s for %d damage!",
+                // 2026-11-26).
+                let you = Regex::new(r"\byou(?:r)?\b").expect("compiles");
+                for &n in &w.spell_msgs {
+                    if let Some(m) = msg(n) {
+                        for (i, t) in m.iter().enumerate() {
+                            let own = t.starts_with("You ") || (i == 0 && t.starts_with("Your "));
+                            let role = if own {
+                                "spell_cast_you"
+                            } else if you.is_match(t) {
+                                "spell_cast_on_you"
+                            } else {
+                                "spell_cast_room"
+                            };
+                            b.add_text(t, role, "spell", 57, n, None);
+                        }
+                    }
+                }
+            } else {
+                by_place = true;
+                let strs = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+                let roles = &tbl.roles.args;
+                let (you, on_you, room) = (
+                    roles["spell_cast_you"].clone(),
+                    roles["spell_cast_on_you"].clone(),
+                    roles["spell_cast_room"].clone(),
+                );
+                let (alt_you, alt_on_you) = (strs(&["target", "dmg"]), strs(&["dmg"]));
+                for sp in &w.spells {
+                    let Some(m) = msg(sp.msg) else { continue };
+                    for t in m.iter() {
+                        let names = spell_names
+                            .entry(t.trim_end_matches(is_py_space).to_owned())
+                            .or_default();
+                        if !names.contains(&sp.name) {
+                            names.push(sp.name.clone());
+                        }
+                    }
+                }
+                for sp in &w.spells {
+                    let Some(m) = msg(sp.msg) else { continue };
+                    let strike = same_line(&m[0], &m[2]);
                     for (i, t) in m.iter().enumerate() {
-                        let own = t.starts_with("You ") || (i == 0 && t.starts_with("Your "));
-                        let role = if own {
-                            "spell_cast_you"
-                        } else if you.is_match(t) {
-                            "spell_cast_on_you"
-                        } else {
-                            "spell_cast_room"
+                        let role = match i {
+                            0 | 2 if strike => "spell_strike",
+                            0 => "spell_cast_you",
+                            1 => "spell_cast_on_you",
+                            _ => "spell_cast_room",
                         };
-                        b.add_text(t, role, "spell", 57, n, None);
+                        let args = match (sp.alt, i) {
+                            (true, 1) => &alt_on_you,
+                            (true, _) => &alt_you,
+                            (false, 0) => &you,
+                            (false, 1) => &on_you,
+                            (false, _) => &room,
+                        };
+                        b.add_text_args(t, role, args, "spell", 57, sp.msg, None);
                     }
                 }
             }
@@ -529,6 +612,36 @@ impl Registry {
             for &n in &w.confuse_msgs {
                 if let Some(m) = msg(n) {
                     b.add_own(&m[0], "confused", "status", 49, n);
+                }
+            }
+            // wayfarer's own too (C-157): a spell's starting line ("You call down forked
+            // lightning!", ability 120), the caster's text alone; and the damage shields'
+            // texts (ability 137): the shield's owner's, the one it stings, the room's. A text
+            // another role has keeps it. The shields go at 55, with the monsters' blows on the
+            // character, ahead of the generic blow between two others ("The %s stabs %s for %s
+            // damage!", message 41) that "The armour spikes stabs orc for 6 damage!" would
+            // otherwise be.
+            if by_place {
+                let target = ["target".to_owned()];
+                for sp in &w.spells {
+                    if let Some(m) = msg(sp.start_msg) {
+                        let names = start_names
+                            .entry(m[0].trim_end_matches(is_py_space).to_owned())
+                            .or_default();
+                        if !names.contains(&sp.name) {
+                            names.push(sp.name.clone());
+                        }
+                        b.add_own_args(&m[0], "spell_start", &target, "spell", 57, sp.start_msg);
+                    }
+                }
+                let hit = ["target".to_owned(), "dmg".to_owned()];
+                let stung = ["dmg".to_owned()];
+                for &n in &w.shield_msgs {
+                    if let Some(m) = msg(n) {
+                        b.add_own_args(&m[0], "shield_hit", &hit, "combat", 55, n);
+                        b.add_own_args(&m[1], "shield_stings_you", &stung, "combat", 55, n);
+                        b.add_own_args(&m[2], "shield_room", &hit, "combat", 55, n);
+                    }
                 }
             }
         }
@@ -666,6 +779,9 @@ impl Registry {
             death_texts: b.death_texts,
             named_moves: b.named_moves,
             monster_names,
+            by_place,
+            spell_names,
+            start_names,
             join: tbl
                 .join
                 .iter()
@@ -720,6 +836,12 @@ impl Registry {
 
     pub fn monster_names(&self) -> &HashSet<String> {
         &self.monster_names
+    }
+
+    /// Whether the spell texts are read by their place (the texts came with the spell
+    /// records), not by their wording as before C-157.
+    pub fn spells_by_place(&self) -> bool {
+        self.by_place
     }
 
     /// The pattern a stripped line matches, and the match (`match_line`): the patterns keyed
@@ -805,6 +927,32 @@ impl Registry {
         } else if d.contains_key("mon") && !self.monster_names.is_empty() {
             self.fix_monster(&mut d);
         }
+        // The spells a text belongs to (C-157): every spell that prints a strike or a starting
+        // line; and the caster's own cast that does not name its spell takes the first that
+        // prints the text.
+        match p.name.as_str() {
+            "spell_strike" | "spell_start" => {
+                let names = if p.name == "spell_strike" {
+                    &self.spell_names
+                } else {
+                    &self.start_names
+                };
+                if let Some(v) = p.template.as_ref().and_then(|t| names.get(t)) {
+                    d.insert("spells".into(), Value::List(v.clone()));
+                }
+            }
+            "spell_cast_you" if !d.contains_key("spell") => {
+                if let Some(first) = p
+                    .template
+                    .as_ref()
+                    .and_then(|t| self.spell_names.get(t))
+                    .and_then(|v| v.first())
+                {
+                    d.insert("spell".into(), Value::Text(first.clone()));
+                }
+            }
+            _ => {}
+        }
         if let Some(n) = p.msgnum {
             d.insert("msgnum".into(), Value::Int(n.into()));
         }
@@ -845,6 +993,14 @@ impl Registry {
             d.insert("adj".into(), Value::Text(adj));
         }
     }
+}
+
+/// A spell's caster's text and its room's text print the same line: equal, with an amount
+/// given as `%d` in one and `%s` in the other.
+fn same_line(a: &str, b: &str) -> bool {
+    let a = a.trim_end_matches(is_py_space);
+    let b = b.trim_end_matches(is_py_space);
+    !a.is_empty() && a.replace("%d", "%s") == b.replace("%d", "%s")
 }
 
 /// The named groups that took part in a match.
@@ -913,5 +1069,188 @@ mod tests {
             ("Big".into(), "giant rat".into())
         );
         assert_eq!(split_monster("ghost", &known), ("".into(), "ghost".into()));
+    }
+
+    /// A registry from a few spell and shield messages (C-157).
+    fn spell_registry() -> Registry {
+        use crate::game_texts::{Message, SpellTexts};
+        let m = |number: i32, t: [&str; 3]| Message {
+            number,
+            texts: t.map(str::to_owned),
+        };
+        let messages = vec![
+            m(
+                500,
+                [
+                    "Forked lightning streaks out and fries %s for %d damage!",
+                    "Forked lightning streaks out and fries you for %d damage!",
+                    "Forked lightning streaks out and fries %s for %s damage!",
+                ],
+            ),
+            m(
+                501,
+                [
+                    "You call down forked lightning!",
+                    "%s calls down forked lightning!",
+                    "%s calls down forked lightning!",
+                ],
+            ),
+            m(
+                250,
+                [
+                    "Your streaking %s strikes %s for %d damage!",
+                    "%s's streaking %s strikes you for %d damage!",
+                    "%s's streaking %s strikes %s for %s damage!",
+                ],
+            ),
+            m(
+                100,
+                [
+                    "The fireball explodes, %scausing %d damage!",
+                    "You take %d damage from the explosion!",
+                    "An explosion rocks %sthe room for %s damage!",
+                ],
+            ),
+            m(
+                1145,
+                [
+                    "The flames about you burn %s for %d damage!",
+                    "The flames about %s burn you for %d damage!",
+                    "The flames about %s burn %s for %s damage!",
+                ],
+            ),
+        ];
+        let spell = |number, name: &str, msg, alt, start_msg, area| SpellTexts {
+            number,
+            name: name.to_owned(),
+            msg,
+            alt,
+            start_msg,
+            area,
+        };
+        let mut t = GameTexts::from_records(messages, [], [], [500, 250, 100], []);
+        t.spells = vec![
+            spell(1, "forked lightning", 500, true, 501, false),
+            spell(2, "meteor swarm", 250, false, 0, false),
+            spell(3, "fireball", 100, true, 0, true),
+        ];
+        t.shield_msgs = vec![1145];
+        Registry::new(&t)
+    }
+
+    /// The role a line reads as, and its fields.
+    fn read(r: &Registry, line: &str) -> (String, Fields) {
+        let (p, c) = r.match_line(line).expect("a pattern");
+        (p.name.clone(), r.fields(p, &c))
+    }
+
+    fn txt(f: &Fields, k: &str) -> Option<String> {
+        f.get(k).and_then(Value::as_str).map(str::to_owned)
+    }
+
+    #[test]
+    fn a_caster_text_that_is_the_room_text_is_a_strike() {
+        let r = spell_registry();
+        assert!(r.spells_by_place());
+        let (role, f) = read(
+            &r,
+            "Forked lightning streaks out and fries orc for 31 damage!",
+        );
+        assert_eq!(role, "spell_strike");
+        assert_eq!(txt(&f, "target").as_deref(), Some("orc"));
+        assert_eq!(txt(&f, "dmg").as_deref(), Some("31"));
+        assert!(!f.contains_key("caster"));
+        assert_eq!(
+            f.get("spells"),
+            Some(&Value::List(vec!["forked lightning".into()]))
+        );
+        let (role, f) = read(&r, "You call down forked lightning!");
+        assert_eq!(role, "spell_start");
+        assert_eq!(
+            f.get("spells"),
+            Some(&Value::List(vec!["forked lightning".into()]))
+        );
+    }
+
+    #[test]
+    fn a_caster_text_of_its_own_is_the_cast() {
+        let r = spell_registry();
+        let (role, f) = read(
+            &r,
+            "Your streaking meteor swarm strikes orc fanatic for 32 damage!",
+        );
+        assert_eq!(role, "spell_cast_you");
+        assert_eq!(txt(&f, "spell").as_deref(), Some("meteor swarm"));
+        assert_eq!(txt(&f, "target").as_deref(), Some("orc fanatic"));
+        assert_eq!(txt(&f, "dmg").as_deref(), Some("32"));
+        let (role, f) = read(
+            &r,
+            "Thornwyn's streaking meteor swarm strikes orc fanatic for 32 damage!",
+        );
+        assert_eq!(role, "spell_cast_room");
+        assert_eq!(txt(&f, "caster").as_deref(), Some("Thornwyn"));
+    }
+
+    #[test]
+    fn an_area_line_names_nobody() {
+        let r = spell_registry();
+        let (role, f) = read(&r, "The fireball explodes, causing 14 damage!");
+        assert_eq!(role, "spell_cast_you");
+        // the spell from the message, the target empty
+        assert_eq!(txt(&f, "spell").as_deref(), Some("fireball"));
+        assert_eq!(txt(&f, "target").as_deref(), Some(""));
+        assert_eq!(txt(&f, "dmg").as_deref(), Some("14"));
+        // the room's text has no caster, and never the target in its place
+        let (role, f) = read(&r, "An explosion rocks the room for 14 damage!");
+        assert_eq!(role, "spell_cast_room");
+        assert!(!f.contains_key("caster"));
+    }
+
+    #[test]
+    fn a_target_text_starting_you_is_damage_taken() {
+        let r = spell_registry();
+        let (role, f) = read(&r, "You take 14 damage from the explosion!");
+        assert_eq!(role, "spell_cast_on_you");
+        assert_eq!(txt(&f, "dmg").as_deref(), Some("14"));
+    }
+
+    #[test]
+    fn a_damage_shield_is_read() {
+        let r = spell_registry();
+        let (role, f) = read(&r, "The flames about you burn orc for 6 damage!");
+        assert_eq!(role, "shield_hit");
+        assert_eq!(txt(&f, "target").as_deref(), Some("orc"));
+        assert_eq!(txt(&f, "dmg").as_deref(), Some("6"));
+        let (role, f) = read(&r, "The flames about Thornwyn burn you for 6 damage!");
+        assert_eq!(role, "shield_stings_you");
+        assert_eq!(txt(&f, "dmg").as_deref(), Some("6"));
+        let (role, _) = read(&r, "The flames about Thornwyn burn orc for 6 damage!");
+        assert_eq!(role, "shield_room");
+    }
+
+    #[test]
+    fn texts_with_no_spell_records_read_by_wording() {
+        use crate::game_texts::Message;
+        let t = GameTexts::from_records(
+            [Message {
+                number: 500,
+                texts: [
+                    "Forked lightning streaks out and fries %s for %d damage!".into(),
+                    "Forked lightning streaks out and fries you for %d damage!".into(),
+                    "Forked lightning streaks out and fries %s for %s damage!".into(),
+                ],
+            }],
+            [],
+            [],
+            [500],
+            [],
+        );
+        let r = Registry::new(&t);
+        assert!(!r.spells_by_place());
+        let (role, _) = read(
+            &r,
+            "Forked lightning streaks out and fries orc for 31 damage!",
+        );
+        assert_eq!(role, "spell_cast_room");
     }
 }

@@ -29,7 +29,10 @@ mod text;
 pub mod typed;
 
 pub use event::{Event, Fields, Value};
-pub use game_texts::{GameTexts, ItemTexts, Message, MonsterAttack, MonsterTexts, confuse_msg};
+pub use game_texts::{
+    ABL_SHIELDMSG, ABL_STARTMSG, AREA_TARGETS, GameTexts, ItemTexts, Message, MonsterAttack,
+    MonsterTexts, SpellTexts, ability_value, confuse_msg, spell_texts,
+};
 pub use parser::Parser;
 pub use prompt::{Peeled, PromptMode, PromptParser, PromptProgress, compile_statline};
 pub use registry::{JoinRule, Pattern, Registry, split_monster, template_regex};

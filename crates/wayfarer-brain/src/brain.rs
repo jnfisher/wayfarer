@@ -294,10 +294,17 @@ impl World {
     /// An open pack: its game texts and its atlas (no `info`).
     pub fn from_pack(pack: WorldPack) -> Result<Self, wayfarer_world::Error> {
         let texts = pack.game_texts()?;
+        let registry = Registry::new(&texts);
+        if !registry.spells_by_place() {
+            tracing::warn!(
+                "the world pack has no spell records: spell lines are read by their wording, \
+                 not their place; rebuild the pack (docs/server.md)"
+            );
+        }
         let atlas = Arc::new(Atlas::load(&pack)?);
         let pack = Arc::new(Mutex::new(pack));
         Ok(Self {
-            registry: Arc::new(Registry::new(&texts)),
+            registry: Arc::new(registry),
             info: None,
             gear: Some(Arc::new(crate::gear_plan::Gear::new(
                 pack.clone(),
