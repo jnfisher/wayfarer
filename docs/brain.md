@@ -714,6 +714,30 @@ doesn't make sense"):
   before; the realm left and logging off keep it for the next entry (above).
 - A journey is not stored: a brain restarted on one puts the bot back on (or paused) with no
   route.
+- **The Combat switch** (C-161; John, 2026-12-16: "off is off"): `set_combat {session, on}`,
+  the tile's `[⚔]`, lit while on; `bot.combat_off` in the snapshot. Off, in every state, the
+  bot sends no attack, cast or backstab at anything, opens no fight and does not answer a
+  monster that attacks it (Fight never takes control, so a follower does not join its leader's
+  fight and a leader does not stop its walk for a room's monsters). It does everything else
+  its state asks: walks its loop or Go to through rooms with monsters in them (a loop's stop
+  is "Stop 2/3: passing through, fighting nothing", with no wait for the stop to go quiet),
+  rests (Recover still waits while something attacks it), heals, blesses, picks up, follows,
+  and flees or hangs up at its lines when those are on. A line the player types (`a rat`, an
+  attack spell) is the player's and goes. Turned off in a fight, the bot sends `break` once
+  ("Combat off: breaking off the fight"), unless Flee wants control, and goes on with what it
+  was doing; turned on, it fights by its settings from its next look at the room. Said
+  "Combat off: it attacks nothing and does not fight back" and "Combat on"; while off, Start,
+  a loop, a Go to and standing read "Starting in Newhaven, Arena, fighting nothing:
+  re-syncing", "Running loop Newhaven, fighting nothing: re-syncing", "Going to Newhaven,
+  Arena, fighting nothing on the way", "Waiting here, fighting nothing"; in boss fight mode
+  it stands and attacks nothing ("Boss fight: standing here, fighting nothing (Combat is
+  off)"). The switch is the character's: stored with the bot's record (`combat_off`), so a
+  brain restart, an update and an entry into the realm leave it as it was, and Start, a loop
+  and a Go to do not change it. A Go to asked for without fighting holds it off until it
+  arrives or is dropped (`bot.combat_off` shows that too); `set_combat` on during it is
+  `journey_fight` on, and once arrived the character's own setting is back. `defend_only`
+  (fleeing off under the line) is another thing: with Combat on it still fights what attacks
+  it.
 
 ## Fight here
 

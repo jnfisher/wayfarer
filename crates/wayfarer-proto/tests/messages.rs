@@ -125,6 +125,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                         attack_spell: Some("mmis".into()),
                         boss_mode: true,
                         flee_on: false,
+                        combat_off: true,
                         collect_items: vec![CollectItem {
                             name: "darkwood ring".into(),
                             count: 4,
@@ -139,7 +140,7 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
                     ..CharacterState::default()
                 }),
             },
-            r#"{"type":"character","session":"kasimir","state":{"name":"Kasimir","race":"Human","class":"Warrior","level":3,"hp":30,"hp_max":35,"exp":1520,"stats":{"strength":60,"agility":50},"room_title":"Newhaven, Village Entrance","room_exits":["north","south"],"in_combat":false,"statuses":[],"prompt_form":"hp","parse":{"lines":412,"unclassified":3},"synced_at":"2026-10-19T12:00:05Z","updated_seq":43,"coins":{"copper":320,"carried":[{"coin":"silver nobles","count":32}]},"carrying":["padded vest","dagger"],"encumbrance":{"current":520,"max":3792,"level":"None"},"kills":4,"position":{"map":1,"room":2140,"candidates":1,"title":"Newhaven, Village Entrance"},"walking":{"to":{"map":1,"room":2150},"name":"Newhaven, Arena","steps_left":3,"step":1,"commands":["w","w","d"]},"bot":{"state":"running","mode":"fight","narration":"Fight: large giant rat","doing":"attacking large giant rat","journey":{"name":"Newhaven, Arena","to":{"map":1,"room":2150}},"monster_rules":[{"pattern":"gigantic black ooze","rule":"ignore","source":"default"}],"attack_spells":[{"short":"mmis","name":"magic missile","mana":3}],"attack_spell":"mmis","boss_mode":true,"collect_items":[{"name":"darkwood ring","count":4}],"area_spells":[{"short":"fbal","name":"fireball","mana":34}]}}}"#,
+            r#"{"type":"character","session":"kasimir","state":{"name":"Kasimir","race":"Human","class":"Warrior","level":3,"hp":30,"hp_max":35,"exp":1520,"stats":{"strength":60,"agility":50},"room_title":"Newhaven, Village Entrance","room_exits":["north","south"],"in_combat":false,"statuses":[],"prompt_form":"hp","parse":{"lines":412,"unclassified":3},"synced_at":"2026-10-19T12:00:05Z","updated_seq":43,"coins":{"copper":320,"carried":[{"coin":"silver nobles","count":32}]},"carrying":["padded vest","dagger"],"encumbrance":{"current":520,"max":3792,"level":"None"},"kills":4,"position":{"map":1,"room":2140,"candidates":1,"title":"Newhaven, Village Entrance"},"walking":{"to":{"map":1,"room":2150},"name":"Newhaven, Arena","steps_left":3,"step":1,"commands":["w","w","d"]},"bot":{"state":"running","mode":"fight","narration":"Fight: large giant rat","doing":"attacking large giant rat","journey":{"name":"Newhaven, Arena","to":{"map":1,"room":2150}},"monster_rules":[{"pattern":"gigantic black ooze","rule":"ignore","source":"default"}],"attack_spells":[{"short":"mmis","name":"magic missile","mana":3}],"attack_spell":"mmis","boss_mode":true,"combat_off":true,"collect_items":[{"name":"darkwood ring","count":4}],"area_spells":[{"short":"fbal","name":"fireball","mana":34}]}}}"#,
         ),
         (
             ToGateway::CharacterPatch {
@@ -945,6 +946,13 @@ fn control_messages() -> Vec<(ToGateway, &'static str)> {
             r#"{"type":"set_flee","session":"kasimir","on":false}"#,
         ),
         (
+            ToGateway::SetCombat {
+                session: "kasimir".into(),
+                on: false,
+            },
+            r#"{"type":"set_combat","session":"kasimir","on":false}"#,
+        ),
+        (
             ToGateway::SetCollectItems {
                 session: "kasimir".into(),
                 items: vec![CollectItem {
@@ -1553,6 +1561,7 @@ fn families_say_who_may_send_what() {
             | "set_area_spell"
             | "set_boss_mode"
             | "set_flee"
+            | "set_combat"
             | "set_collect_items"
             | "parties_request"
             | "party_save"

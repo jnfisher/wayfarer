@@ -295,6 +295,14 @@ and works nothing out itself.
   the skull to turn it off. In a party the button, or `Alt+K` for the focused tile, turns it on or
   off for every member together, as the clicked tile's state goes (C-115); `Shift`+click sets
   that character alone.
+- **Fleeing** and **Combat**: after the skull, `[»]` is the flee switch (C-143, [brain.md](brain.md)
+  "Flee") and `[⚔]` the Combat switch (C-161, [brain.md](brain.md) "The bot's states"), each lit
+  green while on. Click `[⚔]` to turn Combat off: the bot attacks nothing and does not fight
+  back, standing, on a loop or on a Go to, and breaks off a fight under way; it still heals,
+  rests, walks and flees. It is each character's own and stays as the player left it (Start, a
+  loop and a Go to do not change it; it comes back after a restart). A Go to asked for without
+  *fight on the way* shows it off until it arrives; clicking it then makes the Go to fight on
+  the way.
 - **Errands**: the `[▼]` button in a tile's header (in the realm, with a brain attached) opens
   a menu: **Pick up all** (the coins and the items on the floor, copper included) and **Equip all**
   (wear and wield what is carried, into empty slots only; nothing worn is replaced), and

@@ -59,6 +59,12 @@ boss_mode?: boolean,
  */
 flee_on?: boolean, 
 /**
+ * The Combat switch is off (`set_combat`, C-161): it attacks nothing, opens no fight and
+ * does not fight back. The player's, kept with the bot's record; also set while a Go to
+ * asked for without fighting holds it off. Left out when on.
+ */
+combat_off?: boolean, 
+/**
  * The items it picks up and how many of each it keeps carried (`set_collect_items`,
  * C-102). Left out when none.
  */

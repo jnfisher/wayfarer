@@ -634,6 +634,12 @@ pub struct Bot {
     #[serde(default, skip_serializing_if = "is_false")]
     #[ts(as = "Option<bool>", optional)]
     pub flee_on: bool,
+    /// The Combat switch is off (`set_combat`, C-161): it attacks nothing, opens no fight and
+    /// does not fight back. The player's, kept with the bot's record; also set while a Go to
+    /// asked for without fighting holds it off. Left out when on.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub combat_off: bool,
     /// The items it picks up and how many of each it keeps carried (`set_collect_items`,
     /// C-102). Left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2062,6 +2068,10 @@ pub enum ToClient {
         session: SessionId,
         on: bool,
     },
+    SetCombat {
+        session: SessionId,
+        on: bool,
+    },
     SetCollectItems {
         session: SessionId,
         items: Vec<CollectItem>,
@@ -2415,6 +2425,13 @@ pub enum ToGateway {
         session: SessionId,
         on: bool,
     },
+    /// UI → brain: the Combat switch (C-161). Off, the bot attacks nothing, opens no fight and
+    /// does not fight back, in every state; a fight under way is broken off. Start, a loop and
+    /// a Go to leave it as it is. Stored with the bot's record; the bot's `combat_off` shows it.
+    SetCombat {
+        session: SessionId,
+        on: bool,
+    },
     /// UI → brain: the items the bot picks up off the floor and how many of each it keeps
     /// carried, the whole list (empty: none) (C-102). A name that is no item a character can
     /// pick up is refused with a warning; the rest are kept. Stored with the bot's record; the
@@ -2708,6 +2725,7 @@ impl ToClient {
         "set_area_spell",
         "set_boss_mode",
         "set_flee",
+        "set_combat",
         "set_collect_items",
         "parties_request",
         "party_save",
@@ -2783,6 +2801,7 @@ impl ToClient {
             Self::SetAreaSpell { .. } => "set_area_spell",
             Self::SetBossMode { .. } => "set_boss_mode",
             Self::SetFlee { .. } => "set_flee",
+            Self::SetCombat { .. } => "set_combat",
             Self::SetCollectItems { .. } => "set_collect_items",
             Self::PartiesRequest => "parties_request",
             Self::PartySave { .. } => "party_save",
@@ -2825,6 +2844,7 @@ impl ToClient {
             | Self::SetAreaSpell { session, .. }
             | Self::SetBossMode { session, .. }
             | Self::SetFlee { session, .. }
+            | Self::SetCombat { session, .. }
             | Self::SetCollectItems { session, .. }
             | Self::PartyLeave { session }
             | Self::PartyJoin { session, .. }
@@ -2927,6 +2947,7 @@ impl ToGateway {
         "set_area_spell",
         "set_boss_mode",
         "set_flee",
+        "set_combat",
         "set_collect_items",
         "parties_request",
         "party_save",
@@ -2997,6 +3018,7 @@ impl ToGateway {
             Self::SetAreaSpell { .. } => "set_area_spell",
             Self::SetBossMode { .. } => "set_boss_mode",
             Self::SetFlee { .. } => "set_flee",
+            Self::SetCombat { .. } => "set_combat",
             Self::SetCollectItems { .. } => "set_collect_items",
             Self::PartiesRequest => "parties_request",
             Self::PartySave { .. } => "party_save",
@@ -3068,6 +3090,7 @@ impl ToGateway {
             | Self::SetAreaSpell { .. }
             | Self::SetBossMode { .. }
             | Self::SetFlee { .. }
+            | Self::SetCombat { .. }
             | Self::SetCollectItems { .. }
             | Self::PartiesRequest
             | Self::PartySave { .. }
@@ -3195,6 +3218,7 @@ impl ToGateway {
             Self::SetAreaSpell { session, spell } => ToClient::SetAreaSpell { session, spell },
             Self::SetBossMode { session, on } => ToClient::SetBossMode { session, on },
             Self::SetFlee { session, on } => ToClient::SetFlee { session, on },
+            Self::SetCombat { session, on } => ToClient::SetCombat { session, on },
             Self::SetCollectItems { session, items } => {
                 ToClient::SetCollectItems { session, items }
             }

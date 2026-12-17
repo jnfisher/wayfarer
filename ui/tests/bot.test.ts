@@ -148,6 +148,31 @@ describe("the tile", () => {
     expect(setBossMode).toHaveBeenLastCalledWith("a", false);
   });
 
+  it("shows the Combat switch lit when on, turns it over, and shows it off during a Go to that fights nothing (C-161)", async () => {
+    const setCombat = vi.fn();
+    const combatClient = { sendLine: vi.fn(), sendKeys: vi.fn(), botControl, setCombat } as never;
+    const props = { info, number: 1, focused: false, zoom: 0, offline: null, client: combatClient, sinks, onfocus() {}, onhelp() {} };
+    const r = render(Tile, { ...props, character: { bot: running } });
+    const on = screen.getByRole("button", { name: "Combat" });
+    expect(on.textContent).toBe("[⚔]");
+    expect(on.getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(on);
+    expect(setCombat).toHaveBeenLastCalledWith("a", false);
+    await r.rerender({ ...props, character: { bot: { ...running, combat_off: true } } });
+    const off = screen.getByRole("button", { name: "Combat" });
+    expect(off.getAttribute("aria-pressed")).toBe("false");
+    expect(off.title).toMatch(/^Combat is off: it attacks nothing/);
+    await fireEvent.click(off);
+    expect(setCombat).toHaveBeenLastCalledWith("a", true);
+    const passive = { name: "Newhaven, Arena", to: { map: 1, room: 2150 }, passive: true };
+    await r.rerender({ ...props, character: { bot: { ...running, combat_off: true, journey: passive } } });
+    const held = screen.getByRole("button", { name: "Combat" });
+    expect(held.getAttribute("aria-pressed")).toBe("false");
+    expect(held.title).toMatch(/^Combat is off for this Go to/);
+    await fireEvent.click(held);
+    expect(setCombat).toHaveBeenLastCalledWith("a", true);
+  });
+
   it("shows the flee switch lit when on, turns it over, and holds it off in boss fight mode (C-143)", async () => {
     const setFlee = vi.fn();
     const fleeClient = { sendLine: vi.fn(), sendKeys: vi.fn(), botControl, setFlee } as never;
@@ -282,7 +307,7 @@ describe("the tile", () => {
   it("shows the narration under the header while running, with pause and stop", async () => {
     const el = tile({ bot: going });
     expect(el.querySelector(".controls + .narration")?.textContent).toBe("Fight: large giant rat");
-    expect([...el.querySelectorAll(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss):not(.flee)")].map((b) => b.textContent)).toEqual(["[║]", "[■]"]);
+    expect([...el.querySelectorAll(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss):not(.flee):not(.combat)")].map((b) => b.textContent)).toEqual(["[║]", "[■]"]);
     await fireEvent.click(screen.getByRole("button", { name: "pause the bot" }));
     await fireEvent.click(screen.getByRole("button", { name: "stop the bot" }));
     expect(botControl.mock.calls).toEqual([
@@ -301,7 +326,7 @@ describe("the tile", () => {
   it("has no controls without a bot (no world pack, or no brain)", () => {
     for (const character of [{}, null]) {
       const el = tile(character);
-      expect(el.querySelector(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss):not(.flee)")).toBeNull();
+      expect(el.querySelector(".controls .ctl:not(.link):not([aria-label=Errands]):not(.boss):not(.flee):not(.combat)")).toBeNull();
       cleanup();
     }
   });

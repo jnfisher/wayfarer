@@ -64,6 +64,8 @@ fn the_bot_state_round_trips_and_is_replaced() {
         area_spell: Some("fbal".into()),
         // Back on, paused, at the next entry into the realm (C-107).
         on_entry: Some(BotState::Paused),
+        // The Combat switch off (C-161).
+        combat_off: true,
     };
     store.save_bot("aldric", &paused, T0).unwrap();
     assert_eq!(store.bot("aldric").unwrap().as_ref(), Some(&paused));

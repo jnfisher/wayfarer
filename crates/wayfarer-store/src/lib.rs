@@ -156,6 +156,8 @@ const MIGRATIONS: &[&str] = &[
      );",
     // 18: the member of each party that attacks last (C-132), by session id; empty is none.
     "ALTER TABLE parties ADD COLUMN attack_last TEXT NOT NULL DEFAULT '';",
+    // 19: the Combat switch is off (C-161): the bot attacks nothing and does not fight back.
+    "ALTER TABLE bot_state ADD COLUMN combat_off INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// The items a bot collects as stored: a `count name` pair a line (C-102).
@@ -334,6 +336,9 @@ pub struct BotRecord {
     /// A bot stopped by the session leaving the realm or logging off while it was on: the
     /// state it goes back to, with its home and loop above, at the next entry (C-107).
     pub on_entry: Option<BotState>,
+    /// The Combat switch is off (C-161): it attacks nothing and does not fight back. The
+    /// player's; a Go to that fights nothing on the way does not set it.
+    pub combat_off: bool,
 }
 
 impl BotRecord {
@@ -352,6 +357,7 @@ impl BotRecord {
             collect_items: Vec::new(),
             area_spell: None,
             on_entry: None,
+            combat_off: false,
         }
     }
 }
@@ -632,7 +638,7 @@ impl Store {
             .query_row(
                 "SELECT state, home_map, home_room, loop_id, loop_stops, stop_index, skip,
                         paused_reason, attack_spell, boss_mode, collect_items, area_spell,
-                        on_entry
+                        on_entry, combat_off
                  FROM bot_state WHERE session = ?1",
                 [session],
                 |r| {
@@ -650,6 +656,7 @@ impl Store {
                         r.get::<_, String>(10)?,
                         r.get::<_, Option<String>>(11)?,
                         r.get::<_, Option<String>>(12)?,
+                        r.get::<_, bool>(13)?,
                     ))
                 },
             )
@@ -668,6 +675,7 @@ impl Store {
             collect_items,
             area_spell,
             on_entry,
+            combat_off,
         )) = row
         else {
             return Ok(None);
@@ -693,6 +701,7 @@ impl Store {
             collect_items: collect_from_text(&collect_items),
             area_spell,
             on_entry: on_entry.as_deref().map(BotState::parse).transpose()?,
+            combat_off,
         }))
     }
 
@@ -1054,8 +1063,8 @@ impl Store {
             "INSERT OR REPLACE INTO bot_state
                  (session, state, home_map, home_room, loop_id, loop_stops, stop_index, skip,
                   paused_reason, attack_spell, boss_mode, collect_items, area_spell,
-                  on_entry, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                  on_entry, combat_off, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 session,
                 bot.state.as_str(),
@@ -1071,6 +1080,7 @@ impl Store {
                 collect_to_text(&bot.collect_items),
                 bot.area_spell,
                 bot.on_entry.map(BotState::as_str),
+                bot.combat_off,
                 at,
             ],
         )?;

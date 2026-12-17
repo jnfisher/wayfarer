@@ -573,6 +573,10 @@ impl Session {
         if ledger.stored().is_some_and(|b| b.boss_mode) {
             let _ = bot.set_boss(true, None);
         }
+        // So does the Combat switch, off until the player turns it on (C-161).
+        if ledger.stored().is_some_and(|b| b.combat_off) {
+            bot.restore_combat(true);
+        }
         for name in ignore {
             rules.set(name, Some(world::MonsterRule::Ignore), unix(clock.now()));
         }
@@ -1285,6 +1289,20 @@ impl Session {
         self.flush_views(out);
     }
 
+    /// `set_combat` (C-161): the Combat switch. Off, the bot attacks nothing and does not fight
+    /// back, and a fight under way is broken off; on, it fights by its settings again. Stored
+    /// with the bot's record.
+    pub fn set_combat(&mut self, on: bool, now: Instant, out: &mut Vec<ToGateway>) {
+        let says = self.bot.set_combat(on);
+        if says.is_empty() {
+            return;
+        }
+        self.say(says, out);
+        self.persist(out);
+        self.drive(now, out);
+        self.flush_views(out);
+    }
+
     /// Entered the realm with the bot on (C-143): it does not flee until the player says so; a
     /// character back from a hang-up is hurt, and every way out may lead past what hurt it.
     fn no_flee_on_entry(&mut self, out: &mut Vec<ToGateway>) {
@@ -1669,6 +1687,7 @@ impl Session {
             record = BotRecord {
                 state: BotState::Stopped,
                 boss_mode: record.boss_mode,
+                combat_off: record.combat_off,
                 ..back.clone()
             };
         }

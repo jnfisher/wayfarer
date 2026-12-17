@@ -2335,3 +2335,37 @@ async fn a_healer_out_of_the_fight_heals_a_member_fighting_in_the_room() {
         "{said:?}"
     );
 }
+
+/// C-161: the Combat switch is each character's. A follower with it off follows its leader and
+/// stays out of the leader's fight; the leader fights as ever.
+#[tokio::test(start_paused = true)]
+async fn a_follower_with_combat_off_stays_out_of_the_leaders_fight() {
+    let (mut g, _run) = Gateway::start(brain(None)).await;
+    g.world.together = true;
+    g.send(ToClient::SetCombat {
+        session: FOLLOWER.into(),
+        on: false,
+    })
+    .await;
+    formed(&mut g).await;
+    g.play(2).await;
+    g.world.monster = Some("giant rat");
+    let arrives = said("A giant rat moves into the room from the north.");
+    g.tell(LEADER, &arrives).await;
+    g.play(1).await;
+    g.tell(FOLLOWER, &arrives).await;
+    g.play(5).await;
+    let attacks: Vec<&str> = g
+        .lines
+        .iter()
+        .filter(|(_, l)| l == "a rat" || l == "break")
+        .map(|(s, _)| s.as_str())
+        .collect();
+    assert_eq!(attacks, [LEADER]);
+    let said = notices_of(&g, FOLLOWER);
+    assert!(
+        said.iter()
+            .any(|n| n == "Combat off: it attacks nothing and does not fight back"),
+        "{said:?}"
+    );
+}
