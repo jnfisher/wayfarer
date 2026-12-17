@@ -240,15 +240,15 @@ What is in it so far:
   with neither is turned off by the pause (`F9` does the same), so it is held while off and
   started again. One such bot you turn off by hand in between looks the same, and is started
   too. It is greyed while no bot runs and it holds none.
-- **The menu** opens every panel today's bar opens, each as it is today in today's drawer on
-  the right or over the tiles, except the map, which has a panel of its own ("The new
-  page's map" below), and Settings and Monster rules, which open the settings view ("The
-  settings" below; Monster rules at its section of that name): Map, Parties, Blessings, Monster
-  rules, Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme switcher; then
-  **Old page**. The keys work as on today's page (`Alt+M`, `Alt+P`, `Alt+B`, `Alt+E`, `Alt+T`,
-  `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line), except `Alt+S`, which opens the
-  Combat view (Stats is in the menu), and `Alt+T`, which opens the settings view, and again
-  goes back to the view it was opened over.
+- **The menu** opens every panel today's bar opens: Map, Parties, Blessings, Monster rules,
+  Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme switcher; then **Old
+  page**. The map has a panel of its own ("The new page's map" below); Settings and Monster
+  rules open the settings view ("The settings" below; Monster rules at its section of that
+  name); the rest open over the view ("The panels" below). The keys work as on today's page
+  (`Alt+M`, `Alt+P`, `Alt+B`, `Alt+E`, `Alt+T`, `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty
+  input line), except `Alt+S`, which opens the Combat view (Stats is in the menu), and `Alt+T`,
+  which opens the settings view, and again goes back to the view it was opened over. The item
+  open now is marked in the menu.
 - **The roster**, on the left of Play: every character, grouped by party (the leader first, marked ★)
   with those in no party under "On their own". Each row has a small HP bar, the character's
   exp per hour for its run and one word for what it is doing (Fighting, Resting, Healing,
@@ -261,6 +261,79 @@ What is in it so far:
   panes and one input line; Damage ("Damage" below), how the party fights; or Combat
   ("Combat" below), how one character fights. Switching
   between them keeps every terminal and its scrollback.
+
+
+### The panels
+
+On the new page there is no drawer (C-175). **Parties** (`Alt+P`), **Blessings** (`Alt+B`), the
+**Gear planner** (`Alt+E`), **Stats** (the menu), **Accounts** (`Alt+A`), **Dev** (`Alt+D`) and
+**Help** (`?` on an empty input line, Help in the menu or in a pane's `⋯`) each open over the
+view from the menu or their key, one at a time: opening one puts away another. The view stays
+underneath, its terminals running. `Esc`, the panel's key again or **Esc ✕** on its top closes
+it; `Esc` in a text box of the panel (a name, a password, the dev panel's filter) leaves the box
+first, so one key does not throw an edit away. Choosing a view on the bar, `Alt+S`, `Alt+T`,
+`Alt+M` or `Alt+G` puts the panel away and shows what was asked for.
+
+Each panel is the one today's drawer shows, with everything it does there ("The parties", "The
+blessings", "The stats", "The accounts", "The gear planner", "The dev panel" below), drawn with
+the theme's tokens: in Modern it has the new views' type and colours, in Classic it looks as it
+does in today's drawer. Its top has its name and key. **Stats** and **Dev** are about one
+character: they open on the focused one, and the characters' names at their top show another
+(a click focuses it, as `Alt+1` to `Alt+6` do). The gear planner keeps its own picker. Stats'
+**zoom** opens the combat zoom over the panel; `Esc` closes the zoom, then the panel.
+
+**Help** on the new page is written for it, from its own table in `ui/src/lib/keys.ts`: the
+views, the panels, the pane's controls, the input line and its prefixes, Keys mode, the map and
+the bot's keys with Pause all, then the state badges and the files. Today's page keeps today's
+help (the "Keys" table above).
+
+### Keys on the new page
+
+The new page's help shows this table; a test fails when it and `ui/src/lib/keys.ts` differ.
+
+| Key | Does |
+|---|---|
+| Command, Play, Damage, Combat on the top bar | Show that view; a panel open over the view closes. The page opens on Command |
+| Double-click a card on Command | Play on that character alone |
+| `Alt+1` to `Alt+6` | Focus the card (Command, Damage, Combat) or the pane (Play) of that number (on a Mac, Option) |
+| `Alt+S` | The Combat view on the focused character (on a Mac, Option) |
+| `Alt+T`, Settings in the menu, or Settings… in a pane's ⋯ | The settings view on the focused character (or that pane's); Alt+T again goes back to the view it was opened over (on a Mac, Option) |
+| Menu on the top bar | Every panel, the theme switcher and Old page; the one open now is marked |
+| `Alt+P` | The parties over the view: pick a leader, tick its followers, save; guards, attacks last, sysop goto, re-sync and a line for every member (on a Mac, Option) |
+| `Alt+B` | The blessings over the view: tick the lasting spells each character keeps on itself and on the others; ● marks one that is on (on a Mac, Option) |
+| `Alt+E` | The gear planner over the view on the focused character, its picker at the top for another: every weapon it could use, scored by attack, bash and smash (on a Mac, Option) |
+| `Alt+A` | The accounts over the view: servers, characters, BBS users and passwords; Save applies them at once (on a Mac, Option) |
+| `Alt+D` | The dev panel over the view on the focused character, the names at its top for another: its events, unclassified lines and the brain (on a Mac, Option) |
+| Stats in the menu | The stats of the focused character's runs over the view, the names at its top for another, with zoom for the combat numbers full screen |
+| Monster rules in the menu | The settings view at its Monster rules section |
+| `?` on an empty input line, Help in the menu or in a pane's ⋯ | This help over the view |
+| `Esc`, or the panel's key again | Close the panel open over the view; Esc in a text box of the panel leaves the box first |
+| Off, Stay, the route, Boss on a pane's second row (and the focused card's) | What the bot does, exactly one lit: Off pauses (F9); Stay starts it, or drops the route and stays on (F10); a paused route goes on, its ✕ drops it; Route… opens the map's loops and go box; Boss is boss fight mode for the party, Shift+click for the character alone |
+| Combat, Flee when low | The two switches: Combat off attacks nothing and does not fight back; Flee when low is on with Start, a loop or a Go to, struck through in boss fight mode |
+| ⋯ on a pane | The server's address, the errands, Sysop goto, Log off, Settings…, Show alone, Minimise and Help |
+| Reader, Terminal on a pane's header | The pane's body: the game drawn as a page in the theme's type, or the terminal; kept per character |
+| The party chip on a pane's header | Leading, Following or Separated; click it to leave the party, or to join one |
+| The roster's ticks; 1 up, Fighters, Party, All | Who is on screen in Play, one to six; a click on a row focuses that character |
+| `Alt+Z` | The focused pane alone, or every pane again (on a Mac, Option) |
+| `Ctrl +`, `Ctrl -`, `Ctrl 0` | The focused pane's font larger, smaller, or back to fit |
+| `Enter` | Sends the line to the focused character, or to those Typing to names (an empty line sends just Enter) |
+| `Up`, `Down` | The focused character's command history |
+| Typing to | The focused pane or card, everyone shown (every card on Command), or the whole party |
+| 2:, kas:, party:, all: before a line | Send that line alone to the second pane or card, to the one character whose name starts kas, to the focused character's party, or to everyone in the realm; a line starting `\` is sent without it, as typed |
+| The keypad with Num Lock off, on an empty line | Walk: 8 north, 2 south, 4 west, 6 east, 7, 9, 1 and 3 the diagonals |
+| `Ctrl+K`, or a pane's Keys | In Play, every key typed goes to the focused pane's game, for the character editor and Hit any key; the input line shows what was sent |
+| `Esc Esc`, `Ctrl+K` or Keys again | Back to the input line (one Esc goes to the game) |
+| `Alt+M`, Map on a pane or in the menu, Map · M on Command | The map panel on the focused character, or closed: Pop over floats it, Pin docks it on the right (on a Mac, Option) |
+| `Alt+G`, or Route… on a pane | The map on its go box: type part of the name of a room, a shop, bank or trainer, or a monster (on a Mac, Option) |
+| `Up`, `Down`, `Enter` in the go box | Choose a row and walk there; a boss lair's row has a ticked stop short box |
+| Click a room, or a marked exit | Its card: Go here, Add to loop, Centre here; an exit's Go through, Stop short, Show where it leads. A double click on a room is Go here |
+| Wheel or pinch, drag, the zoom buttons | Zoom about the pointer, pan, or ease to Close, Room, Street, Area, Region, Far; Centre follows the character again |
+| loops, beside go | The loops nearest the character: walk once walks it, run hunts round it (untick a stop to pass it by) |
+| `Esc` in the map | Close a card first, then the panel |
+| `F9` | Pause the focused character's loop or Go to and go on with it; with neither, turn the bot off and on where it stands |
+| `F10` | Drop the focused character's loop or Go to: it plays on where it is; with neither, turn the bot off, or on |
+| `Shift+F9`, or Pause all on the top bar | Pause every bot that is running; again puts back exactly the ones it paused (the button reads Resume and how many it holds) |
+| `Alt+K` | Boss fight mode on or off for the focused character's whole party (or the character, out of one) (on a Mac, Option) |
 
 ## Command
 
@@ -604,6 +677,8 @@ in. Back in the realm the controls return as they were.
 
 ## The drawer
 
+Today's page only: on the new page its tabs open over the view ("The panels" above).
+
 The map, the parties, the blessings, the stats, the settings, the accounts and the dev panel
 share one drawer on the right, a third of the window at most; the tiles refit beside it. Its
 tabs are the seven buttons on the bar at the top, `map`, `parties`, `blessings`, `stats`,
@@ -878,7 +953,7 @@ page; the go box, the loops and the walk bar are the same in both (one set of co
 
 ## The parties
 
-The `parties` tab (`Alt+P`) lists every party the brain keeps ([brain.md](brain.md)
+The `parties` tab (`Alt+P`; on the new page a panel over the view) lists every party the brain keeps ([brain.md](brain.md)
 "Parties"). Each box is one party: its leader, picked from a list of the characters, and a
 tick for each follower (five at most). A character already in another party says so beside
 its name; ticking it moves it. Changing a box shows `save` and `undo`; `delete` asks again
@@ -930,7 +1005,7 @@ for any character.
 
 ## The blessings
 
-The `blessings` tab (`Alt+B`) has a box for each character with the lasting spells it knows
+The `blessings` tab (`Alt+B`; on the new page a panel over the view) has a box for each character with the lasting spells it knows
 that it can keep on itself or its party (from its `spells` screen: bless, barkskin, holy
 aura), each with its word and mana. Tick the ones its bot keeps on and `save` (`undo` puts the
 ticks back); `●` marks a spell that is on now. A spell the game lets go on another player
@@ -943,7 +1018,8 @@ character whose spells have not been read yet, or that knows none, says so.
 
 ## The stats
 
-How the focused character's bot is doing, measured by the brain ([brain.md](brain.md)
+On the new page, Stats in the menu opens this as a panel over the view, with the characters at
+its top. How the focused character's bot is doing, measured by the brain ([brain.md](brain.md)
 "Statistics"). On top, the current run in large numbers: exp per hour (exp gained over the
 wall time since Start), kills, deaths, flees, rests and the exp gained; a run lasts from Start
 to Stop or a death, through pauses and brain restarts. Under them, a line of bars is the exp
@@ -1115,7 +1191,8 @@ would also catch the glittering ooze).
 
 The servers and characters of `wayfarer.toml`, and each character's BBS user and password from
 `credentials.toml`, as a form ([gateway.md](gateway.md)), so a new character takes no file
-editing. `Alt+A` or the `accounts` button opens it.
+editing. `Alt+A` or the `accounts` button opens it (on the new page, `Alt+A` or Accounts in the
+menu, over the view).
 
 - **Servers**: id, host, port and logon preset (`mbbsemu`, `silvermere`, or none: log on by
   hand). `+ Server` adds one; a server a character uses can't be deleted (its button says by
@@ -1154,7 +1231,8 @@ The `gear` tab on the bar at the top, the first of the drawer's tabs, or `Alt+E`
 `Option+E`) opens the gear planner over the tiles and the drawer, which stay as they are
 underneath; `Alt+E` again, `Esc` or `[x] Esc` closes it. It is a tab like the others (C-081):
 pressing another tab (or its `Alt` key) closes the planner and shows that panel. It opens on the focused character, and
-the picker in its header switches to another. It is a view of the brain's gear plan
+the picker in its header switches to another. On the new page it opens over the view, from
+`Alt+E` or the menu, as the other panels do ("The panels" above). It is a view of the brain's gear plan
 ([brain.md](brain.md) "Gear plan"): every weapon the character's class and race could ever use,
 and the rest greyed, each scored for a plain attack, a bash and a smash against a monster set.
 Solo play only. It asks (`gear_plan_request`) when it opens and a fifth of a second after each
@@ -1203,7 +1281,8 @@ own reason (no world pack).
 
 ## The dev panel
 
-For development: what the brain sees. It is the drawer's `dev` tab (above).
+For development: what the brain sees. It is the drawer's `dev` tab (above); on the new page a
+panel over the view (`Alt+D`), with the characters at its top.
 
 ![The dev panel on the Events tab, a room_title picked, beside two tiles replaying recorded sessions](images/web-ui-dev-panel.png)
 

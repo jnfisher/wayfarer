@@ -3,6 +3,7 @@
   // from 0 to 100%, dragged or moved with the arrow keys. A mark stops at a line it may not
   // cross where the brain enforces an order (flee < rest below <= rest until), so the order is
   // shown before it is broken; a line that is off is listed as off, not drawn at zero.
+  import { onDestroy, untrack } from "svelte";
   import { current, dragTo, lineOff, markLimits, placeTags, type Ruler } from "../lib/settings";
   import type { SettingRow } from "../proto";
 
@@ -24,6 +25,39 @@
   let bar = $state<HTMLDivElement | undefined>();
   /** The mark being dragged and where it is now. */
   let drag = $state<{ key: string; value: number } | null>(null);
+  /** Values sent and not yet shown back by the brain, per line: a quick second press of an
+   * arrow key steps on from the first instead of sending the same value again. A value is
+   * dropped once the rows show it, or after a while (a refused one never shows). */
+  let pending = $state<Record<string, number>>({});
+  const PENDING_MS = 2000;
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  onDestroy(() => timers.forEach((t) => clearTimeout(t)));
+
+  function send(key: string, value: number) {
+    pending = { ...pending, [key]: value };
+    clearTimeout(timers.get(key));
+    timers.set(
+      key,
+      setTimeout(() => {
+        timers.delete(key);
+        const { [key]: _, ...rest } = pending;
+        pending = rest;
+      }, PENDING_MS),
+    );
+    onset(key, value);
+  }
+
+  // New rows: a pending value they show is no longer pending.
+  $effect(() => {
+    const now = rows;
+    untrack(() => {
+      const keep = Object.entries(pending).filter(([k, v]) => {
+        const row = now.find((r) => r.key === k);
+        return row !== undefined && current(row) !== v;
+      });
+      if (keep.length !== Object.keys(pending).length) pending = Object.fromEntries(keep);
+    });
+  });
 
   const marks = $derived(
     ruler.lines.flatMap((l) => {
@@ -32,7 +66,7 @@
       const v = current(row);
       if (typeof v !== "number") return [];
       const off = lineOff(rows, l.key);
-      const value = drag?.key === l.key ? drag.value : v;
+      const value = drag?.key === l.key ? drag.value : (pending[l.key] ?? v);
       return [{ ...l, row, value, off, limits: markLimits(rows, l.key, layer) }];
     }),
   );
@@ -66,7 +100,7 @@
     const { key, value } = drag;
     drag = null;
     const row = rows.find((r) => r.key === key);
-    if (row && current(row) !== value) onset(key, value);
+    if (row && (pending[key] ?? current(row)) !== value) send(key, value);
   }
 
   function keydown(e: KeyboardEvent, key: string, value: number) {
@@ -79,7 +113,7 @@
     else return;
     e.preventDefault();
     next = Math.max(min, Math.min(max, next));
-    if (next !== value) onset(key, next);
+    if (next !== value) send(key, next);
   }
 
   /** What the mark's tooltip says, its limits among them. */

@@ -209,7 +209,7 @@
   }
   button {
     font: inherit;
-    line-height: 16px;
+    line-height: var(--leading);
     padding: 0 1ch;
     color: var(--text-on-raised);
     background: var(--surface-raised);
@@ -242,7 +242,7 @@
     flex: 1;
     min-width: 10ch;
     font: inherit;
-    line-height: 16px;
+    line-height: var(--leading);
     color: var(--text-strong);
     background: var(--surface-inset);
     border: 1px solid var(--line);

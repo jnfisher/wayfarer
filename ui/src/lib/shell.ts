@@ -200,6 +200,31 @@ export type MenuItem =
   | "map"
   | "old";
 
+/** The panels the new page opens over the view (C-175), one at a time: today's drawer tabs
+ * that have no view of their own, the gear planner and the help. */
+export type OverPanel = "parties" | "blessings" | "gear" | "stats" | "accounts" | "dev" | "help";
+
+export const OVER_PANELS: { panel: OverPanel; title: string; keys: string; character: boolean }[] = [
+  { panel: "parties", title: "Parties", keys: "Alt+P", character: false },
+  { panel: "blessings", title: "Blessings", keys: "Alt+B", character: false },
+  // The planner has a character picker of its own in its header.
+  { panel: "gear", title: "Gear planner", keys: "Alt+E", character: false },
+  { panel: "stats", title: "Stats", keys: "", character: true },
+  { panel: "accounts", title: "Accounts", keys: "Alt+A", character: false },
+  { panel: "dev", title: "Dev", keys: "Alt+D", character: true },
+  { panel: "help", title: "Help", keys: "?", character: false },
+];
+
+/** The panel a menu item opens over the view, if it is one. */
+export function overPanelOf(item: MenuItem): OverPanel | null {
+  return OVER_PANELS.some((p) => p.panel === item) ? (item as OverPanel) : null;
+}
+
+/** A panel's key or menu pick: it opens (in place of any other), and again closes it. */
+export function togglePanel(open: OverPanel | null, panel: OverPanel): OverPanel | null {
+  return open === panel ? null : panel;
+}
+
 /** The menu, in its order, with each item's key (as today's). */
 export const MENU: { item: MenuItem; label: string; keys: string }[] = [
   { item: "map", label: "Map", keys: "Alt+M" },

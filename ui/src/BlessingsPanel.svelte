@@ -145,7 +145,7 @@
   }
   button {
     font: inherit;
-    line-height: 16px;
+    line-height: var(--leading);
     padding: 0 1ch;
     color: var(--text-on-raised);
     background: var(--surface-raised);

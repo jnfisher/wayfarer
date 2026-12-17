@@ -94,6 +94,13 @@
   const answer = $derived(focusedId && settings[focusedId]?.layer === layer ? settings[focusedId] : undefined);
   const rows = $derived(answer?.rows ?? []);
   const file = $derived(answer?.files.find((f) => f.layer === layer));
+  // A reason a change was not sent is about the lines as they were: new rows clear it.
+  $effect(() => {
+    void rows;
+    untrack(() => {
+      if (Object.keys(why).length > 0) why = {};
+    });
+  });
   const setHere = $derived(rows.filter(isOwn).length);
   const counts = $derived(sectionCounts(rows, shownTier, onlySet));
   const bot = $derived(focusedId ? characters?.[focusedId]?.bot : undefined);
