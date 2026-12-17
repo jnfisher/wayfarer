@@ -204,8 +204,8 @@ Quicksilver database, whose messages are the stock ones plus eight.
     stone line come together; lightning and fire each come after a fresh prompt.
   - Mana goes down 5 for each damage line, the start and the stone line 5 between them: the
     start costs nothing of its own. Two lines cost 10, three 15.
-  - Seven casts reached fire, four ended on lightning with the monster's death line next; no
-    line of a link after the death, and no mana for it.
+  - Seven casts reached fire, four ended on lightning with the monster's gold and death line
+    next; no line of a link after the death, and no mana for it.
   - The ice line (720) never came: every monster in the log was dead by the fire line, so the
     fourth link stays as the source has it, unseen live.
   - A failed casting roll prints "You attempt to cast elemental fury, but fail." and costs 2
