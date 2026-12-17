@@ -461,6 +461,16 @@ describe("the card", () => {
     expect(screen.getByText("97/210")).toBeTruthy();
   });
 
+  it("the total exp under the level line, and the rules badge after class and level (C-176)", () => {
+    render(Card, props({ class: "Warrior", level: 36, hp: 381, hp_max: 624, exp: 1230, exp_percent: 45 }));
+    expect(document.querySelector("[data-exp-total]")?.textContent).toBe("1,230 (45%)");
+    expect(document.querySelector(".rules")).toBeNull();
+    cleanup();
+    render(Card, props({ class: "Warrior", level: 36, rule_set: { rules: "1.20", probes: 1, help: [] } }));
+    expect(document.querySelector("[data-exp-total]")?.textContent).toBe("--");
+    expect(document.querySelector(".cls")?.textContent).toBe("Warrior 36 1.20");
+  });
+
   it("an alert takes the card and says what happened", () => {
     const alert = cardAlert({ state: "realm" }, { hp: -2, hp_max: 330, bot: bot({ narration: "Died to the fire giant" }) })!;
     render(Card, props({ hp: -2, hp_max: 330 }, { alert }));

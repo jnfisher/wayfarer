@@ -663,6 +663,15 @@ describe("the pane's header", () => {
     expect(client.setFlee).toHaveBeenCalledWith("a", true);
   });
 
+  it("puts the rules badge after class and level, and the total exp in exp/h's hover (C-176)", () => {
+    const h = header({ class: "Warrior", level: 3, exp: 1230, exp_percent: 45, rule_set: { rules: "1.20", probes: 1, help: [] } });
+    expect(h.container.querySelector(".rules")?.textContent).toBe("1.20");
+    expect(h.container.querySelector(".exp")?.getAttribute("title")).toBe("Exp per hour for this run · total exp 1,230 (45%)");
+    cleanup();
+    const plain = header({ class: "Warrior", level: 3 });
+    expect(plain.container.querySelector(".rules")).toBeNull();
+  });
+
   it("Route… opens the map; Flee when low is locked in Boss", async () => {
     const h = header({ bot: { ...running, boss_mode: true } });
     expect((screen.getByRole("button", { name: "Flee when low" }) as HTMLButtonElement).disabled).toBe(true);
