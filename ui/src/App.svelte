@@ -1,6 +1,20 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Tile from "./Tile.svelte";
+  import Shell from "./shell/Shell.svelte";
+  import TopBar from "./shell/TopBar.svelte";
+  import Roster from "./shell/Roster.svelte";
+  import { applyTheme, choosePage, initialTheme, savePage, type Page } from "./lib/theme";
+  import {
+    addSample,
+    partyExpPerHour,
+    pauseAll,
+    pauseAllLabel,
+    SAMPLE_MS,
+    stillHeld,
+    type ExpHistory,
+    type MenuItem,
+  } from "./lib/shell";
   import { GatewayClient, gatewayUrl, type ConnectionStatus, type TokenStore } from "./lib/gateway";
   import Help from "./Help.svelte";
   import ThemeMenu from "./ThemeMenu.svelte";
@@ -33,6 +47,7 @@
     STATS_PANEL_CODE,
     ZOOM_IN_KEYS,
     BOSS_MODE_CODE,
+    PAUSE_ALL_KEY,
     ZOOM_TILE_CODE,
     ZOOM_OUT_KEYS,
     ZOOM_RESET_KEYS,
@@ -139,6 +154,84 @@
   // The brain's last `blessings` (undefined until the first since the brain attached).
   let blessings = $state.raw<Blessings[] | undefined>(undefined);
   const names = $derived(namesOf(sessions));
+
+  // The page (C-166): today's or the new one, from `?ui=` or the last choice. Both render the
+  // same body through Shell, so switching keeps the tiles and their terminals mounted.
+  let page = $state<Page>(choosePage(location.search, browserStorage() as Storage | undefined));
+  function switchPage(next: Page) {
+    page = next;
+    savePage(next, browserStorage() as Storage | undefined);
+    // The address says the page too, so a reload opens the one chosen.
+    const url = new URL(location.href);
+    url.searchParams.set("ui", next === "new" ? "new" : "old");
+    history.replaceState(history.state, "", url);
+    applyTheme(initialTheme(next));
+  }
+
+  // Pause all (Shift+F9): the bots it paused and holds until pressed again.
+  let pauseHeld = $state<string[]>([]);
+  const characters = $derived(brain.attached ? brain.characters : {});
+  const pauseLabel = $derived(pauseAllLabel(characters, pauseHeld));
+  const pauseDisabled = $derived(
+    stillHeld(characters, pauseHeld).length === 0 &&
+      !sessions.some((s) => characters[s.id]?.bot?.state === "running"),
+  );
+  function pressPauseAll() {
+    if (status !== "open" || !brain.attached) return;
+    const { send, held } = pauseAll(sessions, brain.characters, pauseHeld);
+    for (const [id, action] of send) client.botControl(id, action);
+    pauseHeld = held;
+  }
+
+  // The party's exp per hour on the top bar, and its last hour, sampled every minute.
+  const expRate = $derived(partyExpPerHour(sessions, characters));
+  let expHistory = $state.raw<ExpHistory>([]);
+  let sampledAt = $state(Date.now());
+  $effect(() => {
+    if (page !== "new") return;
+    // Read without tracking: a character's patch must not restart the minute's timer.
+    const sample = () =>
+      untrack(() => {
+        sampledAt = Date.now();
+        expHistory = addSample(expHistory, sampledAt, expRate);
+      });
+    sample();
+    const timer = setInterval(sample, SAMPLE_MS);
+    return () => clearInterval(timer);
+  });
+
+  /** The panel open now, for the menu's tick. */
+  const activeMenu = $derived<MenuItem | null>(gearOpen ? "gear" : devPrefs.open ? devPrefs.panel : null);
+
+  /** A pick from the new page's menu: what today's bar button or key does. */
+  async function openFromMenu(item: MenuItem) {
+    switch (item) {
+      case "old":
+        switchPage("today");
+        return;
+      case "help":
+        toggleHelp();
+        return;
+      case "gear":
+        gearOpen = pressTab(devPrefs, gearOpen, "gear");
+        return;
+      case "monster-rules": {
+        // Today the rules are at the foot of the settings drawer: open it there.
+        gearOpen = false;
+        devPrefs.open = true;
+        devPrefs.panel = "settings";
+        await tick();
+        const rules = document.querySelector<HTMLDetailsElement>(".drawer details.monster-rules");
+        if (rules) {
+          rules.open = true;
+          rules.scrollIntoView?.({ block: "start" });
+        }
+        return;
+      }
+      default:
+        gearOpen = pressTab(devPrefs, gearOpen, item);
+    }
+  }
   // Asked for whenever the connection opens or a brain attaches; changes come by themselves.
   $effect(() => {
     if (status !== "open" || !brain.attached) {
@@ -463,6 +556,11 @@
       gearOpen = false;
       return;
     }
+    if (e.key === PAUSE_ALL_KEY && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      pressPauseAll();
+      return;
+    }
     if ((e.key === PAUSE_KEY || e.key === START_KEY) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       const id = sessions[focused]?.id;
@@ -547,38 +645,67 @@
 
 <svelte:window onkeydowncapture={onkeydown} />
 
-<main>
-  <div class="bar">
-    <span class="title">wayfarer</span>
-    <span class="right">
-      {#if devPrefs.open}
-        <!-- The drawer has no title row: these buttons are its tabs, and this is whose it is. -->
-        <span class="who">═ {sessions[focused]?.name ?? "no character"} ═</span>
-      {/if}
-      <button
-        class="devbtn"
-        class:on={gearOpen}
-        aria-pressed={gearOpen}
-        onclick={() => (gearOpen = pressTab(devPrefs, gearOpen, "gear"))}
-        title="Gear planner (Alt+E)"
-      >
-        gear
-      </button>
-      {#each DRAWER_BUTTONS as b (b.panel)}
-        <button
-          class="devbtn"
-          class:on={!gearOpen && devPrefs.open && devPrefs.panel === b.panel}
-          aria-pressed={!gearOpen && devPrefs.open && devPrefs.panel === b.panel}
-          onclick={() => (gearOpen = pressTab(devPrefs, gearOpen, b.panel))}
-          title={b.title}
-        >
-          {b.panel}
-        </button>
-      {/each}
-      <ThemeMenu />
-      <span class="conn {status}">{status === "open" ? "connected" : status}</span>
-    </span>
-  </div>
+{#snippet roster()}
+  <Roster
+    {sessions}
+    parties={brain.attached ? (parties ?? []) : []}
+    characters={brain.attached ? brain.characters : null}
+    {focused}
+    onfocus={(i) => (minimized.has(sessions[i]?.id) ? restore(i) : (focused = i))}
+  />
+{/snippet}
+
+<Shell side={page === "new" ? roster : undefined}>
+  {#snippet bar()}
+    {#if page === "new"}
+      <TopBar
+        {expRate}
+        history={expHistory}
+        now={sampledAt}
+        {pauseLabel}
+        {pauseDisabled}
+        {status}
+        active={activeMenu}
+        onpauseall={pressPauseAll}
+        onmenu={openFromMenu}
+      />
+    {:else}
+      <div class="bar">
+        <span class="title">wayfarer</span>
+        <span class="right">
+          {#if devPrefs.open}
+            <!-- The drawer has no title row: these buttons are its tabs, and this is whose it is. -->
+            <span class="who">═ {sessions[focused]?.name ?? "no character"} ═</span>
+          {/if}
+          <button
+            class="devbtn"
+            class:on={gearOpen}
+            aria-pressed={gearOpen}
+            onclick={() => (gearOpen = pressTab(devPrefs, gearOpen, "gear"))}
+            title="Gear planner (Alt+E)"
+          >
+            gear
+          </button>
+          {#each DRAWER_BUTTONS as b (b.panel)}
+            <button
+              class="devbtn"
+              class:on={!gearOpen && devPrefs.open && devPrefs.panel === b.panel}
+              aria-pressed={!gearOpen && devPrefs.open && devPrefs.panel === b.panel}
+              onclick={() => (gearOpen = pressTab(devPrefs, gearOpen, b.panel))}
+              title={b.title}
+            >
+              {b.panel}
+            </button>
+          {/each}
+          <ThemeMenu />
+          <button class="devbtn" onclick={() => switchPage("new")} title="Try the new page (?ui=new); its menu has the way back">
+            new look
+          </button>
+          <span class="conn {status}">{status === "open" ? "connected" : status}</span>
+        </span>
+      </div>
+    {/if}
+  {/snippet}
   <div class="body">
     <div
       class="grid"
@@ -774,18 +901,13 @@
       {/each}
     </div>
   {/if}
-</main>
+</Shell>
 
 {#if helpArea}
   <Help area={helpArea} onclose={() => (helpArea = null)} />
 {/if}
 
 <style>
-  main {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-  }
   .bar {
     display: flex;
     justify-content: space-between;

@@ -1,15 +1,16 @@
 <script lang="ts">
   // The theme switcher on the bar (C-165, docs/web-ui.md "Themes"): the four by name, the
   // current one ticked. A pick applies at once and is kept for this browser.
-  import { currentTheme, setTheme, THEMES, type ThemeName } from "./lib/theme";
+  import { currentTheme, onThemeChange, setTheme, THEMES, type ThemeName } from "./lib/theme";
 
   let open = $state(false);
   let current = $state<ThemeName>(currentTheme());
+  // Switching pages with no choice made shows that page's default theme.
+  $effect(() => onThemeChange((name) => (current = name)));
   let root: HTMLElement;
 
   function pick(name: ThemeName) {
     setTheme(name);
-    current = name;
     open = false;
   }
 
