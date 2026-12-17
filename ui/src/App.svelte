@@ -5,6 +5,8 @@
   import TopBar from "./shell/TopBar.svelte";
   import Roster from "./shell/Roster.svelte";
   import Play from "./play/Play.svelte";
+  import Command from "./command/Command.svelte";
+  import { commandGroups, commandOrder, fleeLineOf } from "./lib/command";
   import { Histories } from "./lib/input";
   import {
     loadPanes,
@@ -29,6 +31,7 @@
     type ExpHistory,
     type HeldBot,
     type MenuItem,
+    type View,
   } from "./lib/shell";
   import { GatewayClient, gatewayUrl, type ConnectionStatus, type TokenStore } from "./lib/gateway";
   import Help from "./Help.svelte";
@@ -102,7 +105,7 @@
     pressTab,
     type DrawerPanel,
   } from "./lib/state";
-  import type { Accounts, Blessings, PartyStatus, SessionInfo } from "./proto";
+  import type { Accounts, Blessings, MapRoomCard, PartyStatus, SessionInfo } from "./proto";
 
   let sessions = $state<SessionInfo[]>([]);
   const brain = $state(emptyBrainView());
@@ -249,9 +252,9 @@
     if (!shownPanes.includes(id)) choosePanes(togglePane(shownPanes, id, order));
     focused = i;
   }
-  // On the new page the focus is always a pane on screen; keys mode is the focused pane's only.
+  // On Play the focus is always a pane on screen; keys mode is the focused pane's only, on Play.
   $effect(() => {
-    if (page !== "new") return;
+    if (page !== "new" || view !== "play") return;
     const id = sessions[focused]?.id;
     if (id && !shownPanes.includes(id) && shownPanes.length > 0) {
       const first = sessions.findIndex((s) => s.id === shownPanes[0]);
@@ -259,8 +262,93 @@
     }
   });
   $effect(() => {
-    if (keysId !== null && (page !== "new" || keysId !== sessions[focused]?.id || !shownPanes.includes(keysId)))
+    if (
+      keysId !== null &&
+      (page !== "new" || view !== "play" || keysId !== sessions[focused]?.id || !shownPanes.includes(keysId))
+    )
       keysId = null;
+  });
+
+  // The new page's view (C-170): it opens on Command; Play beside it.
+  let view = $state<View>("command");
+  /** The Command view's cards in order: what Alt+n counts there. */
+  const commandIds = $derived(
+    commandOrder(commandGroups(sessions, brain.attached ? (parties ?? []) : [], characters, names)),
+  );
+  /** Focus a character on the Command view: its card, without changing who Play shows. */
+  function focusCard(id: string | undefined) {
+    const i = sessions.findIndex((s) => s.id === id);
+    if (id && i >= 0) focused = i;
+  }
+  /** A card's double click: Play on that character alone. */
+  function playAlone(id: string) {
+    const i = sessions.findIndex((s) => s.id === id);
+    if (i < 0) return;
+    choosePanes([id]);
+    zoomedIn = false;
+    focused = i;
+    view = "play";
+  }
+  /** Each character's flee line, from its settings, for the cards' "under its flee line". */
+  let fleeLines = $state.raw<Record<string, number>>({});
+  /** The last room card per character, for the room bar's few words (C-163). */
+  let roomCards = $state.raw<Record<string, MapRoomCard>>({});
+  const commandShown = $derived(page === "new" && view === "command" && status === "open" && brain.attached);
+  // The flee lines are asked for once per character while Command shows, after the connection
+  // opens or a brain attaches; a change saved later comes back with its `settings` answer.
+  const fleeAsked = new Set<string>();
+  $effect(() => {
+    if (status !== "open" || !brain.attached) {
+      fleeAsked.clear();
+      return;
+    }
+    if (!commandShown) return;
+    // The settings panel asks for the focused character's own, on the layer it shows.
+    const panel = devPrefs.open && devPrefs.panel === "settings" ? sessions[focused]?.id : undefined;
+    for (const s of sessions) {
+      if (s.id === panel || fleeAsked.has(s.id) || untrack(() => fleeLines[s.id]) !== undefined) continue;
+      if (client.requestSettings(s.id, "character")) fleeAsked.add(s.id);
+    }
+  });
+  // The focused character's room card, asked for once per room it is seen in (a key, so a
+  // patch that leaves the room as it was asks nothing), since the connection opened.
+  const roomAt = $derived.by(() => {
+    const id = sessions[focused]?.id;
+    const at = id ? brain.characters[id]?.position : undefined;
+    return id && at?.map !== undefined && at.room !== undefined ? `${at.map} ${at.room} ${id}` : "";
+  });
+  const roomAsked = new Set<string>();
+  $effect(() => {
+    if (status !== "open" || !brain.attached) roomAsked.clear();
+  });
+  $effect(() => {
+    const key = roomAt;
+    if (!commandShown || !key || roomAsked.has(key)) return;
+    const [map, room, ...rest] = key.split(" ");
+    const id = rest.join(" ");
+    const have = untrack(() => roomCards[id]);
+    if (have && have.map === Number(map) && have.room === Number(room)) return;
+    if (client.requestMapRoom(id, Number(map), Number(room))) roomAsked.add(key);
+  });
+  // The attacks and the log's elements: the focused character's party's stats, asked for when
+  // Command shows, when the focus or a run changes, and every minute.
+  const commandParty = $derived(
+    sessions[focused] ? partySessions(brain.attached ? (parties ?? []) : [], sessions[focused].id).join(",") : "",
+  );
+  const commandRuns = $derived(
+    commandParty
+      .split(",")
+      .map((id) => (id ? (brain.characters[id]?.run?.run_started_at ?? "none") : ""))
+      .join(","),
+  );
+  $effect(() => {
+    const ids = commandParty ? commandParty.split(",") : [];
+    void commandRuns;
+    if (!commandShown || ids.length === 0) return;
+    const ask = () => ids.forEach((id) => client.requestStats(id));
+    ask();
+    const timer = setInterval(ask, STATS_REFRESH_MS);
+    return () => clearInterval(timer);
   });
 
   /** The panel open now, for the menu's tick. */
@@ -353,7 +441,9 @@
     const r = document
       .querySelector(
         page === "new"
-          ? `.panes > .pane[data-session="${sessions[focused]?.id}"]`
+          ? view === "play"
+            ? `.panes > .pane[data-session="${sessions[focused]?.id}"]`
+            : `.frames .card[data-session="${sessions[focused]?.id}"]`
           : `.grid > .tile[data-session="${sessions[focused]?.id}"]`,
       )
       ?.getBoundingClientRect();
@@ -543,6 +633,12 @@
       },
       settings: (settings) => {
         settingsBySession = { ...settingsBySession, [settings.session]: settings };
+        const flee = fleeLineOf(settings.rows);
+        if (flee !== undefined && fleeLines[settings.session] !== flee)
+          fleeLines = { ...fleeLines, [settings.session]: flee };
+      },
+      mapRoom: (card) => {
+        roomCards = { ...roomCards, [card.session]: card };
       },
       found: (found) => {
         foundBySession = { ...foundBySession, [found.session]: found };
@@ -560,7 +656,7 @@
         blessings = list;
       },
       event: (id, e) => {
-        addEvent(dev, id, e);
+        addEvent(dev, id, { ...e, at: Date.now() });
         devChanged();
       },
       brainInfo: (info) => {
@@ -687,6 +783,7 @@
     }
     if (
       page === "new" &&
+      view === "play" &&
       e.ctrlKey &&
       !e.altKey &&
       !e.metaKey &&
@@ -700,11 +797,14 @@
       return;
     }
     if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && FOCUS_TILE_CODE.test(e.code)) {
-      // On the new page Alt+n is the nth pane on screen, as `n:` on the input line is.
-      const id = shownPanes[Number(e.code.slice(5)) - 1];
+      // On the new page Alt+n is the nth pane on screen (Play) or card (Command), as `n:` on the
+      // input line is.
+      const n = Number(e.code.slice(5)) - 1;
+      const id = view === "play" ? shownPanes[n] : commandIds[n];
       if (id) {
         e.preventDefault();
-        focusPane(id);
+        if (view === "play") focusPane(id);
+        else focusCard(id);
       }
       return;
     }
@@ -755,7 +855,7 @@
   </div>
 {/snippet}
 
-<Shell side={page === "new" ? roster : undefined}>
+<Shell side={page === "new" && view === "play" ? roster : undefined}>
   {#snippet bar()}
     {#if page === "new"}
       <TopBar
@@ -766,6 +866,8 @@
         {pauseDisabled}
         {status}
         active={activeMenu}
+        {view}
+        onview={(v) => (view = v)}
         onpauseall={pressPauseAll}
         onmenu={openFromMenu}
       />
@@ -807,7 +909,40 @@
     {/if}
   {/snippet}
   <div class="body">
-    {#if page === "new"}
+    {#if page === "new" && view === "command"}
+      <Command
+        {sessions}
+        characters={brain.attached ? brain.characters : null}
+        parties={brain.attached ? (parties ?? []) : []}
+        {names}
+        focusedId={sessions[focused]?.id}
+        {client}
+        log={dev}
+        tick={devTick}
+        stats={statsBySession}
+        {fleeLines}
+        {roomCards}
+        {histories}
+        {offline}
+        onfocus={focusCard}
+        onplay={playAlone}
+        onmap={(id) => {
+          focusCard(id);
+          gearOpen = false;
+          devPrefs.open = true;
+          devPrefs.panel = "map";
+        }}
+        onroute={(id) => {
+          // As Alt+G: the map on its loops and Go to box.
+          focusCard(id);
+          gearOpen = false;
+          devPrefs.open = true;
+          devPrefs.panel = "map";
+          goAsked += 1;
+        }}
+        onhelp={toggleHelp}
+      />
+    {:else if page === "new"}
       <Play
         {sessions}
         shown={shownPanes}

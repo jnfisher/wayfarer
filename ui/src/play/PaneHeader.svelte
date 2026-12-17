@@ -15,6 +15,7 @@
   import type { PaneView } from "../lib/reader";
   import type { CharacterState, PartyStatus, SessionInfo } from "../proto";
   import PaneMenu from "./PaneMenu.svelte";
+  import PaneControls from "./PaneControls.svelte";
 
   let {
     info,
@@ -95,7 +96,7 @@
   const errandsFree = $derived(errand === undefined);
 
   /** Which menu is open: one at a time. */
-  let open = $state<"party" | "connect" | "more" | null>(null);
+  let open = $state<"party" | "more" | null>(null);
   let planOpen = $state(false);
 
   function toggle(menu: NonNullable<typeof open>, e: MouseEvent) {
@@ -209,80 +210,7 @@
     <button class="btn" aria-label="More" aria-expanded={open === "more"} onclick={(e) => toggle("more", e)}>⋯</button>
   </div>
   <div class="row second">
-    {#if row.kind === "bot"}
-      <div class="seg" role="group" aria-label="What the bot is doing">
-        {#each row.segments as g (g.state)}
-          <span class="segment {g.state}" class:lit={g.lit} class:kept={g.kept}>
-            <button
-              aria-pressed={g.lit}
-              aria-label={g.state === "route" ? "Route" : g.label}
-              title={g.title}
-              onclick={(e) => {
-                e.stopPropagation();
-                send(e.shiftKey ? g.shiftSends : g.sends);
-              }}>{g.state === "boss" ? "☠ " : ""}{g.label}</button
-            >{#if g.drop}<button
-                class="drop"
-                aria-label="Drop the route"
-                title={g.drop.title}
-                onclick={(e) => {
-                  e.stopPropagation();
-                  send(g.drop?.sends ?? []);
-                }}>✕</button
-              >{/if}
-          </span>
-        {/each}
-      </div>
-      <span class="spacer"></span>
-      <button
-        class="switch"
-        class:on={row.combat.on}
-        aria-label="Combat"
-        aria-pressed={row.combat.on}
-        title={row.combat.title}
-        onclick={(e) => {
-          e.stopPropagation();
-          send(row.kind === "bot" ? row.combat.sends : []);
-        }}><span class="knob"></span>Combat</button
-      >
-      <button
-        class="switch"
-        class:on={row.flee.on}
-        class:locked={row.flee.locked}
-        aria-label="Flee when low"
-        aria-pressed={row.flee.on}
-        disabled={row.flee.locked}
-        title={row.flee.title}
-        onclick={(e) => {
-          e.stopPropagation();
-          send(row.kind === "bot" ? row.flee.sends : []);
-        }}><span class="knob"></span><span class="word">Flee when low</span></button
-      >
-    {:else if row.kind === "connection"}
-      <span class="badge {row.badge}" title={row.badge}>{row.badge}</span>
-      {#if row.link}
-        <span class="linkpair"
-          ><button
-            class="btn link {row.link.action}"
-            title={row.link.title}
-            onclick={(e) => {
-              e.stopPropagation();
-              send(row.kind === "connection" ? (row.link?.sends ?? []) : []);
-            }}>{row.link.action === "connect" ? "Connect" : "Log off"}</button
-          >{#if row.recover}<button
-              class="btn link more"
-              aria-label="Connect options"
-              aria-expanded={open === "connect"}
-              title="Other ways to connect: recover a character nearly killed"
-              onclick={(e) => toggle("connect", e)}>▾</button
-            >{/if}</span
-        >
-      {/if}
-      <span class="spacer"></span>
-    {:else}
-      <span class="dim">{row.text}</span>
-      <span class="spacer"></span>
-    {/if}
+    <PaneControls {row} onsend={send} />
   </div>
   <div class="row third">
     <span class="room" title={c?.room_title ?? ""}>{c?.room_title ?? ""}</span>
@@ -319,21 +247,6 @@
           >
         </li>
       {/each}
-    </ul>
-  {/if}
-  {#if open === "connect" && row.kind === "connection" && row.recover}
-    <ul class="menu" role="menu" aria-label="Connect options">
-      <li role="none">
-        <button
-          role="menuitem"
-          title={row.recover.title}
-          onclick={(e) => {
-            e.stopPropagation();
-            open = null;
-            send(row.kind === "connection" ? (row.recover?.sends ?? []) : []);
-          }}>{row.recover.label}</button
-        >
-      </li>
     </ul>
   {/if}
   {#if open === "more"}
@@ -516,36 +429,13 @@
   .chip.none {
     color: var(--text-dim);
   }
-  /* The one control: four segments in a frame, exactly one lit. */
+  /* Terminal or Reader: two segments in a frame, one lit. */
   .seg {
     display: inline-flex;
     flex: none;
     border: var(--border-panel) var(--line);
     border-radius: var(--radius-small);
     overflow: hidden;
-  }
-  .segment {
-    display: inline-flex;
-    align-items: center;
-  }
-  .segment + .segment {
-    border-left: var(--border-panel) var(--line);
-  }
-  .segment button {
-    border: none;
-    color: var(--text-dim);
-    max-width: 26ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .segment button.drop {
-    padding: 1px 6px 1px 0;
-  }
-  .segment.lit {
-    background: var(--surface-hover);
-  }
-  .segment.lit button {
-    color: var(--text-strong);
   }
   .vseg {
     display: inline-flex;
@@ -566,101 +456,6 @@
   .vseg.lit.paused button {
     color: var(--text-dim);
     text-decoration: line-through;
-  }
-  .segment.stay.lit button {
-    color: var(--state-running);
-  }
-  .segment.route.lit button,
-  .segment.route.kept button {
-    color: var(--accent);
-  }
-  .segment.boss.lit {
-    background: var(--state-danger);
-  }
-  .segment.boss.lit button {
-    color: var(--text-on-fill);
-  }
-  .segment.boss.kept button {
-    color: var(--state-danger);
-  }
-  .switch {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border-color: transparent;
-    color: var(--text-dim);
-  }
-  .switch.on {
-    color: var(--text-strong);
-  }
-  .knob {
-    position: relative;
-    width: 22px;
-    height: 12px;
-    border-radius: var(--radius);
-    background: var(--state-off);
-    transition: background 300ms ease;
-  }
-  .knob::after {
-    content: "";
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 8px;
-    height: 8px;
-    border-radius: var(--radius);
-    background: var(--text-strong);
-    transition: left 300ms ease;
-  }
-  .switch.on .knob {
-    background: var(--state-good);
-  }
-  .switch.on .knob::after {
-    left: 12px;
-  }
-  .switch.locked .word {
-    text-decoration: line-through;
-  }
-  .linkpair {
-    display: inline-flex;
-    flex: none;
-  }
-  .badge {
-    font-size: var(--size-small);
-    padding: 0 6px;
-    border-radius: var(--radius-small);
-    color: var(--text-on-fill);
-    background: var(--state-off);
-  }
-  .badge.realm {
-    background: var(--state-good);
-  }
-  .badge.connecting {
-    background: var(--conn-connecting);
-  }
-  .badge.connected {
-    background: var(--conn-connected);
-  }
-  .badge.logon {
-    background: var(--conn-logon);
-  }
-  .badge.menu {
-    background: var(--conn-menu);
-  }
-  .badge.lost {
-    color: var(--text-on-danger);
-    background: var(--state-danger-fill);
-  }
-  .link.connect {
-    color: var(--state-good);
-  }
-  .link.more {
-    margin-left: -6px;
-    padding: 1px 4px;
-  }
-  .dim {
-    color: var(--text-dim);
-    font-size: var(--size-small);
   }
   .room {
     flex: none;

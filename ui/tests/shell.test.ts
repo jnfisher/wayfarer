@@ -253,7 +253,10 @@ describe("the top bar", () => {
   function mount(pauseLabel = "Pause all") {
     const onpauseall = vi.fn();
     const onmenu = vi.fn();
+    const onview = vi.fn();
     render(TopBar, {
+      view: "command",
+      onview,
       expRate: 31_000,
       history: [],
       now: 0,
@@ -264,8 +267,18 @@ describe("the top bar", () => {
       onpauseall,
       onmenu,
     });
-    return { onpauseall, onmenu };
+    return { onpauseall, onmenu, onview };
   }
+
+  it("has Command first, lit, and Play beside it", async () => {
+    const { onview } = mount();
+    const views = within(screen.getByRole("navigation", { name: "Views" })).getAllByRole("button");
+    expect(views.map((b) => b.textContent)).toEqual(["Command", "Play"]);
+    expect(views[0].getAttribute("aria-current")).toBe("page");
+    expect(views[1].getAttribute("aria-current")).toBeNull();
+    await fireEvent.click(views[1]);
+    expect(onview).toHaveBeenCalledWith("play");
+  });
 
   it("shows the party's rate and Pause all", async () => {
     const { onpauseall } = mount("Resume 4");

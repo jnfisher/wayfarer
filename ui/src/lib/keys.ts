@@ -23,7 +23,7 @@ export const KEY_ROWS: KeyRow[] = [
     group: "Input",
     keys: "Ctrl+K, or a pane's Keys button",
     does:
-      "On the new page: keys mode for the focused pane: every key typed goes to its game, and the input line shows what was sent; Ctrl+K again, Keys, or Esc twice goes back to the input line",
+      "On the new page, in Play: keys mode for the focused pane: every key typed goes to its game, and the input line shows what was sent; Ctrl+K again, Keys, or Esc twice goes back to the input line",
   },
   {
     group: "Input",
@@ -36,7 +36,7 @@ export const KEY_ROWS: KeyRow[] = [
     keys: "The keypad with Num Lock off, on the new page's empty input line",
     does: "Walk: 8 north, 2 south, 4 west, 6 east, 7, 9, 1 and 3 the diagonals",
   },
-  { group: "Tiles", keys: "Alt+1 to Alt+6", does: "Focus a tile; on the new page, the pane of that number (on a Mac, Option)" },
+  { group: "Tiles", keys: "Alt+1 to Alt+6", does: "Focus a tile; on the new page, the card (Command) or pane (Play) of that number (on a Mac, Option)" },
   {
     group: "Tiles",
     keys: "Alt+Z",
