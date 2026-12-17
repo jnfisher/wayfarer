@@ -77,6 +77,8 @@ fn took(g: &GameEvent, e: &Event, dmg: i64) -> bool {
     }
 }
 
+// About a second: it reads every one of the fixture's spell and damage-shield lines through a
+// registry built from the whole stock export.
 #[test]
 fn damage_lines() {
     let lines: Vec<Json> =
@@ -401,7 +403,11 @@ fn an_opening_with_slice_and_dice() {
 #[test]
 fn the_chakram_hits() {
     let (e, g) = typed("You hurl your chakram at giant rat, striking them for 9 damage!");
-    assert!(!matches!(g, GameEvent::YouMiss { .. }), "{}", show(&[e]));
+    assert!(
+        !matches!(g, GameEvent::YouMiss { .. }),
+        "{}",
+        show(std::slice::from_ref(&e))
+    );
     assert_eq!(
         g,
         GameEvent::SpellCast {
@@ -427,4 +433,69 @@ fn the_chakram_hits() {
             dodged: false
         }
     );
+}
+
+/// A player's backstab or critical hit on the character is `other_hits` with the player, the
+/// backstab and the critical marked, not a blow by a monster named "Remik surprise": a
+/// monster's text that opens with its name, above `other_hits` since C-158, has the same shape.
+#[test]
+fn a_players_backstab_on_you_is_other_hits() {
+    for (line, crit) in [
+        ("Remik surprise slashes you for 400 damage!", false),
+        (
+            "Remik critically surprise slashes you for 400 damage!",
+            true,
+        ),
+    ] {
+        let (e, g) = typed(line);
+        assert_eq!(
+            e.name,
+            "other_hits",
+            "{line:?}: {}",
+            show(std::slice::from_ref(&e))
+        );
+        assert_eq!(e.text("who"), Some("Remik"), "{line:?}");
+        assert_eq!(e.text("surprise"), Some("surprise"), "{line:?}");
+        assert_eq!(
+            e.text("crit").is_some_and(|c| !c.is_empty()),
+            crit,
+            "{line:?}"
+        );
+        assert_eq!(e.text("verb"), Some("slashes"), "{line:?}");
+        assert_eq!(e.text("target"), Some("you"), "{line:?}");
+        assert_eq!(e.text("dmg"), Some("400"), "{line:?}");
+        assert!(
+            !matches!(g, GameEvent::AttackedBy { .. }),
+            "{line:?}: {g:?}"
+        );
+    }
+    // a critical hit alone too (by a verb no monster's own critical text has: "%s critically
+    // slashes you ..." is the monster Sylk's)
+    let (e, _) = typed("Remik critically smashes you for 40 damage!");
+    assert_eq!(e.name, "other_hits");
+    assert_eq!(e.text("who"), Some("Remik"));
+    assert_eq!(e.text("crit"), Some("critically"));
+}
+
+/// A heal's amount is no damage (C-158): the caster's line is the character's cast, and the
+/// target's text carries an `amount`, not a `dmg`.
+#[test]
+fn a_heal_is_a_cast_with_an_amount() {
+    let (e, g) = typed("You cast minor healing on Aldric, healing 5 damage!");
+    assert_eq!(
+        g,
+        GameEvent::YouCast {
+            spell: "minor healing".into()
+        },
+        "{}",
+        show(&[e])
+    );
+    let (e, _) = typed("Aldric casts healing rain on you, healing 5 damage!");
+    assert_eq!(
+        e.text("amount"),
+        Some("5"),
+        "{}",
+        show(std::slice::from_ref(&e))
+    );
+    assert_eq!(e.text("dmg"), None, "{}", show(std::slice::from_ref(&e)));
 }

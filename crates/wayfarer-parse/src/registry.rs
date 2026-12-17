@@ -242,6 +242,20 @@ const ONE_WORD_VERB: &str = r"(?P<verb>\S+)";
 /// over the shorter one on its words only at the same priority (C-158; the prototype has 55).
 const MON_HITS_YOU_PRIO: i32 = 51;
 
+/// A monster's name read from a hit text on the character that ends with a player's critical
+/// or backstab word ("Remik surprise", "Remik critically"): the line is a player's critical hit
+/// or backstab on the character ("Remik surprise slashes you for 400 damage!"), whose shape a
+/// monster's text that opens with its name has ("%s slashes you for %d damage!"). That text is
+/// above `other_hits` (`MON_HITS_YOU_PRIO`), so it gives the line up to it (C-158). A
+/// monster's own text with the word in it ("%s critically slashes you ...") keeps the word out
+/// of the name, and keeps its line.
+fn marked(mon: &str) -> bool {
+    mon.rsplit(' ')
+        .next()
+        .is_some_and(|w| w == "surprise" || w == "critically")
+        && mon.contains(' ')
+}
+
 /// wayfarer's changes to a static pattern of the prototype's table (C-158).
 ///
 /// `you_miss`: a miss names no amount. A weapon's miss verb of several words ("hurl your
@@ -971,7 +985,9 @@ impl Registry {
                 (None, None) => return None,
             };
             let p = &self.patterns[self.by_rank[r as usize] as usize];
-            if let Some(c) = p.fullmatch(line) {
+            if let Some(c) = p.fullmatch(line)
+                && !(p.name == "mon_hits_you" && c.name("mon").is_some_and(|m| marked(m.as_str())))
+            {
                 return Some((p, c));
             }
         }
