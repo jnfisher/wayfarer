@@ -123,6 +123,15 @@
     if (part === "combat") client.requestCombatDetail(focusedId, window);
     else client.requestStats(focusedId);
   }
+
+  /** Refresh: ask now for what the view otherwise asks every minute, for the focused character. */
+  function refresh() {
+    const id = focusedId;
+    if (!id) return;
+    client.requestStats(id);
+    client.requestCombatDetail(id, window);
+    if (since) client.requestFights(id, false, since);
+  }
 </script>
 
 <div class="combat">
@@ -229,7 +238,7 @@
       </div>
     {/if}
     <div class="two">
-      <Run {run} stats={stats[focusedId]} onreset={() => reset("run")} />
+      <Run {run} stats={stats[focusedId]} onreset={() => reset("run")} onrefresh={refresh} />
       <div class="col">
         {#if party.length > 1}
           <Party {lines} current={focusedId} onpick={onfocus} />

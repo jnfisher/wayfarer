@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bossLine, distanceLine, exitHas, exitTitle, kindLine, trainerLine, wayWord } from "../src/lib/map-cards";
+import { bossLine, distanceLine, exitHas, exitTitle, kindLine, positionText, roomTip, trainerLine, wayWord } from "../src/lib/map-cards";
 import { DEFAULT_PLACE, fitOver, fitPinned, loadMapPlace, MAP_PLACE_KEY, MIN_W, saveMapPlace } from "../src/lib/map-panel";
 import type { MapExitCard, MapRoomCard } from "../src/proto";
 
@@ -47,6 +47,21 @@ describe("the cards' words", () => {
       text: "Kasimir does not have it (level 12)",
       tone: "bad",
     });
+  });
+});
+
+describe("the room numbers (C-176 row #73)", () => {
+  it("names the believed room, with how many it may be while unsure", () => {
+    expect(positionText({ map: 1, room: 2140, candidates: 1 })).toBe("1:2140");
+    expect(positionText({ map: 1, room: 2140, candidates: 3 })).toBe("1:2140 (1 of 3)");
+    expect(positionText({ candidates: 0 })).toBe("unknown");
+    expect(positionText(undefined)).toBe("unknown");
+  });
+
+  it("puts a room's map:room in its tip, after a lair's bosses", () => {
+    expect(roomTip(1, 11, false)).toBe("1:11");
+    expect(roomTip(1, 11, true)).toBe("☠ a boss lair · 1:11");
+    expect(roomTip(1, 11, true, ["fire giant", "ogre"])).toBe("☠ fire giant, ogre · 1:11");
   });
 });
 

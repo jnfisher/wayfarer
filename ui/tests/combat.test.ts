@@ -429,4 +429,31 @@ describe("the view", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Reset combat" }));
     expect(c.resetStats).toHaveBeenCalledWith("elsabet", "combat");
   });
+
+  it("Refresh asks again now for the focused character's run, numbers and fights (C-176 row #105)", async () => {
+    const c = client();
+    const detail: CombatDetailMessage = { type: "combat_detail", session: "elsabet", window: "reset", stats: STATS, hists: [] };
+    render(Combat, {
+      parties: PARTY,
+      names,
+      characters: {},
+      focusedId: "elsabet",
+      client: c as unknown as GatewayClient,
+      details: { "elsabet:reset": detail },
+      fights: {},
+      stats: {},
+      live: true,
+      offline: null,
+      onfocus: () => {},
+    });
+    c.requestStats.mockClear();
+    c.requestCombatDetail.mockClear();
+    c.requestFights.mockClear();
+    // Shown without a run too: there is nothing to reset, but something to ask for.
+    expect(screen.queryByRole("button", { name: "Reset run" })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(c.requestStats.mock.calls).toEqual([["elsabet"]]);
+    expect(c.requestCombatDetail.mock.calls).toEqual([["elsabet", "reset"]]);
+    expect(c.requestFights.mock.calls).toEqual([["elsabet", false, STATS.since]]);
+  });
 });

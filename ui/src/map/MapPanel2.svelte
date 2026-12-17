@@ -15,7 +15,7 @@
   import type { FoundMessage, GoRow } from "../lib/goto";
   import { lockedTitle } from "../lib/parties";
   import { roomCardKey } from "../lib/command";
-  import { capital, exitCardKey, markWords, wayWord } from "../lib/map-cards";
+  import { capital, exitCardKey, markWords, positionText, roomTip, wayWord } from "../lib/map-cards";
   import type { MapMode } from "../lib/map-panel";
   import {
     barredSet,
@@ -427,8 +427,9 @@
     openExit(card.key, dir, null, card.x, card.y);
   }
 
-  // The tip under the pointer: a boss lair's bosses (asked for on the first hover), a marked
-  // exit's kind and where it leads. No names of plain rooms: those are on the card.
+  // The tip under the pointer: a room's map:room, a boss lair's bosses too (asked for on the
+  // first hover), a marked exit's kind and where it leads. No names of rooms: those are on the
+  // card.
   let pointed = $state<{ room: number; mark: ExitMark | null; x: number; y: number } | null>(null);
   function onhover(room: number, mark: ExitMark | null, x: number, y: number) {
     pointed = room >= 0 || mark ? { room, mark, x, y } : null;
@@ -447,12 +448,10 @@
           : wayWord(DIRS[m.dir]);
       return { x, y, text: `${kind}, ${where}${m.barred ? `: ${who} cannot pass` : ""}` };
     }
-    if (i >= 0 && i < sheet.n && sheet.flags[i] & ROOM_BOSS) {
-      const c = roomCards[roomCardKey(session.id, sheet.map[i], sheet.room[i])];
-      const bosses = c?.bosses?.map((b) => b.name) ?? c?.lair?.bosses ?? [];
-      return { x, y, text: `☠ ${bosses.length > 0 ? bosses.join(", ") : "a boss lair"}` };
-    }
-    return null;
+    if (i < 0 || i >= sheet.n) return null;
+    const lair = !!(sheet.flags[i] & ROOM_BOSS);
+    const c = lair ? roomCards[roomCardKey(session.id, sheet.map[i], sheet.room[i])] : undefined;
+    return { x, y, text: roomTip(sheet.map[i], sheet.room[i], lair, c?.bosses?.map((b) => b.name) ?? c?.lair?.bosses) };
   });
 
   let panelEl = $state<HTMLElement>();
@@ -492,6 +491,12 @@
     <span class="title">Map · {who}</span>
     {#if sheet}
       <span class="where">{sheet.name}, level {view.level}</span>
+    {/if}
+    {#if known && missing !== "no places"}
+      <!-- Today's drawing, for an old pack, says it in its own corner. -->
+      <span class="room" class:unsure={(position?.candidates ?? 0) > 1} role="status" aria-label="Believed room" title="Where the brain believes {who} is: map:room"
+        >{positionText(position)}</span
+      >
     {/if}
     <span class="grow"></span>
     {#if away}
@@ -708,6 +713,14 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .room {
+    flex: none;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .room.unsure {
+    color: var(--state-warning);
   }
   .grow {
     flex: 1;
