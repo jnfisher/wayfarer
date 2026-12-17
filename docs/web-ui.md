@@ -134,7 +134,7 @@ but no pause sign, so pause is `[║]`.
 | `Alt+0` | Back to equal shares for columns and rows (on a Mac, `Option`) |
 | `?` on an empty input line, or the `?` button | Open or close this help |
 | `Esc`, `?` again, or a click outside | Close this help |
-| `Alt+M`, or the `map` button | Open the drawer on the map of the focused character's surroundings, or close it (on a Mac, `Option`) |
+| `Alt+M`, or the `map` button | Open the drawer on the map of the focused character's surroundings, or close it (on a Mac, `Option`); on the new page, its own map panel ("The new page's map") |
 | Click a room on the map | Go there: the bot turns on, fights on the way and plays where it arrives; `stop` under the map ends the walk, as `[■]` |
 | `Alt+G`, or the `go` button | Open the go box above the map: type part of the name of a room, a shop, bank or trainer, or a monster (two letters or more) and the list fills as you type (on a Mac, `Option`) |
 | `Up`, `Down`, `Enter` in the go box | Choose a row (the map centres on its room when in view) and walk there; a boss lair's row has a ticked `stop short` box: the walk stops one room before it |
@@ -241,7 +241,8 @@ What is in it so far:
   started again. One such bot you turn off by hand in between looks the same, and is started
   too. It is greyed while no bot runs and it holds none.
 - **The menu** opens every panel today's bar opens, each as it is today in today's drawer on
-  the right or over the tiles: Map, Parties, Blessings, Monster rules (the settings drawer,
+  the right or over the tiles, except the map, which has a panel of its own ("The new
+  page's map" below): Map, Parties, Blessings, Monster rules (the settings drawer,
   opened at the rules), Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme
   switcher; then **Old page**. The keys work as on today's page (`Alt+M`, `Alt+P`, `Alt+B`,
   `Alt+E`, `Alt+S`, `Alt+T`, `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line).
@@ -690,6 +691,75 @@ and works nothing out itself.
 The panel asks the brain for the view when it opens on a character, and again after a
 reconnect or when the brain re-attaches; after that the brain sends a new one whenever the
 believed room or the route changes. The view holds the rooms within 15 steps.
+
+### The new page's map
+
+On the new page (C-171, `docs/plan/11-modern-ui.md` "The map") the map is a panel of the
+focused character's, not a tab of the drawer, and it draws the world on fixed places: every
+room has a place on a sheet, worked out once when the world pack is built (C-162), so the
+picture never rearranges as the character moves. Today's map above stays as it is on today's
+page; the go box, the loops and the walk bar are the same in both (one set of components).
+
+- **Opening**: **Map** on a pane's header, **Map · M** on Command's room bar, **Map** in the
+  menu, or `Alt+M`, which closes it again; `Alt+G` opens it on its go box. It follows the
+  focused character. **Pop over** floats it over the view: drag its header to move it and its
+  lower right corner to size it. **Pin** docks it on the right and the view makes room: drag
+  its left edge to size it. Which, where and how big are kept in the browser
+  (`wayfarer.mapPanel`). **Esc** (the button, or the key in the panel) closes a card first,
+  then the panel.
+- **The sheet** is asked for once (`map_sheet_request`) and kept while the brain's world pack
+  is the same (`brain_info`'s hash); a move changes only the character's marks (its
+  `character`'s `map`), so nothing is fetched or laid out as it walks. A sheet of 15,000 rooms
+  is indexed in a few tens of milliseconds once.
+- **The drawing**: square rooms on an even grid, exits as lines, no names. The character's
+  room is filled in the accent colour (and never smaller than a few pixels, so it shows far
+  out); rooms where monsters spawn are dark red; rooms it has visited since the brain started
+  are a shade lighter; shops, banks and trainers have a blue frame and, close in, their letter
+  (`S`, `B`, `T`; `A` an arena); a **boss lair** is framed red with a **skull**, and hovering
+  it names its bosses. Small triangles in a room's corners are exits up and down. While the
+  brain is not sure where the character is, the rooms it may be in are framed yellow. The walk
+  under way is a green line, the loop drawn (hovered or picked in the list, else the one the
+  bot runs) yellow with its stops numbered, the stop the bot is at in the accent colour and the
+  unticked ones grey.
+- **Exits' marks**, close in: a bar across the line for a door (yellow when locked), a ring
+  for a hidden exit, a diamond for a phrase or room command, a red triangle for a gate (level,
+  class, item, toll, trap); an exit this character cannot pass has a red cross. A one-way exit
+  has an arrow head at the room it leads to. An exit that does not fit the grid is never a
+  line: it is a mark at its room's edge, a ring for one that leads to another sheet (hover it
+  for where), a ring with a dot for one bent within this sheet.
+- **Zoom** with the wheel or a pinch, about the pointer; drag to pan. The buttons step it:
+  `−`, **Close**, **Room**, **Street**, **Area**, **Region**, **Far** (the whole sheet) and `+`,
+  each easing there about the middle. Zooming is continuous: rooms shrink from squares with
+  their marks to filled dots (with more than 6,000 rooms in view they are dots at any size),
+  and far out the level is drawn once to a picture and scaled, with the areas' names over it.
+  The line under the map says the scale, how many rooms were drawn one by one and how long
+  the last frame took. Moving the view by hand stops following the character; **Centre** goes
+  back to it and follows it again.
+- **Levels**: the level shown is drawn; the ones above and below show faintly under it. `▼`
+  and `▲` step through the sheet's levels, and the line says which is shown and, when it is
+  another, which the character is on.
+- **A room's card**, on a click (`map_room_request`): its name and kind, what spawns there,
+  the shop's wares, the bank, or what the trainer trains, a lair's bosses with when each last
+  fell to this character and when it should be up, how far it is or why there is no route,
+  and its exits as chips (a marked one yellow, a barred one struck through; click one for its
+  card). **Go here** walks there; for a boss lair "stop short" is ticked, as in the go box.
+  **Add to loop** puts the room in the loop being made from the one picked in the loops list
+  ("Your own loops" above). **Centre here** centres on it. A double click on a room is Go here.
+- **An exit's card**, on a click on its mark (`map_exit_request`): what it is, what it needs,
+  whether this character has it and how ("has it: on the key ring"), what the bot does there,
+  in the words of the code that walks it. **Go through** walks to the room it leads to;
+  **Stop short** walks to the room it is taken from; **Show where it leads** centres on the far
+  room, or shows its sheet.
+- **Another sheet**: a click on a plain exit's mark that leads to another sheet shows that
+  sheet, centred on the room it leads to (a special one opens its card first, whose **Show**
+  button does it); so does the go box's `◉` on a room of another sheet. **Back to Kasimir** on
+  the header returns to the character's sheet.
+- **Go to, loops, the walk bar**: as on today's map (above): the go box with its recent
+  places, `?` and `◉`; the loops list with walk once, run, the stops' ticks, your own loops;
+  the walk bar with **stop**. "Fight on the way" is not here: it is the pane header's
+  **Combat** switch. A follower's own walks are off, as today.
+- **An old world pack**, built before places: the panel shows today's drawing, and says the
+  pack needs rebuilding (`wayfarer import-world`).
 
 ## The parties
 

@@ -38,6 +38,11 @@
   import ThemeMenu from "./ThemeMenu.svelte";
   import DevPanel from "./DevPanel.svelte";
   import MapPanel from "./MapPanel.svelte";
+  import MapPanel2 from "./map/MapPanel2.svelte";
+  import MapDock from "./map/MapDock.svelte";
+  import { indexSheet, type SheetIndex } from "./lib/sheet";
+  import { exitCardKey } from "./lib/map-cards";
+  import { loadMapPlace, saveMapPlace, type MapPlace } from "./lib/map-panel";
   import BlessingsPanel from "./BlessingsPanel.svelte";
   import PartiesPanel from "./PartiesPanel.svelte";
   import AccountsPanel from "./AccountsPanel.svelte";
@@ -105,7 +110,7 @@
     pressTab,
     type DrawerPanel,
   } from "./lib/state";
-  import type { Accounts, Blessings, MapRoomCard, PartyStatus, SessionInfo } from "./proto";
+  import type { Accounts, Blessings, MapExitCard, MapRoomCard, PartyStatus, SessionInfo } from "./proto";
 
   let sessions = $state<SessionInfo[]>([]);
   const brain = $state(emptyBrainView());
@@ -351,8 +356,47 @@
     return () => clearInterval(timer);
   });
 
+  // The new page's map panel (C-171): open or not, where it sits (kept in the browser), the
+  // sheets it has been sent (kept while the brain's world pack is the same), why a character
+  // has none, and the exit cards.
+  let mapOpen = $state(false);
+  let mapPlace = $state<MapPlace>(loadMapPlace(browserStorage()));
+  let bodyW = $state(0);
+  let bodyH = $state(0);
+  let sheets = $state.raw<Record<number, SheetIndex>>({});
+  let sheetMissing = $state.raw<Record<string, string>>({});
+  let exitCards = $state.raw<Record<string, MapExitCard>>({});
+  /** The sheets asked for and not yet answered: by id, or `own <session>`. */
+  const sheetAsked = new Set<string>();
+  /** The world pack the sheets kept are from. */
+  let sheetPack: string | undefined;
+  const EXIT_CARDS_KEPT = 64;
+  function askSheet(id: string, sheet?: number) {
+    const key = sheet === undefined ? `own ${id}` : String(sheet);
+    if (sheetAsked.has(key)) return;
+    if (client.requestMapSheet(id, sheet)) sheetAsked.add(key);
+  }
+  function askRoomCard(id: string, map: number, room: number) {
+    const key = roomCardKey(id, map, room);
+    if (roomAsked.has(key)) return;
+    if (client.requestMapRoom(id, map, room)) roomAsked.add(key);
+  }
+  function openMap(go = false) {
+    mapOpen = true;
+    if (go) goAsked += 1;
+  }
+  // A world pack built before places: the panel shows today's drawing, which needs its view.
+  $effect(() => {
+    const id = focusedId;
+    if (page !== "new" || !mapOpen || !id || sheetMissing[id] !== "no places" || status !== "open" || !brain.attached) return;
+    if (brain.characters[id]?.position?.room === undefined || mapAsked.has(id)) return;
+    if (client.requestMap(id, MAP_RADIUS)) mapAsked.add(id);
+  });
+
   /** The panel open now, for the menu's tick. */
-  const activeMenu = $derived<MenuItem | null>(gearOpen ? "gear" : devPrefs.open ? devPrefs.panel : null);
+  const activeMenu = $derived<MenuItem | null>(
+    gearOpen ? "gear" : page === "new" && mapOpen ? "map" : devPrefs.open && !(page === "new" && devPrefs.panel === "map") ? devPrefs.panel : null,
+  );
 
   /** A pick from the new page's menu: what today's bar button or key does. */
   async function openFromMenu(item: MenuItem) {
@@ -362,6 +406,10 @@
         return;
       case "help":
         toggleHelp();
+        return;
+      case "map":
+        // The new page's own panel, popped over or pinned (C-171).
+        mapOpen = !mapOpen;
         return;
       case "gear":
         gearOpen = pressTab(devPrefs, gearOpen, "gear");
@@ -589,7 +637,10 @@
       write: (id, text) => sinks.write(id, text),
       reset: (id) => sinks.reset(id),
       connection: (s, detail) => {
-        if (s !== "open") mapAsked.clear();
+        if (s !== "open") {
+          mapAsked.clear();
+          sheetAsked.clear();
+        }
         status = s;
         reason = detail?.reason ?? "";
         retryInMs = detail?.retryInMs ?? 0;
@@ -603,7 +654,10 @@
           addNote(dev, "brain", text, undefined, Date.now());
           devChanged();
         }
-        if (attached !== brain.attached) mapAsked.clear();
+        if (attached !== brain.attached) {
+          mapAsked.clear();
+          sheetAsked.clear();
+        }
         applyBrainState(brain, attached);
       },
       mapView: (view) => {
@@ -641,6 +695,27 @@
         roomAsked.delete(roomCardKey(card.session, card.map, card.room));
         roomCards = keepRoomCard(roomCards, card);
       },
+      mapSheet: (sheet) => {
+        if (sheet.missing) {
+          sheetAsked.delete(`own ${sheet.session}`);
+          sheetMissing = { ...sheetMissing, [sheet.session]: sheet.missing };
+          return;
+        }
+        sheetAsked.delete(String(sheet.sheet));
+        sheetAsked.delete(`own ${sheet.session}`);
+        sheets = { ...sheets, [sheet.sheet]: indexSheet(sheet) };
+        if (sheetMissing[sheet.session]) {
+          const { [sheet.session]: _, ...rest } = sheetMissing;
+          sheetMissing = rest;
+        }
+      },
+      mapExit: (card) => {
+        const key = exitCardKey(card.session, card.map, card.room, card.dir);
+        const { [key]: _, ...rest } = exitCards;
+        const keys = Object.keys(rest);
+        for (const k of keys.slice(0, Math.max(0, keys.length + 1 - EXIT_CARDS_KEPT))) delete rest[k];
+        exitCards = { ...rest, [key]: card };
+      },
       found: (found) => {
         foundBySession = { ...foundBySession, [found.session]: found };
       },
@@ -665,6 +740,16 @@
           addNote(dev, "brain", `brain ${info.build} started ${info.started_at}`, undefined, Date.now());
         }
         dev.info = { build: info.build, started_at: info.started_at, world_pack: info.world_pack };
+        // Sheets are the pack's: another pack, and they are asked for again.
+        const pack = info.world_pack?.hash ?? "";
+        if (pack !== sheetPack) {
+          if (sheetPack !== undefined) {
+            sheets = {};
+            sheetMissing = {};
+            sheetAsked.clear();
+          }
+          sheetPack = pack;
+        }
         devChanged();
       },
       notice: (kind, text, id) => {
@@ -749,9 +834,20 @@
             : e.code === DEV_PANEL_CODE
               ? "dev"
               : null;
+    if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && drawer === "map") {
+      // The new page's map is its own panel (C-171), not the drawer's.
+      e.preventDefault();
+      mapOpen = !mapOpen;
+      return;
+    }
     if (e.altKey && !e.ctrlKey && !e.metaKey && drawer) {
       e.preventDefault();
       gearOpen = pressTab(devPrefs, gearOpen, drawer);
+      return;
+    }
+    if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && e.code === GO_CODE) {
+      e.preventDefault();
+      openMap(true);
       return;
     }
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === GO_CODE) {
@@ -909,7 +1005,7 @@
       </div>
     {/if}
   {/snippet}
-  <div class="body">
+  <div class="body" bind:clientWidth={bodyW} bind:clientHeight={bodyH}>
     {#if page === "new" && view === "command"}
       <Command
         {sessions}
@@ -930,17 +1026,12 @@
         onplay={playAlone}
         onmap={(id) => {
           focusCard(id);
-          gearOpen = false;
-          devPrefs.open = true;
-          devPrefs.panel = "map";
+          openMap();
         }}
         onroute={(id) => {
           // As Alt+G: the map on its loops and Go to box.
           focusCard(id);
-          gearOpen = false;
-          devPrefs.open = true;
-          devPrefs.panel = "map";
-          goAsked += 1;
+          openMap(true);
         }}
         onhelp={toggleHelp}
       />
@@ -972,17 +1063,12 @@
         onalone={() => (zoomedIn = !zoomedIn)}
         onmap={(id) => {
           focusPane(id);
-          gearOpen = false;
-          devPrefs.open = true;
-          devPrefs.panel = "map";
+          openMap();
         }}
         onroute={(id) => {
           // As Alt+G: the map on its loops and Go to box.
           focusPane(id);
-          gearOpen = false;
-          devPrefs.open = true;
-          devPrefs.panel = "map";
-          goAsked += 1;
+          openMap(true);
         }}
         onhelp={toggleHelp}
         onkeys={(id) => {
@@ -1051,7 +1137,54 @@
         {/each}
       </div>
     {/if}
-    {#if devPrefs.open}
+    {#if page === "new" && mapOpen}
+      <MapDock
+        place={mapPlace}
+        viewW={bodyW}
+        viewH={bodyH}
+        onplace={(p) => {
+          mapPlace = p;
+          saveMapPlace(browserStorage(), p);
+        }}
+      >
+        {#snippet children(onheaderdown)}
+          <MapPanel2
+            session={sessions[focused]}
+            character={focusedId ? brain.characters[focusedId] : undefined}
+            attached={brain.attached}
+            mode={mapPlace.mode}
+            onmode={(mode) => {
+              mapPlace = { ...mapPlace, mode };
+              saveMapPlace(browserStorage(), mapPlace);
+            }}
+            onclose={() => (mapOpen = false)}
+            {onheaderdown}
+            {sheets}
+            missing={focusedId ? sheetMissing[focusedId] : undefined}
+            onsheet={askSheet}
+            {roomCards}
+            onroomcard={askRoomCard}
+            {exitCards}
+            onexitcard={(id, map, room, dir) => client.requestMapExit(id, map, room, dir)}
+            onwalk={(id, map, room, stopShort) => client.walkTo(id, map, room, stopShort)}
+            onstop={(id) => client.walkStop(id)}
+            loops={focusedId ? loopsBySession[focusedId] : undefined}
+            onloops={(id, radius, query, limit) => client.requestLoops(id, radius ?? LOOP_RADIUS, query, limit)}
+            onwalkloop={(id, loop) => client.walkLoop(id, loop)}
+            onrunloop={(id, loop, skip) => client.runLoop(id, loop, skip)}
+            onsaveloop={(id, name, base, stops) => client.saveLoop(id, name, base, stops)}
+            ondeleteloop={(id, loop) => client.deleteLoop(id, loop)}
+            found={focusedId ? foundBySession[focusedId] : undefined}
+            onfind={(id, query) => client.find(id, query)}
+            {goAsked}
+            following={followingName(parties ?? [], focusedId, names)}
+            view={focusedId ? mapViews[focusedId] : undefined}
+            onlook={(id, room) => client.requestMap(id, MAP_RADIUS, room)}
+          />
+        {/snippet}
+      </MapDock>
+    {/if}
+    {#if devPrefs.open && !(page === "new" && devPrefs.panel === "map")}
       <!-- A drawer on the right of the tiles, a third of the width at most; the tiles refit. -->
       <aside class="drawer" aria-label="{devPrefs.panel} panel">
         {#if devPrefs.panel === "map"}

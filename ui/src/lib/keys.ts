@@ -57,7 +57,7 @@ export const KEY_ROWS: KeyRow[] = [
   {
     group: "Map",
     keys: "Alt+M, or the map button",
-    does: "Open the drawer on the map of the focused character's surroundings, or close it (on a Mac, Option)",
+    does: "Open the drawer on the map of the focused character's surroundings, or close it (on a Mac, Option); on the new page, its own map panel (\"The new page's map\")",
   },
   { group: "Map", keys: "Click a room on the map", does: "Go there: the bot turns on, fights on the way and plays where it arrives; stop under the map ends the walk, as [■]" },
   {

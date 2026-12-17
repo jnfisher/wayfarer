@@ -17,7 +17,9 @@ import type {
   CombatWindow,
   GearDetailRequest,
   GearPlanRequest,
+  MapExitCard,
   MapRoomCard,
+  MapSheet,
   MonsterRuleKind,
   PartyDef,
   PartyStatus,
@@ -114,6 +116,10 @@ export interface GatewayEvents {
   found?(found: FoundMessage): void;
   /** A room's card (C-163): the Command view's room bar says what kind of room it is. */
   mapRoom?(card: MapRoomCard): void;
+  /** One sheet of the map whole (C-163), for the new map panel (C-171). */
+  mapSheet?(sheet: MapSheet): void;
+  /** A marked exit's card (C-163), for the new map panel. */
+  mapExit?(card: MapExitCard): void;
   /** Every party and how its members stand, for the Parties panel and the tiles' chips. */
   parties?(parties: PartyStatus[]): void;
   /** Each character's lasting spells, ticked and on, for the Blessings panel. */
@@ -352,6 +358,18 @@ export class GatewayClient {
   /** Ask for a room's card (a `map_room` answer, C-163); false when not connected. */
   requestMapRoom(session: string, map: number, room: number): boolean {
     return this.send({ type: "map_room_request", session, map, room });
+  }
+
+  /** Ask for a sheet of the map whole (a `map_sheet` answer, C-163): `sheet` by its id, or the
+   * one the character is believed on. False when not connected. */
+  requestMapSheet(session: string, sheet?: number): boolean {
+    return this.send(sheet === undefined ? { type: "map_sheet_request", session } : { type: "map_sheet_request", session, sheet });
+  }
+
+  /** Ask for an exit's card (a `map_exit` answer, C-163): `dir` is `n` ... `d`, or a room
+   * command's command. False when not connected. */
+  requestMapExit(session: string, map: number, room: number, dir: string): boolean {
+    return this.send({ type: "map_exit_request", session, map, room, dir });
   }
 
   /** Ask for the character's last runs (a `stats` answer); false when not connected. */
@@ -604,6 +622,16 @@ export class GatewayClient {
       case "map_room": {
         const { type: _, ...card } = message;
         this.opts.events.mapRoom?.(card);
+        break;
+      }
+      case "map_sheet": {
+        const { type: _, ...sheet } = message;
+        this.opts.events.mapSheet?.(sheet);
+        break;
+      }
+      case "map_exit": {
+        const { type: _, ...card } = message;
+        this.opts.events.mapExit?.(card);
         break;
       }
       case "accounts":

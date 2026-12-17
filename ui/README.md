@@ -22,6 +22,8 @@ npm test           # vitest
 | `src/lib/theme.ts`, `src/themes/`, `src/app.css`, `src/ThemeMenu.svelte` | Themes (`docs/web-ui.md` "Themes"): the token list, one CSS file per theme, the choice kept and switched, the terminal's and the map's colours read back from the tokens; the switcher on the bar |
 | `src/lib/map.ts` | The map panel's drawing from a `map_view` on a 2D canvas, no Svelte: boxes, exits, the belief, the route; hit-testing, zoom, pan |
 | `src/App.svelte`, `src/Tile.svelte`, `src/MapPanel.svelte`, `src/DevPanel.svelte` | The page and its drawer, one tile, the map (`Alt+M`) and the dev panel (`Alt+D`) |
+| `src/lib/sheet.ts`, `src/lib/sheet-draw.ts` | The new page's map (C-171): a `map_sheet` indexed once; the view (scale, origin, level), what a view shows and at what detail, what is under a point; the drawing on a 2D canvas |
+| `src/map/` | The new page's map panel (`MapPanel2`, its canvas, the room's and the exit's cards, where it sits) and the go box, loops list and walk bar that today's `MapPanel.svelte` shares |
 | `src/SettingsPanel.svelte`, `src/lib/settings.ts` | The settings form (`Alt+T`): the rows grouped, the number checked, the change sent |
 | `public/fonts/` | The VGA web font and the themes' fonts, with their licences |
 | `scripts/fake-bbs.mjs` | A stand-in game server replaying `tests/fixtures/captures/*/raw.bin` |

@@ -315,6 +315,36 @@ describe("handshake", () => {
     expect(seen).toEqual([plan, detail]);
   });
 
+  it("asks for a sheet and an exit's card and hands the answers on without their type (C-171)", () => {
+    const seen: unknown[] = [];
+    const sockets: FakeSocket[] = [];
+    const client = new GatewayClient({
+      url: "ws://gateway.test/ws",
+      socket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+      events: { mapSheet: (m) => seen.push(m), mapExit: (m) => seen.push(m) },
+    });
+    client.connect();
+    sockets[0].open();
+    sockets[0].receive(welcome(session("kasimir", 0)));
+    expect(client.requestMapSheet("kasimir")).toBe(true);
+    expect(client.requestMapSheet("kasimir", 3)).toBe(true);
+    expect(client.requestMapExit("kasimir", 1, 1864, "s")).toBe(true);
+    expect(sockets[0].sent.slice(-3)).toEqual([
+      { type: "map_sheet_request", session: "kasimir" },
+      { type: "map_sheet_request", session: "kasimir", sheet: 3 },
+      { type: "map_exit_request", session: "kasimir", map: 1, room: 1864, dir: "s" },
+    ]);
+    const sheet = { session: "kasimir", sheet: 0, missing: "no places", name: "", min_x: 0, min_y: 0, max_x: 0, max_y: 0, min_level: 0, max_level: 0, rooms: [], exits: [], misfits: [], areas: [] };
+    const exit = { session: "kasimir", map: 1, room: 1864, dir: "s", to: { map: 1, room: 1865 }, kind: "a door", mark: 1, passes: true, does: "Opens it" };
+    sockets[0].receive({ type: "map_sheet", ...sheet });
+    sockets[0].receive({ type: "map_exit", ...exit });
+    expect(seen).toEqual([sheet, exit]);
+  });
+
   it("hands a found to its handler", () => {
     const seen: unknown[] = [];
     const sockets: FakeSocket[] = [];
