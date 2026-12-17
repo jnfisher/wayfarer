@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { inOtherTextField, KEY_ROWS } from "../src/lib/keys";
+import { inOtherTextField, KEY_ROWS, NEW_KEY_ROWS } from "../src/lib/keys";
 
 // xterm needs a real canvas; the help tests only care about the input line.
 vi.mock("@xterm/xterm", () => ({
@@ -45,6 +45,16 @@ describe("docs/web-ui.md", () => {
       .filter((l: string) => l.startsWith("|") && !l.startsWith("| Key") && !l.startsWith("|---"))
       .map((l: string) => l.split(/(?<!\\)\|/).slice(1, -1).map((c: string) => squash(c.replaceAll("`", ""))));
     expect(rows).toEqual(KEY_ROWS.map((r) => [squash(r.keys), squash(r.does)]));
+  });
+
+  it("has the new page's table of keys.ts, in order", () => {
+    const doc = readFileSync(resolve(process.cwd(), "../docs/web-ui.md"), "utf8");
+    const section = doc.split("\n### Keys on the new page\n")[1].split("\n#")[0];
+    const rows = section
+      .split("\n")
+      .filter((l: string) => l.startsWith("|") && !l.startsWith("| Key") && !l.startsWith("|---"))
+      .map((l: string) => l.split(/(?<!\\)\|/).slice(1, -1).map((c: string) => squash(c.replaceAll("`", ""))));
+    expect(rows).toEqual(NEW_KEY_ROWS.map((r) => [squash(r.keys), squash(r.does)]));
   });
 });
 

@@ -147,6 +147,9 @@ export const TOKENS = [
   "--size-text",
   "--size-small",
   "--size-large",
+  // The line height of a panel's text, a length (a sticky row is placed by it): the font's
+  // 16 px cell in Classic, looser elsewhere.
+  "--leading",
   "--radius",
   "--radius-small",
   "--border-panel",

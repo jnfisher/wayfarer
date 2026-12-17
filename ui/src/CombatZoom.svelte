@@ -181,8 +181,8 @@
     color: var(--text);
     background: var(--surface-panel);
     border: var(--border-panel) var(--line);
-    line-height: 16px;
-    font-size: 16px;
+    line-height: var(--leading);
+    font-size: var(--size-text);
     min-height: 0;
   }
   header {
@@ -203,7 +203,7 @@
   button,
   select {
     font: inherit;
-    line-height: 16px;
+    line-height: var(--leading);
     padding: 0 1ch;
     color: var(--text-on-raised);
     background: var(--surface-raised);
@@ -291,8 +291,8 @@
     flex-direction: column;
     justify-content: flex-end;
     min-width: 0;
-    font-size: 12px;
-    line-height: 12px;
+    font-size: var(--size-small);
+    line-height: var(--size-small);
     text-align: center;
   }
   .bar .well {

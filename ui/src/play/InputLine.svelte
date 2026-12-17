@@ -50,8 +50,9 @@
 
   let input: HTMLInputElement | undefined = $state();
 
+  /** Take the keyboard, unless a panel covers the view (it is `inert` under one, C-175). */
   export function focus() {
-    input?.focus();
+    if (input && !input.closest("[inert]")) input.focus();
   }
 
   function onkeydown(e: KeyboardEvent) {

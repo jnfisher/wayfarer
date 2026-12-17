@@ -477,8 +477,8 @@
     color: var(--text);
     background: var(--surface-panel);
     border: var(--border-panel) var(--line);
-    line-height: 16px;
-    font-size: 16px;
+    line-height: var(--leading);
+    font-size: var(--size-text);
     min-height: 0;
   }
   header {
@@ -522,7 +522,7 @@
   select,
   button {
     font: inherit;
-    line-height: 16px;
+    line-height: var(--leading);
   }
   input.num {
     width: 6ch;
@@ -604,7 +604,7 @@
     top: 0;
   }
   .rows thead tr:not(.groups) th {
-    top: 16px;
+    top: var(--leading);
   }
   th.move {
     text-align: center;

@@ -208,6 +208,42 @@ describe("the rulers", () => {
     expect(onset).toHaveBeenCalledWith("health.rest_until_hp", 61);
   });
 
+  it("steps on from a value sent and not yet shown back, and drops it once shown", async () => {
+    const onset = vi.fn();
+    const { rerender } = render(Ruler, { ruler: HP_RULER, rows: rows(), onset });
+    const flee = screen.getByRole("slider", { name: "Flee below" });
+    await fireEvent.keyDown(flee, { key: "ArrowRight" });
+    await fireEvent.keyDown(flee, { key: "ArrowRight" });
+    expect(onset.mock.calls).toEqual([
+      ["health.flee_below_hp", 26],
+      ["health.flee_below_hp", 27],
+    ]);
+    expect(flee.getAttribute("aria-valuenow")).toBe("27");
+    // The brain shows the first: the mark stays on the second, still on its way.
+    await rerender({ ruler: HP_RULER, rows: rows({ "health.flee_below_hp": 26 }), onset });
+    expect(screen.getByRole("slider", { name: "Flee below" }).getAttribute("aria-valuenow")).toBe("27");
+    // And the second: nothing is pending, the rows are the truth again.
+    await rerender({ ruler: HP_RULER, rows: rows({ "health.flee_below_hp": 27 }), onset });
+    await rerender({ ruler: HP_RULER, rows: rows({ "health.flee_below_hp": 20 }), onset });
+    expect(screen.getByRole("slider", { name: "Flee below" }).getAttribute("aria-valuenow")).toBe("20");
+  });
+
+  it("keeps a value on its way to one character off the next one's ruler, and off another layer", async () => {
+    const onset = vi.fn();
+    const { rerender } = render(Ruler, { ruler: HP_RULER, rows: rows(), owner: "a", onset });
+    await fireEvent.keyDown(screen.getByRole("slider", { name: "Flee below" }), { key: "ArrowRight" });
+    expect(screen.getByRole("slider", { name: "Flee below" }).getAttribute("aria-valuenow")).toBe("26");
+    // Bram, with the same flee line: his mark is his own value, and a step goes on from it.
+    await rerender({ ruler: HP_RULER, rows: rows(), owner: "b", onset });
+    const flee = screen.getByRole("slider", { name: "Flee below" });
+    expect(flee.getAttribute("aria-valuenow")).toBe("25");
+    await fireEvent.keyDown(flee, { key: "ArrowRight" });
+    expect(onset.mock.calls.at(-1)).toEqual(["health.flee_below_hp", 26]);
+    // The same for another layer of the same character.
+    await rerender({ ruler: HP_RULER, rows: rows(), owner: "b", layer: "server", onset });
+    expect(screen.getByRole("slider", { name: "Flee below" }).getAttribute("aria-valuenow")).toBe("25");
+  });
+
   it("lists the lines that are off under the bar, with no mark", () => {
     render(Ruler, { ruler: MANA_RULER, rows: rows({ "spells.area": "off" }), onset: () => {} });
     expect(screen.queryByRole("slider", { name: "Rest for mana below" })).toBeNull();
@@ -371,6 +407,11 @@ describe("the view", () => {
     await fireEvent.change(box, { target: { value: "70" } });
     expect(p.onsave).not.toHaveBeenCalled();
     expect(screen.getByText("Flee below must stay under Rest below (60%)")).toBeTruthy();
+    // New rows (another line moved) clear the reason: it was about the lines as they were.
+    await p.rerender({
+      settings: { a: { ...p.settings.a, rows: rows({ "health.rest_below_hp": 80 }, { "health.flee_below_hp": 30 }) } },
+    });
+    expect(screen.queryByText("Flee below must stay under Rest below (60%)")).toBeNull();
   });
 
   it("resets a value the file sets, and shows the source of the others", async () => {

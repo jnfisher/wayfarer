@@ -4,6 +4,8 @@
   import Shell from "./shell/Shell.svelte";
   import TopBar from "./shell/TopBar.svelte";
   import Roster from "./shell/Roster.svelte";
+  import Panel from "./shell/Panel.svelte";
+  import { inertWhile, takeFocus } from "./lib/focus";
   import Play from "./play/Play.svelte";
   import Command from "./command/Command.svelte";
   import Damage from "./damage/Damage.svelte";
@@ -27,12 +29,16 @@
   import { applyTheme, choosePage, initialTheme, savePage, type Page } from "./lib/theme";
   import {
     addSample,
+    OVER_PANELS,
+    overPanelOf,
     partyExpPerHour,
     pauseAll,
     pauseAllLabel,
     SAMPLE_MS,
     stillHeld,
+    togglePanel,
     type ExpHistory,
+    type OverPanel,
     type HeldBot,
     type MenuItem,
     type View,
@@ -66,6 +72,7 @@
     FOCUS_TILE_CODE,
     GEAR_CODE,
     GO_CODE,
+    HELP_KEY,
     KEYS_MODE_CODE,
     inOtherTextField,
     MAP_PANEL_CODE,
@@ -165,6 +172,14 @@
   let planRefusals = $state.raw<Record<string, string>>({});
   // The gear planner (Alt+E): open over the tiles; the brain's last answers per session.
   let gearOpen = $state(false);
+  /** The new page's panel over the view (C-175): Parties, Blessings, the gear planner, Stats,
+   * Accounts, Dev or Help, one at a time; the drawer and `gearOpen` are today's page's. */
+  let overPanel = $state<OverPanel | null>(null);
+  function pressPanel(panel: OverPanel) {
+    overPanel = togglePanel(overPanel, panel);
+  }
+  /** The top bar's menu is open: Esc closes it, and nothing under it with the same key. */
+  let menuOpen = $state(false);
   let gearPlans = $state.raw<Record<string, GearPlanMessage>>({});
   let gearDetails = $state.raw<Record<string, GearDetailMessage>>({});
   let gearRefusals = $state.raw<Record<string, string>>({});
@@ -189,6 +204,8 @@
   let page = $state<Page>(choosePage(location.search, browserStorage() as Storage | undefined));
   function switchPage(next: Page) {
     page = next;
+    // A panel over the new page's view is not opened again by coming back to it.
+    if (next !== "new") overPanel = null;
     savePage(next, browserStorage() as Storage | undefined);
     // The address says the page too, so a reload opens the one chosen.
     const url = new URL(location.href);
@@ -196,6 +213,32 @@
     history.replaceState(history.state, "", url);
     applyTheme(initialTheme(next));
   }
+
+  /** On the new page a panel or the combat zoom covers the view: the view is `inert` under it,
+   * so a click, Tab or a focus change in the view (Alt+n, a chip) cannot take the keyboard. */
+  const underPanel = $derived(page === "new" && (overPanel !== null || combatZoom !== null));
+  // The new page's combat zoom is opened from its Stats panel: it goes when the panel goes.
+  $effect(() => {
+    if (page === "new" && overPanel === null) untrack(() => (combatZoom = null));
+  });
+  // When the panel over the view closes and focus had nowhere to go back to (it was opened from
+  // the menu, whose item is gone), the view's input line takes the keyboard again.
+  let wasUnder = false;
+  $effect(() => {
+    const under = underPanel;
+    if (wasUnder && !under)
+      void tick().then(() => {
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        document.querySelector<HTMLElement>(".body > .view input[aria-label='Input line']")?.focus();
+      });
+    wasUnder = under;
+  });
+
+  /** The gear planner shows: over the view on the new page, over the tiles on today's. */
+  const gearShown = $derived(page === "new" ? overPanel === "gear" : gearOpen);
+  /** The panel showing that asks the brain for things: the new page's, or today's drawer tab. */
+  const panelShown = $derived(page === "new" ? overPanel : devPrefs.open ? devPrefs.panel : null);
 
   // Pause all (Shift+F9): the bots it paused and holds until pressed again, each with whether it
   // had a route (held paused, put back with resume) or not (held off, put back with start).
@@ -273,7 +316,11 @@
   $effect(() => {
     if (
       keysId !== null &&
-      (page !== "new" || view !== "play" || keysId !== sessions[focused]?.id || !shownPanes.includes(keysId))
+      (page !== "new" ||
+        view !== "play" ||
+        overPanel !== null ||
+        keysId !== sessions[focused]?.id ||
+        !shownPanes.includes(keysId))
     )
       keysId = null;
   });
@@ -289,6 +336,7 @@
     if (id) focusCard(id);
     if (section) settingsSection = section;
     gearOpen = false;
+    overPanel = null;
     // Today's settings drawer, if it was left open, gives way to the view.
     if (devPrefs.open && devPrefs.panel === "settings") devPrefs.open = false;
     if (view === "settings" && !id && !section) {
@@ -411,8 +459,14 @@
     if (client.requestMapRoom(id, map, room)) roomAsked.add(key);
   }
   function openMap(go = false) {
+    overPanel = null;
     mapOpen = true;
     if (go) goAsked += 1;
+  }
+  /** Alt+M and the menu's Map: the map, or closed; under a panel it comes to the front. */
+  function toggleMap() {
+    if (overPanel) openMap();
+    else mapOpen = !mapOpen;
   }
   // A world pack built before places: the panel shows today's drawing, which needs its view.
   $effect(() => {
@@ -424,17 +478,25 @@
 
   /** The panel open now, for the menu's tick. */
   const activeMenu = $derived<MenuItem | null>(
-    gearOpen
+    page === "new" && overPanel
+      ? overPanel
+      : gearOpen && page !== "new"
       ? "gear"
       : page === "new" && view === "settings"
         ? settingsSection === "monster_rules"
           ? "monster-rules"
           : "settings"
-        : page === "new" && mapOpen ? "map" : devPrefs.open && !(page === "new" && devPrefs.panel === "map") ? devPrefs.panel : null,
+        : page === "new" ? (mapOpen ? "map" : null) : devPrefs.open ? devPrefs.panel : null,
   );
 
   /** A pick from the new page's menu: what today's bar button or key does. */
   async function openFromMenu(item: MenuItem) {
+    const panel = page === "new" ? overPanelOf(item) : null;
+    if (panel) {
+      // The new page's panels open over the view (C-175); again closes it.
+      pressPanel(panel);
+      return;
+    }
     switch (item) {
       case "old":
         switchPage("today");
@@ -444,7 +506,7 @@
         return;
       case "map":
         // The new page's own panel, popped over or pinned (C-171).
-        mapOpen = !mapOpen;
+        toggleMap();
         return;
       case "gear":
         gearOpen = pressTab(devPrefs, gearOpen, "gear");
@@ -495,7 +557,7 @@
       accounts = undefined;
       return;
     }
-    if (!devPrefs.open || devPrefs.panel !== "accounts") return;
+    if (panelShown !== "accounts") return;
     void sessions.map((s) => s.state).join();
     client.requestAccounts();
   });
@@ -507,7 +569,8 @@
   const focusedId = $derived(sessions[focused]?.id);
   $effect(() => {
     const id = focusedId;
-    if (!devPrefs.open || devPrefs.panel !== "map" || !id || status !== "open" || !brain.attached) return;
+    if (page === "new" || !devPrefs.open || devPrefs.panel !== "map" || !id || status !== "open" || !brain.attached)
+      return;
     if (brain.characters[id]?.position?.room === undefined || mapAsked.has(id)) return;
     if (client.requestMap(id, MAP_RADIUS)) mapAsked.add(id);
   });
@@ -518,7 +581,7 @@
   $effect(() => {
     const id = focusedId;
     void runKey;
-    if (!devPrefs.open || devPrefs.panel !== "stats" || !id || status !== "open" || !brain.attached) return;
+    if (panelShown !== "stats" || !id || status !== "open" || !brain.attached) return;
     client.requestStats(id);
     const timer = setInterval(() => client.requestStats(id), STATS_REFRESH_MS);
     return () => clearInterval(timer);
@@ -526,18 +589,17 @@
 
   /** Open (over the focused tile) or close the help overlay. */
   function toggleHelp() {
+    if (page === "new") {
+      // The new page's help is a panel over the view (C-175).
+      pressPanel("help");
+      return;
+    }
     if (helpArea) {
       helpArea = null;
       return;
     }
     const r = document
-      .querySelector(
-        page === "new"
-          ? view === "play"
-            ? `.panes > .pane[data-session="${sessions[focused]?.id}"]`
-            : `.frames .card[data-session="${sessions[focused]?.id}"]`
-          : `.grid > .tile[data-session="${sessions[focused]?.id}"]`,
-      )
+      .querySelector(`.grid > .tile[data-session="${sessions[focused]?.id}"]`)
       ?.getBoundingClientRect();
     helpArea = r
       ? { left: r.left, top: r.top, width: r.width, height: r.height }
@@ -850,15 +912,35 @@
   function onkeydown(e: KeyboardEvent) {
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === GEAR_CODE) {
       e.preventDefault();
-      gearOpen = pressTab(devPrefs, gearOpen, "gear");
+      if (page === "new") pressPanel("gear");
+      else gearOpen = pressTab(devPrefs, gearOpen, "gear");
       return;
     }
+    if (menuOpen && e.key === "Escape") return; // The top bar's menu closes; nothing else.
     if (combatZoom && e.key === "Escape" && !helpArea) {
       e.preventDefault();
       combatZoom = null;
       return;
     }
-    if (gearOpen && e.key === "Escape" && !helpArea) {
+    if (page === "new" && overPanel && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      // A panel over the view (C-175) closes with Esc, or Help with ? again; in a text box of
+      // its own, Esc leaves the box first, so an edit is not thrown away by one key.
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (inOtherTextField(e.target)) (e.target as HTMLElement).blur();
+        else overPanel = null;
+        return;
+      }
+      if (overPanel === "help" && e.key === HELP_KEY && !inOtherTextField(e.target)) {
+        // Not on to an input line, whose ? would open Help again.
+        e.preventDefault();
+        e.stopPropagation();
+        overPanel = null;
+        return;
+      }
+    }
+    if (page !== "new" && gearOpen && e.key === "Escape" && !helpArea) {
       e.preventDefault();
       gearOpen = false;
       return;
@@ -896,6 +978,7 @@
       // tab is in the menu.
       e.preventDefault();
       gearOpen = false;
+      overPanel = null;
       view = "combat";
       return;
     }
@@ -908,7 +991,13 @@
     if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && drawer === "map") {
       // The new page's map is its own panel (C-171), not the drawer's.
       e.preventDefault();
-      mapOpen = !mapOpen;
+      toggleMap();
+      return;
+    }
+    if (page === "new" && e.altKey && !e.ctrlKey && !e.metaKey && drawer) {
+      // Parties, Blessings, Accounts and Dev open over the view (C-175); again closes.
+      e.preventDefault();
+      pressPanel(drawer as OverPanel);
       return;
     }
     if (e.altKey && !e.ctrlKey && !e.metaKey && drawer) {
@@ -1004,6 +1093,76 @@
 
 <svelte:window onkeydowncapture={onkeydown} />
 
+{#snippet panelBody(panel: string)}
+  <!-- The panels both pages show: in today's drawer, and over the new page's view (C-175). -->
+  {#if panel === "parties"}
+    <PartiesPanel
+      {sessions}
+      {parties}
+      attached={brain.attached}
+      characters={brain.characters}
+      onsave={(party) => client.saveParty(party)}
+      ondelete={(id) => client.deleteParty(id)}
+      onresync={(id) => client.resyncParties(id)}
+      onsend={(ids, text) => ids.forEach((id) => client.sendLine(id, text))}
+      onsysgoto={(id, town) => client.sysGoto(id, town)}
+    />
+  {:else if panel === "blessings"}
+    <BlessingsPanel
+      {sessions}
+      {blessings}
+      attached={brain.attached}
+      onsave={(session, spells, onOthers) => client.saveBlessings(session, spells, onOthers)}
+    />
+  {:else if panel === "accounts"}
+    <AccountsPanel
+      {accounts}
+      {sessions}
+      result={accountsResult}
+      onsave={(list) => client.saveAccounts(list)}
+    />
+  {:else if panel === "stats"}
+    <StatsPanel
+      session={sessions[focused]}
+      character={focusedId ? brain.characters[focusedId] : undefined}
+      stats={focusedId ? statsBySession[focusedId] : undefined}
+      attached={brain.attached}
+      onrefresh={(id) => client.requestStats(id)}
+      onreset={(id, only) => client.resetStats(id, only)}
+      onzoom={(id) => (combatZoom = id)}
+    />
+  {:else if panel === "dev"}
+    <DevPanel
+      session={sessions[focused]}
+      log={dev}
+      tick={devTick}
+      character={focusedId ? brain.characters[focusedId] : undefined}
+      attached={brain.attached}
+      bind:tab={devPrefs.tab}
+      onresync={(id) => client.resync(id)}
+    />
+  {/if}
+{/snippet}
+
+{#snippet gear()}
+  <GearPlanner
+    {sessions}
+    initial={focusedId}
+    characters={brain.characters}
+    attached={brain.attached}
+    plans={gearPlans}
+    details={gearDetails}
+    refusals={gearRefusals}
+    storage={browserStorage()}
+    onplan={(req) => client.requestGearPlan(req)}
+    ondetail={(req) => client.requestGearDetail(req)}
+    onclose={() => {
+      gearOpen = false;
+      if (overPanel === "gear") overPanel = null;
+    }}
+  />
+{/snippet}
+
 {#snippet roster()}
   <div class="roster">
     <Roster
@@ -1035,9 +1194,13 @@
         {status}
         active={activeMenu}
         {view}
-        onview={(v) => (view = v)}
+        onview={(v) => {
+          view = v;
+          overPanel = null;
+        }}
         onpauseall={pressPauseAll}
         onmenu={openFromMenu}
+        bind:open={menuOpen}
       />
     {:else}
       <div class="bar">
@@ -1077,6 +1240,9 @@
     {/if}
   {/snippet}
   <div class="body" bind:clientWidth={bodyW} bind:clientHeight={bodyH}>
+    <!-- The view and the map; `inert` under a panel (`display: contents`, so it lays out as
+         though it were not there). -->
+    <div class="view" use:inertWhile={underPanel}>
     {#if page === "new" && view === "command"}
       <Command
         {sessions}
@@ -1299,7 +1465,8 @@
         {/snippet}
       </MapDock>
     {/if}
-    {#if devPrefs.open && !(page === "new" && devPrefs.panel === "map")}
+    </div>
+    {#if page !== "new" && devPrefs.open}
       <!-- A drawer on the right of the tiles, a third of the width at most; the tiles refit. -->
       <aside class="drawer" aria-label="{devPrefs.panel} panel">
         {#if devPrefs.panel === "map"}
@@ -1325,32 +1492,6 @@
             ondeleteloop={(id, loop) => client.deleteLoop(id, loop)}
             following={followingName(parties ?? [], focusedId, names)}
           />
-        {:else if devPrefs.panel === "parties"}
-          <PartiesPanel
-            {sessions}
-            {parties}
-            attached={brain.attached}
-            characters={brain.characters}
-            onsave={(party) => client.saveParty(party)}
-            ondelete={(id) => client.deleteParty(id)}
-            onresync={(id) => client.resyncParties(id)}
-            onsend={(ids, text) => ids.forEach((id) => client.sendLine(id, text))}
-            onsysgoto={(id, town) => client.sysGoto(id, town)}
-          />
-        {:else if devPrefs.panel === "blessings"}
-          <BlessingsPanel
-            {sessions}
-            {blessings}
-            attached={brain.attached}
-            onsave={(session, spells, onOthers) => client.saveBlessings(session, spells, onOthers)}
-          />
-        {:else if devPrefs.panel === "accounts"}
-          <AccountsPanel
-            {accounts}
-            {sessions}
-            result={accountsResult}
-            onsave={(list) => client.saveAccounts(list)}
-          />
         {:else if devPrefs.panel === "settings"}
           <SettingsPanel
             session={sessions[focused]}
@@ -1369,58 +1510,56 @@
             collectItems={focusedId ? (brain.characters[focusedId]?.bot?.collect_items ?? []) : []}
             oncollect={(id, items) => client.setCollectItems(id, items)}
           />
-        {:else if devPrefs.panel === "stats"}
-          <StatsPanel
-            session={sessions[focused]}
-            character={focusedId ? brain.characters[focusedId] : undefined}
-            stats={focusedId ? statsBySession[focusedId] : undefined}
-            attached={brain.attached}
-            onrefresh={(id) => client.requestStats(id)}
-            onreset={(id, only) => client.resetStats(id, only)}
-            onzoom={(id) => (combatZoom = id)}
-          />
         {:else}
-          <DevPanel
-            session={sessions[focused]}
-            log={dev}
-            tick={devTick}
-            character={focusedId ? brain.characters[focusedId] : undefined}
-            attached={brain.attached}
-            bind:tab={devPrefs.tab}
-            onresync={(id) => client.resync(id)}
-          />
+          {@render panelBody(devPrefs.panel)}
         {/if}
       </aside>
     {/if}
-    {#if combatZoom}
-      <!-- Over the tiles and the drawer, like the gear planner. -->
-      {@const zoomed = combatZoom}
-      <CombatZoom
-        party={partySessions(parties ?? [], zoomed).map((id) => ({
-          id,
-          name: sessions.find((s) => s.id === id)?.name ?? id,
-        }))}
-        initial={zoomed}
-        details={combatDetails}
-        onrequest={(id, window) => client.requestCombatDetail(id, window)}
-        onclose={() => (combatZoom = null)}
-      />
+    {#if page === "new" && overPanel && overPanel !== "gear"}
+      {@const spec = OVER_PANELS.find((p) => p.panel === overPanel)!}
+      <Panel
+        title={spec.title}
+        keys={spec.keys}
+        sessions={spec.character ? sessions : undefined}
+        focusedId={sessions[focused]?.id}
+        onfocus={(id) => (view === "play" ? focusPane(id) : focusCard(id))}
+        onclose={() => (overPanel = null)}
+        covered={combatZoom !== null}
+      >
+        {#if overPanel === "help"}
+          <Help frame="page" />
+        {:else}
+          {@render panelBody(overPanel)}
+        {/if}
+      </Panel>
     {/if}
-    {#if gearOpen}
-      <!-- Over the tiles and the drawer; they stay mounted underneath. -->
-      <GearPlanner
-        {sessions}
-        initial={focusedId}
-        characters={brain.characters}
-        attached={brain.attached}
-        plans={gearPlans}
-        details={gearDetails}
-        refusals={gearRefusals}
-        storage={browserStorage()}
-        onplan={(req) => client.requestGearPlan(req)}
-        ondetail={(req) => client.requestGearDetail(req)}
-        onclose={() => (gearOpen = false)}
-      />
+    {#if combatZoom}
+      <!-- Over the tiles and the drawer, like the gear planner; on the new page over the
+           Stats panel it was opened from. -->
+      {@const zoomed = combatZoom}
+      <div class="layer" class:over={page === "new"}>
+        <CombatZoom
+          party={partySessions(parties ?? [], zoomed).map((id) => ({
+            id,
+            name: sessions.find((s) => s.id === id)?.name ?? id,
+          }))}
+          initial={zoomed}
+          details={combatDetails}
+          onrequest={(id, window) => client.requestCombatDetail(id, window)}
+          onclose={() => (combatZoom = null)}
+        />
+      </div>
+    {/if}
+    {#if gearShown}
+      <!-- Over the tiles and the drawer, or the new page's view; they stay mounted underneath. -->
+      {#if page === "new"}
+        <!-- The new page's panel: focus comes in, as into the others (shell/Panel.svelte). -->
+        <div class="layer over" tabindex="-1" use:takeFocus>
+          {@render gear()}
+        </div>
+      {:else}
+        {@render gear()}
+      {/if}
     {/if}
   </div>
   {#if docked.length > 0 && page !== "new"}
@@ -1437,7 +1576,7 @@
   {/if}
 </Shell>
 
-{#if helpArea}
+{#if helpArea && page !== "new"}
   <Help area={helpArea} onclose={() => (helpArea = null)} />
 {/if}
 
@@ -1480,8 +1619,8 @@
     color: var(--text);
     background: var(--surface-panel);
     border: var(--border-panel) var(--line);
-    line-height: 16px;
-    font-size: 16px;
+    line-height: var(--leading);
+    font-size: var(--size-text);
     border-radius: var(--radius);
   }
   .who {
@@ -1545,6 +1684,21 @@
   }
   .presets button:hover {
     background: var(--surface-hover);
+  }
+  /* The gear planner and the combat zoom fill the body; on the new page they lie over the
+     panes' own layers and a panel, as the panels do (shell/Panel.svelte). */
+  .layer {
+    display: contents;
+  }
+  .layer.over {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 26;
+    outline: none;
+  }
+  .view {
+    display: contents;
   }
   .body {
     flex: 1;
