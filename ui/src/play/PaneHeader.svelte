@@ -1,28 +1,18 @@
 <script lang="ts">
   // A pane's header (C-167, docs/web-ui.md "Play"). First row: who and how they are (the state
   // dot, the name, class and level, the HP and mana bars, exp per hour), the party chip, Map,
-  // Keys and ⋯. Second row: today's bot controls from the functions the tile uses, until the
-  // pane's own controls (C-168). Third row: the room and the narration line.
-  import {
-    RECOVER_TITLE,
-    TOWNS,
-    bossTitle,
-    botButtons,
-    combatTitle,
-    errandItems,
-    fleeTitle,
-    hasRoute,
-    linkButton,
-    narrationLine,
-    sysGotoTitle,
-  } from "../lib/bot";
+  // Keys and ⋯. Second row: the pane's controls (C-168, "The pane's controls"): Off, Stay, the
+  // route or Boss, exactly one lit, and the Combat and Flee when low switches; out of the realm
+  // the connection's badge and Connect. Third row: the room and the narration line.
+  import { paneControls, sendPane, type PaneMenuItem, type PaneSend } from "../lib/bot";
   import type { GatewayClient } from "../lib/gateway";
   import { classBadge } from "../lib/classes";
-  import { chipFor, chipMenu, followerErrands, followingName, leavesFirst, partySessions, type Names } from "../lib/parties";
+  import { chipFor, chipMenu, followingName, leavesFirst, partySessions, type Names } from "../lib/parties";
   import { fraction, paneChipText, showsMana, stateDot } from "../lib/panes";
   import { expPerHour, rate } from "../lib/shell";
   import { planRow, planTotals, type SpellPlan } from "../lib/spells";
-  import type { BotAction, CharacterState, PartyStatus, SessionInfo } from "../proto";
+  import type { CharacterState, PartyStatus, SessionInfo } from "../proto";
+  import PaneMenu from "./PaneMenu.svelte";
 
   let {
     info,
@@ -40,6 +30,7 @@
     onalone,
     onhide,
     onhelp,
+    onroute,
   }: {
     info: SessionInfo;
     /** The pane's place on screen, from 1: what `2:` and Alt+2 name. */
@@ -60,6 +51,8 @@
     /** Take the pane off screen (unticks it in the roster). */
     onhide: () => void;
     onhelp: () => void;
+    /** Route… with no route: open the map on its loops and Go to box. */
+    onroute: () => void;
   } = $props();
 
   const c = $derived(character);
@@ -67,42 +60,56 @@
   const hp = $derived(fraction(c?.hp, c?.hp_max));
   const hpTone = $derived(hp > 0.5 ? "health" : hp > 0.25 ? "warning" : "danger");
   const mana = $derived(fraction(c?.mana, c?.mana_max));
-  const buttons = $derived(botButtons(c?.bot));
-  const route = $derived(hasRoute(c?.bot));
-  const narration = $derived(narrationLine(c?.bot));
-  const link = $derived(linkButton(info.state));
   const errand = $derived(c?.errand ?? undefined);
   const chip = $derived(chipFor(parties, info.id, names));
   const partyMenu = $derived(chipMenu(parties, info.id, names));
   const following = $derived(followingName(parties, info.id, names));
-  const errands = $derived(followerErrands(errandItems(c?.bot, errand, c?.places ?? []), following));
-  const inParty = $derived(parties.some((p) => p.party.leader === info.id || p.party.followers.includes(info.id)));
   const realm = $derived(info.state === "realm");
+  // Every character is offered Sysop goto, as today's tile does: the protocol does not say which
+  // characters are sysops.
+  const row = $derived(
+    paneControls(
+      c?.bot,
+      { session: info.id, sessions: partySessions(parties, info.id), follower: following !== null },
+      { state: info.state, server: info.server, brain: c !== null },
+      true,
+      { errand, places: c?.places ?? [], following, alone },
+    ),
+  );
+  /** Whether Buy spells can run: as the errands can (none under way). */
+  const errandsFree = $derived(errand === undefined);
 
   /** Which menu is open: one at a time. */
-  let open = $state<"party" | "errands" | "connect" | "more" | null>(null);
-  let gotoOpen = $state(false);
+  let open = $state<"party" | "connect" | "more" | null>(null);
   let planOpen = $state(false);
 
   function toggle(menu: NonNullable<typeof open>, e: MouseEvent) {
     e.stopPropagation();
     open = open === menu ? null : menu;
-    gotoOpen = false;
   }
 
-  /** A bot button's word beside its glyph. */
-  function word(action: BotAction): string {
-    switch (action) {
-      case "start":
-        return "Start";
-      case "pause":
-        return route ? "Pause" : "Off";
-      case "resume":
-        return "Resume";
-      case "stop":
-        return "Drop route";
+  function send(sends: PaneSend[]) {
+    sendPane(client, sends, onroute);
+  }
+
+  function pick(item: PaneMenuItem, sends: PaneSend[]) {
+    open = null;
+    switch (item.kind) {
+      case "spell_plan":
+        planOpen = true;
+        client.requestSpellPlan(info.id);
+        return;
+      case "alone":
+        onalone();
+        return;
+      case "minimise":
+        onhide();
+        return;
+      case "help":
+        onhelp();
+        return;
       default:
-        return action;
+        send(sends);
     }
   }
 
@@ -173,94 +180,98 @@
     <button class="btn" aria-label="More" aria-expanded={open === "more"} onclick={(e) => toggle("more", e)}>⋯</button>
   </div>
   <div class="row second">
-    {#if c?.bot && realm}
-      {#each buttons as b (b.action)}
-        <button
-          class="btn bot {b.action}"
-          title={b.title}
-          aria-label="{b.action} the bot"
-          onclick={(e) => {
-            e.stopPropagation();
-            client.botControl(info.id, b.action);
-          }}>{b.label} {word(b.action)}</button
-        >
-      {/each}
-      {@const boss = c.bot.boss_mode ?? false}
-      <button
-        class="btn boss"
-        class:on={boss}
-        aria-label="Boss fight mode"
-        aria-pressed={boss}
-        title={bossTitle(boss, inParty)}
-        onclick={(e) => {
-          e.stopPropagation();
-          // The whole party goes into a boss fight together; Shift+click is this one only.
-          for (const id of e.shiftKey ? [info.id] : partySessions(parties, info.id)) client.setBossMode(id, !boss);
-        }}>☠ Boss</button
-      >
+    {#if row.kind === "bot"}
+      <div class="seg" role="group" aria-label="What the bot is doing">
+        {#each row.segments as g (g.state)}
+          <span class="segment {g.state}" class:lit={g.lit} class:kept={g.kept}>
+            <button
+              aria-pressed={g.lit}
+              aria-label={g.state === "route" ? "Route" : g.label}
+              title={g.title}
+              onclick={(e) => {
+                e.stopPropagation();
+                send(e.shiftKey ? g.shiftSends : g.sends);
+              }}>{g.state === "boss" ? "☠ " : ""}{g.label}</button
+            >{#if g.drop}<button
+                class="drop"
+                aria-label="Drop the route"
+                title={g.drop.title}
+                onclick={(e) => {
+                  e.stopPropagation();
+                  send(g.drop?.sends ?? []);
+                }}>✕</button
+              >{/if}
+          </span>
+        {/each}
+      </div>
       <span class="spacer"></span>
-      {@const combat = !(c.bot.combat_off ?? false)}
       <button
         class="switch"
-        class:on={combat}
+        class:on={row.combat.on}
         aria-label="Combat"
-        aria-pressed={combat}
-        title={combatTitle(combat, !combat && (c.bot.journey?.passive ?? false))}
+        aria-pressed={row.combat.on}
+        title={row.combat.title}
         onclick={(e) => {
           e.stopPropagation();
-          client.setCombat(info.id, !combat);
+          send(row.kind === "bot" ? row.combat.sends : []);
         }}><span class="knob"></span>Combat</button
       >
-      {@const flee = (c.bot.flee_on ?? false) && !boss}
       <button
         class="switch"
-        class:on={flee}
-        aria-label="Fleeing"
-        aria-pressed={flee}
-        disabled={boss}
-        title={fleeTitle(flee, boss)}
+        class:on={row.flee.on}
+        class:locked={row.flee.locked}
+        aria-label="Flee when low"
+        aria-pressed={row.flee.on}
+        disabled={row.flee.locked}
+        title={row.flee.title}
         onclick={(e) => {
           e.stopPropagation();
-          client.setFlee(info.id, !flee);
-        }}><span class="knob"></span>Flee when low</button
+          send(row.kind === "bot" ? row.flee.sends : []);
+        }}><span class="knob"></span><span class="word">Flee when low</span></button
       >
-    {:else}
+    {:else if row.kind === "connection"}
+      <span class="badge {row.badge}" title={row.badge}>{row.badge}</span>
+      {#if row.link}
+        <span class="linkpair"
+          ><button
+            class="btn link {row.link.action}"
+            title={row.link.title}
+            onclick={(e) => {
+              e.stopPropagation();
+              send(row.kind === "connection" ? (row.link?.sends ?? []) : []);
+            }}>{row.link.action === "connect" ? "Connect" : "Log off"}</button
+          >{#if row.recover}<button
+              class="btn link more"
+              aria-label="Connect options"
+              aria-expanded={open === "connect"}
+              title="Other ways to connect: recover a character nearly killed"
+              onclick={(e) => toggle("connect", e)}>▾</button
+            >{/if}</span
+        >
+      {/if}
       <span class="spacer"></span>
-    {/if}
-    {#if c && realm}
-      <button class="btn" aria-label="Errands" aria-expanded={open === "errands"} title="Errands: pick up all, equip all, train, sysop goto…" onclick={(e) => toggle("errands", e)}
-        >Errands ▾</button
-      >
-    {/if}
-    {#if !realm}
-      <span class="badge {info.state}" title={info.state}>{info.state}</span>
-    {/if}
-    {#if link}
-      <button
-        class="btn link {link.action}"
-        title={link.title}
-        onclick={(e) => {
-          e.stopPropagation();
-          client.sessionControl(info.id, link.action);
-        }}>{link.label}</button
-      >{#if link.action === "connect"}<button
-          class="btn link more"
-          aria-label="Connect options"
-          aria-expanded={open === "connect"}
-          title="Other ways to connect: recover a character nearly killed"
-          onclick={(e) => toggle("connect", e)}>▾</button
-        >{/if}
-    {/if}
-    {#if !c}
-      <span class="dim">no brain</span>
+    {:else}
+      <span class="dim">{row.text}</span>
+      <span class="spacer"></span>
     {/if}
   </div>
   <div class="row third">
     <span class="room" title={c?.room_title ?? ""}>{c?.room_title ?? ""}</span>
-    {#if errand}
-      <span class="narration errand" title="An errand: cancel it from Errands">{errand}</span>
-    {:else if narration !== null}
-      <span class="narration {c?.bot?.state}" title={c?.bot?.reason ?? ""}>{narration}</span>
+    {#if row.kind === "bot"}
+      <span class="narration {row.narration.tone}" title={row.narration.title}>{row.narration.text}</span>
+      {#if row.errand}
+        <span class="spacer"></span>
+        <button
+          class="btn cancel"
+          title="Cancel the errand: {row.errand.text}"
+          onclick={(e) => {
+            e.stopPropagation();
+            send(row.kind === "bot" ? (row.errand?.cancel ?? []) : []);
+          }}>Cancel errand</button
+        >
+      {/if}
+    {:else if row.kind === "connection" && c?.bot}
+      <span class="narration off">The bot comes back when the character is back in the realm, with Flee when low off</span>
     {/if}
   </div>
 
@@ -281,106 +292,23 @@
       {/each}
     </ul>
   {/if}
-  {#if open === "connect" && link?.action === "connect"}
+  {#if open === "connect" && row.kind === "connection" && row.recover}
     <ul class="menu" role="menu" aria-label="Connect options">
       <li role="none">
         <button
           role="menuitem"
-          title={RECOVER_TITLE}
+          title={row.recover.title}
           onclick={(e) => {
             e.stopPropagation();
             open = null;
-            client.recoverTo(info.id, "silvermere");
-          }}>Connect and recover in Silvermere</button
+            send(row.kind === "connection" ? (row.recover?.sends ?? []) : []);
+          }}>{row.recover.label}</button
         >
       </li>
-    </ul>
-  {/if}
-  {#if open === "errands"}
-    <ul class="menu" role="menu" aria-label="Errands">
-      {#each errands as item (item.action)}
-        <li role="none">
-          <button
-            role="menuitem"
-            disabled={item.disabled}
-            title={item.title}
-            onclick={(e) => {
-              e.stopPropagation();
-              open = null;
-              if (item.action === "spell_plan") {
-                planOpen = true;
-                client.requestSpellPlan(info.id);
-              } else {
-                client.botControl(info.id, item.action);
-              }
-            }}>{item.label}</button
-          >
-        </li>
-      {/each}
-      <li role="none">
-        <button
-          role="menuitem"
-          aria-expanded={gotoOpen}
-          title={sysGotoTitle(inParty)}
-          onclick={(e) => {
-            e.stopPropagation();
-            gotoOpen = !gotoOpen;
-          }}>{gotoOpen ? "Sysop goto ▾" : "Sysop goto ▸"}</button
-        >
-      </li>
-      {#if gotoOpen}
-        {#each TOWNS as t (t.town)}
-          <li role="none">
-            <button
-              role="menuitem"
-              class="town"
-              title={sysGotoTitle(inParty)}
-              onclick={(e) => {
-                e.stopPropagation();
-                open = null;
-                gotoOpen = false;
-                client.sysGoto(info.id, t.town);
-              }}>{t.label}</button
-            >
-          </li>
-        {/each}
-      {/if}
     </ul>
   {/if}
   {#if open === "more"}
-    <ul class="menu" role="menu" aria-label="More">
-      <li role="none">
-        <button
-          role="menuitem"
-          onclick={(e) => {
-            e.stopPropagation();
-            open = null;
-            onalone();
-          }}><span>{alone ? "Back to every pane" : "Show alone"}</span><kbd>Alt+Z</kbd></button
-        >
-      </li>
-      <li role="none">
-        <button
-          role="menuitem"
-          title="Untick {info.name} in the roster: it keeps playing, and its terminal keeps its scrollback"
-          onclick={(e) => {
-            e.stopPropagation();
-            open = null;
-            onhide();
-          }}><span>Take off screen</span><kbd></kbd></button
-        >
-      </li>
-      <li role="none">
-        <button
-          role="menuitem"
-          onclick={(e) => {
-            e.stopPropagation();
-            open = null;
-            onhelp();
-          }}><span>Help</span><kbd>?</kbd></button
-        >
-      </li>
-    </ul>
+    <PaneMenu items={row.menu} onpick={pick} />
   {/if}
 </header>
 {#if planOpen}
@@ -400,7 +328,7 @@
       <p class="totals">{planTotals(plan)}</p>
       <button
         class="btn buy"
-        disabled={errands[0]?.disabled !== false || !plan.items.some((i) => i.usable)}
+        disabled={!errandsFree || !plan.items.some((i) => i.usable)}
         title="{following ? `${leavesFirst(following)}. ` : ''}Withdraw from the Bank of Godfrey if the cash falls short, walk to the shops, buy what the money covers (the cheapest first) and read the scrolls"
         onclick={() => client.botControl(info.id, "buy_spells")}>Buy spells</button
       >
@@ -559,18 +487,52 @@
   .chip.none {
     color: var(--text-dim);
   }
-  .bot.start,
-  .bot.resume {
+  /* The one control: four segments in a frame, exactly one lit. */
+  .seg {
+    display: inline-flex;
+    flex: none;
+    border: var(--border-panel) var(--line);
+    border-radius: var(--radius-small);
+    overflow: hidden;
+  }
+  .segment {
+    display: inline-flex;
+    align-items: center;
+  }
+  .segment + .segment {
+    border-left: var(--border-panel) var(--line);
+  }
+  .segment button {
+    border: none;
+    color: var(--text-dim);
+    max-width: 26ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .segment button.drop {
+    padding: 1px 6px 1px 0;
+  }
+  .segment.lit {
+    background: var(--surface-hover);
+  }
+  .segment.lit button {
+    color: var(--text-strong);
+  }
+  .segment.stay.lit button {
     color: var(--state-running);
   }
-  .bot.stop {
-    color: var(--state-danger);
+  .segment.route.lit button,
+  .segment.route.kept button {
+    color: var(--accent);
   }
-  .boss.on,
-  .boss.on:hover {
-    color: var(--text-on-fill);
+  .segment.boss.lit {
     background: var(--state-danger);
-    border-color: var(--state-danger);
+  }
+  .segment.boss.lit button {
+    color: var(--text-on-fill);
+  }
+  .segment.boss.kept button {
+    color: var(--state-danger);
   }
   .switch {
     display: inline-flex;
@@ -606,6 +568,13 @@
   }
   .switch.on .knob::after {
     left: 12px;
+  }
+  .switch.locked .word {
+    text-decoration: line-through;
+  }
+  .linkpair {
+    display: inline-flex;
+    flex: none;
   }
   .badge {
     font-size: var(--size-small);
@@ -664,14 +633,23 @@
     content: "● ";
     color: var(--state-running);
   }
+  .narration.off::before {
+    color: var(--state-off);
+  }
   .narration.paused::before {
     color: var(--state-paused);
   }
-  .narration.errand {
+  .narration.route::before {
     color: var(--accent);
+  }
+  .narration.boss::before {
+    color: var(--state-danger);
   }
   .narration.errand::before {
     color: var(--accent);
+  }
+  .btn.cancel {
+    flex: none;
   }
   ul.menu {
     position: absolute;
@@ -694,14 +672,6 @@
     text-align: left;
     border-color: transparent;
     font-size: var(--size-text);
-  }
-  ul.menu button.town {
-    padding-left: 24px;
-  }
-  kbd {
-    font: inherit;
-    font-size: var(--size-small);
-    color: var(--text-dim);
   }
   .plan {
     max-height: 40%;

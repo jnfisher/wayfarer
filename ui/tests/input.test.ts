@@ -229,6 +229,7 @@ describe("the Play view", () => {
       onhide: vi.fn(),
       onalone: vi.fn(),
       onmap: vi.fn(),
+      onroute: vi.fn(),
       onhelp: vi.fn(),
       onkeys: vi.fn(),
     });
