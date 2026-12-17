@@ -7,10 +7,12 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  eventsVersion,
   loadViews,
   pauseText,
   READER_KEY,
   readerPause,
+  RowCache,
   saveViews,
   spansOf,
   toRows,
@@ -18,8 +20,36 @@ import {
   type Row,
 } from "../src/lib/reader";
 import Reader from "../src/play/Reader.svelte";
+import Pane from "../src/play/Pane.svelte";
+import { addEvent, emptyDevLog } from "../src/lib/state";
 import PaneHeader from "../src/play/PaneHeader.svelte";
 import type { CharacterState } from "../src/proto";
+
+// xterm needs a real canvas; the pane's terminal is not under test here.
+vi.mock("@xterm/xterm", () => ({
+  Terminal: class {
+    options: Record<string, unknown> = {};
+    rows = 24;
+    cols = 80;
+    loadAddon() {}
+    open() {}
+    onData() {}
+    focus() {}
+    resize() {}
+    write() {}
+    reset() {}
+    dispose() {}
+  },
+}));
+vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { proposeDimensions() { return { cols: 80, rows: 24 }; } } }));
+vi.mock("@xterm/addon-webgl", () => ({
+  WebglAddon: class {
+    constructor() {
+      throw new Error("no webgl in tests");
+    }
+  },
+}));
+vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 /** The fixture's events, with ids as the dev panel gives them. */
 function stretch(): ReaderEvent[] {
@@ -146,6 +176,61 @@ describe("Reader's rows", () => {
   });
 });
 
+describe("Reader's rows, kept between builds", () => {
+  it("gives the rows a build from scratch gives, a few events at a time", () => {
+    const events = stretch();
+    const here = { players: [{ name: "Thornwyn" }], monsters: [{ name: "giant rat", count: 1, hostile: true }] };
+    const ctx = { here, title: "Arena" };
+    const cache = new RowCache();
+    const list: ReaderEvent[] = [];
+    for (const e of events) {
+      list.push(e);
+      expect(cache.build(list, ctx)).toEqual(toRows(list, ctx));
+    }
+  });
+
+  it("keeps a row it did not change the same object, and gives the same list when nothing changed", () => {
+    const events = stretch();
+    const cache = new RowCache();
+    const list = events.slice(0, 4); // the echo, the title, the first description line
+    const before = cache.build(list, {});
+    const [command, room] = before;
+    expect(room.kind).toBe("room");
+    expect(cache.build(list, {})).toBe(before);
+    // More of the room: the command row is kept, the card is a new object.
+    list.push(...events.slice(4, 12));
+    const after = cache.build(list, {});
+    expect(after[0]).toBe(command);
+    expect(after[1]).not.toBe(room);
+    expect(after[1].kind === "room" && after[1].exits).toEqual(["north", "south"]);
+    const fight = after.slice(2);
+    list.push(...events.slice(12, 14));
+    const more = cache.build(list, {});
+    expect(more.slice(0, after.length)).toEqual(after);
+    after.forEach((r, i) => expect(more[i]).toBe(r));
+    expect(fight.length).toBeGreaterThan(0);
+  });
+
+  it("drops the rows of events the page dropped, and starts again when the list is cleared", () => {
+    const events = stretch();
+    const cache = new RowCache();
+    const list = events.slice();
+    const all = cache.build(list, {});
+    list.splice(0, 10);
+    const trimmed = cache.build(list, {});
+    expect(trimmed[0].key).toBeGreaterThanOrEqual(list[0].id);
+    trimmed.forEach((r) => expect(all).toContain(r));
+    expect(cache.build([], {})).toEqual([]);
+    expect(cache.build(events, {})).toEqual(toRows(events));
+  });
+
+  it("says a session's events changed by its newest id", () => {
+    expect(eventsVersion(undefined)).toBe(0);
+    expect(eventsVersion([])).toBe(0);
+    expect(eventsVersion(stretch())).toBe(stretch().length);
+  });
+});
+
 describe("Reader's pause", () => {
   it("gives way to the terminal at a clear-screen until the next prompt, and in keys mode", () => {
     const events = stretch();
@@ -179,7 +264,7 @@ describe("Reader.svelte", () => {
 
   it("draws the rows under a note that earlier lines are in Terminal, and opens a description", async () => {
     const character = { room_title: "Arena", here: { monsters: [{ name: "giant rat", count: 1, hostile: true }] } } as CharacterState;
-    const { container } = render(Reader, { props: { events: stretch(), tick: 1, character } });
+    const { container } = render(Reader, { props: { events: stretch(), version: 1, character } });
     expect(screen.getByText("Earlier lines are in Terminal")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Arena" })).toBeTruthy();
     expect(container.querySelector(".chip.hostile")?.textContent).toBe("giant rat");
@@ -228,5 +313,65 @@ describe("the switch on the pane's first row", () => {
     expect(onview).toHaveBeenCalledWith("terminal");
     await rerender({ ...props, paused: "Reader paused: full-screen" });
     expect(screen.getByRole("button", { name: "Reader" }).getAttribute("title")).toBe("Reader paused: full-screen");
+  });
+});
+
+describe("Reader in a pane", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("is not built again when the tick is for another character's events", async () => {
+    Object.defineProperty(document, "fonts", { value: { load: () => Promise.resolve([]) }, configurable: true });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const build = vi.spyOn(RowCache.prototype, "build");
+    const log = emptyDevLog();
+    const [first, ...rest] = stretch();
+    const add = (session: string, e: ReaderEvent) => {
+      const { id: _, ...wire } = e;
+      addEvent(log, session, wire);
+    };
+    add("a", first);
+    const props = {
+      info: { id: "a", name: "Asa", server: "local", state: "realm", last_seq: 0 } as const,
+      number: 1,
+      focused: false,
+      zoom: 1,
+      full: false,
+      offline: null,
+      client: { requestSpellPlan: () => {} } as never,
+      sinks: { attach: () => () => {} } as never,
+      character: null,
+      parties: [],
+      names: {},
+      keys: false,
+      alone: false,
+      view: "reader" as const,
+      onview: vi.fn(),
+      log,
+      tick: 1,
+      onfocus: vi.fn(),
+      oninput: vi.fn(),
+      onkeys: vi.fn(),
+      onkey: vi.fn(),
+      onmap: vi.fn(),
+      onalone: vi.fn(),
+      onhide: vi.fn(),
+      onhelp: vi.fn(),
+      onroute: vi.fn(),
+    };
+    const { rerender } = render(Pane, props);
+    expect(screen.getByTestId("reader")).toBeTruthy();
+    const calls = build.mock.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    // Another character's events change: the tick moves, this pane's list does not.
+    add("b", rest[0]);
+    await rerender({ tick: 2 });
+    expect(build.mock.calls.length).toBe(calls);
+    // Its own do: built again.
+    add("a", rest[0]);
+    await rerender({ tick: 3 });
+    expect(build.mock.calls.length).toBe(calls + 1);
   });
 });

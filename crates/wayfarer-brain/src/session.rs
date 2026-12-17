@@ -5657,12 +5657,17 @@ pub(crate) fn event_message(session: &str, ev: &Event) -> ToGateway {
     }
 }
 
-/// An event's colours at UTF-16 offsets into its line, as the page counts (C-169).
+/// An event's colours at UTF-16 offsets into its line, as the page counts (C-169). An offset
+/// past the line's end is its end, and one inside a character is that character's start.
 fn utf16_colours(line: &str, colours: &[(usize, String)]) -> Vec<(u32, String)> {
     colours
         .iter()
         .map(|(at, params)| {
-            let at = line.get(..*at).map_or(0, |s| s.encode_utf16().count());
+            let at: usize = line
+                .char_indices()
+                .take_while(|(i, c)| i + c.len_utf8() <= *at)
+                .map(|(_, c)| c.len_utf16())
+                .sum();
             (u32::try_from(at).unwrap_or(u32::MAX), params.clone())
         })
         .collect()
@@ -5716,6 +5721,110 @@ mod tests {
         assert!(visible("\x1b[1;32mYou"));
     }
 
+    /// Makes `ui/tests/fixtures/reader/events.json` from `stretch.txt` beside it (C-169): the
+    /// text fed to the parser with the stock world's registry, one chunk a `<SEND cmd>`, and
+    /// each event as the brain sends it (`screen` events between, by line), without the
+    /// session, one a line. Run on purpose:
+    /// `cargo test -p wayfarer-brain --lib -- --ignored reader_fixture`.
+    #[test]
+    #[ignore = "writes ui/tests/fixtures/reader/events.json; run on purpose to regenerate"]
+    fn reader_fixture() {
+        use serde_json::Value;
+        use std::sync::Arc;
+        use wayfarer_parse::{GameTexts, Parser, Registry};
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = root.join("ui/tests/fixtures/reader");
+        let texts = GameTexts::from_export(root.join("tests/fixtures/world")).unwrap();
+        let mut parser = Parser::new(Arc::new(Registry::new(&texts)));
+        let stretch = std::fs::read_to_string(dir.join("stretch.txt")).unwrap();
+        let stretch = stretch.replace("\\e", "\x1b").replace('\n', "\r\n");
+
+        let mut out = Vec::new();
+        let mut rest = stretch.as_str();
+        for seq in 0.. {
+            let (chunk, sent) = match rest.split_once("<SEND ") {
+                Some((chunk, after)) => {
+                    let (cmd, after) = after.split_once('>').unwrap();
+                    rest = after;
+                    (chunk, Some(cmd))
+                }
+                None => (rest, None),
+            };
+            let mut events = parser.feed_at(seq, chunk);
+            if sent.is_none() {
+                events.extend(parser.finish());
+            }
+            let mut screens = parser.take_screens().into_iter().peekable();
+            for ev in &events {
+                while let Some((n, what)) = screens.next_if(|(n, _)| *n <= ev.line_no) {
+                    out.push(screen_message("", seq, n, what));
+                }
+                out.push(event_message("", ev));
+            }
+            out.extend(screens.map(|(n, what)| screen_message("", seq, n, what)));
+            match sent {
+                Some(cmd) => parser.sent(cmd),
+                None => break,
+            }
+        }
+
+        // One event a line, as Python's json.dumps spaces it.
+        let lines: Vec<String> = out
+            .iter()
+            .map(|m| {
+                let ToGateway::Event {
+                    seq,
+                    line_no,
+                    name,
+                    cat,
+                    fields,
+                    line,
+                    colours,
+                    ..
+                } = m
+                else {
+                    unreachable!()
+                };
+                let mut s = format!(
+                    "{{\"seq\": {seq}, \"line_no\": {line_no}, \"name\": {}, \"cat\": {}, \"fields\": {}, \"line\": {}",
+                    Value::from(name.as_str()),
+                    Value::from(cat.as_str()),
+                    spaced(&Value::Object(fields.clone())),
+                    Value::from(line.as_str()),
+                );
+                if !colours.is_empty() {
+                    s += &format!(", \"colours\": {}", spaced(&serde_json::json!(colours)));
+                }
+                s + "}"
+            })
+            .collect();
+        std::fs::write(
+            dir.join("events.json"),
+            format!("[\n{}\n]\n", lines.join(",\n")),
+        )
+        .unwrap();
+    }
+
+    /// JSON with `", "` and `": "` between.
+    fn spaced(v: &serde_json::Value) -> String {
+        use serde_json::Value;
+        match v {
+            Value::Object(o) => {
+                let items: Vec<String> = o
+                    .iter()
+                    .map(|(k, v)| format!("{}: {}", Value::from(k.as_str()), spaced(v)))
+                    .collect();
+                format!("{{{}}}", items.join(", "))
+            }
+            Value::Array(a) => {
+                let items: Vec<String> = a.iter().map(spaced).collect();
+                format!("[{}]", items.join(", "))
+            }
+            other => other.to_string(),
+        }
+    }
+
     /// C-169: the page counts in UTF-16 units; the parser in bytes.
     #[test]
     fn colours_go_out_at_utf16_offsets() {
@@ -5724,6 +5833,24 @@ mod tests {
         assert_eq!(
             utf16_colours(line, &[(0, "1;36".into()), (at, "0;37".into())]),
             [(0, "1;36".to_owned()), (3, "0;37".to_owned())]
+        );
+        // A character outside the BMP is two units; an offset inside a character is its
+        // start, and one past the end is the end, not the start.
+        let line = "a🗡b";
+        assert_eq!(
+            utf16_colours(
+                line,
+                &[
+                    (line.find('b').unwrap(), "1;31".into()),
+                    (2, "0;32".into()),
+                    (99, "0;37".into()),
+                ]
+            ),
+            [
+                (3, "1;31".to_owned()),
+                (1, "0;32".to_owned()),
+                (4, "0;37".to_owned()),
+            ]
         );
     }
 }

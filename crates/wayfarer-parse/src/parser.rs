@@ -65,6 +65,8 @@ pub struct Parser {
     early: Option<Early>,
     /// Full-screen sequences seen and not yet taken, by the line they are in (C-169).
     screens: Vec<(u64, &'static str)>,
+    /// The line the last full-screen sequence was told in: one a line.
+    screen_line: Option<u64>,
 }
 
 impl std::fmt::Debug for Parser {
@@ -380,6 +382,7 @@ impl Parser {
             next_seq: 0,
             early: None,
             screens: Vec::new(),
+            screen_line: None,
         }
     }
 
@@ -432,7 +435,12 @@ impl Parser {
     }
 
     /// Kept for [`Parser::take_screens`]; a caller that never takes them keeps the last few.
+    /// A line is told once, however many sequences it holds or chunks it spans.
     fn push_screen(&mut self, line_no: u64, what: &'static str) {
+        if self.screen_line == Some(line_no) {
+            return;
+        }
+        self.screen_line = Some(line_no);
         if self.screens.len() >= MAX_SCREENS {
             self.screens.remove(0);
         }

@@ -241,4 +241,9 @@ fn full_screen_sequences_are_told_by_line() {
     // Erasing to the end of the screen, or the line, is not a full screen.
     p.feed("\x1b[J\x1b[Kplain\r\n");
     assert!(p.take_screens().is_empty());
+    // A menu redrawing in a line not ended, over several chunks: told once.
+    p.feed("\x1b[2J\x1b[1;1HMenu");
+    p.feed("\x1b[3;1HChoice");
+    p.feed("\x1b[5;1H: \r\n");
+    assert_eq!(p.take_screens(), [(5, "clear")]);
 }

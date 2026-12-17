@@ -325,32 +325,127 @@ export interface ReaderContext {
 
 /** The rows for `events`, in order. */
 export function toRows(events: readonly ReaderEvent[], ctx: ReaderContext = {}): Row[] {
-  const players = new Set([...(ctx.players ?? [])].map((p) => p.toLowerCase()));
-  for (const p of ctx.here?.players ?? []) players.add(p.name.toLowerCase());
-  const rows: Row[] = [];
-  const pen: Pen = { fg: null, bold: false };
-  /** The room card being filled: open from its title until its exits. */
-  let room: Extract<Row, { kind: "room" }> | null = null;
-  let lastRoom: Extract<Row, { kind: "room" }> | null = null;
-  let roomNames: string[] = [];
+  return new RowCache().build(events, ctx);
+}
 
-  for (const e of events) {
+type RoomRow = Extract<Row, { kind: "room" }>;
+
+/**
+ * Reader's rows, kept between redraws: a build reads only the events that came since the last,
+ * and every row it did not change is the same object as before, so a keyed `{#each}` touches
+ * only the new rows and the room card still filling. Events the page dropped from the front
+ * take their rows with them; a list that is not the last one grown (cleared, replaced) is read
+ * afresh. A blow's taker is decided as its event is read, with the players known then.
+ */
+export class RowCache {
+  private rows: Row[] = [];
+  /** The id of the last event read; 0 before any. */
+  private lastId = 0;
+  private pen: Pen = { fg: null, bold: false };
+  /** The room card being filled, open from its title until its exits, by key. */
+  private room: number | null = null;
+  /** The newest room card and the names its line gave. */
+  private lastRoom: number | null = null;
+  private roomNames: string[] = [];
+  /** The newest card as the brain's room draws it, kept while nothing it is drawn from changes. */
+  private live: { from: RoomRow; here: RoomHere; row: RoomRow } | null = null;
+  private out: Row[] = [];
+
+  build(events: readonly ReaderEvent[], ctx: ReaderContext = {}): Row[] {
+    const players = new Set([...(ctx.players ?? [])].map((p) => p.toLowerCase()));
+    for (const p of ctx.here?.players ?? []) players.add(p.name.toLowerCase());
+
+    const newest = events.length ? events[events.length - 1].id : 0;
+    // Ids only grow: an older newest is a list cleared or replaced.
+    if (newest < this.lastId) this.reset();
+    // Rows whose events the page dropped go.
+    const first = events.length ? events[0].id : Infinity;
+    let drop = 0;
+    while (drop < this.rows.length && this.rows[drop].key < first) drop++;
+    if (drop) {
+      this.rows = this.rows.slice(drop);
+      if (this.room !== null && this.room < first) this.room = null;
+      if (this.lastRoom !== null && this.lastRoom < first) this.lastRoom = null;
+    }
+    // The events since the last build.
+    let from = events.length;
+    while (from > 0 && events[from - 1].id > this.lastId) from--;
+    if (from < events.length || drop) {
+      if (from < events.length) this.rows = this.rows.slice();
+      for (let i = from; i < events.length; i++) this.read(events[i], players);
+      this.lastId = newest;
+    }
+
+    // The newest room is where the character is: who is here from the brain, hostile marked.
+    const last = this.lastRoom === null ? undefined : this.find(this.lastRoom);
+    let live: RoomRow | null = null;
+    if (last && ctx.here && ctx.title === last.title) {
+      if (this.live?.from === last && this.live.here === ctx.here) live = this.live.row;
+      else {
+        live = { ...last, here: hereChips(this.roomNames, ctx.here), live: true };
+        this.live = { from: last, here: ctx.here, row: live };
+      }
+    } else this.live = null;
+
+    const before = this.out;
+    const out = live && last ? this.rows.map((r) => (r === last ? live : r)) : this.rows;
+    // The same rows give the same list, so nothing downstream redraws.
+    if (out.length === before.length && out.every((r, i) => r === before[i])) return before;
+    this.out = out;
+    return out;
+  }
+
+  private reset(): void {
+    this.rows = [];
+    this.lastId = 0;
+    this.pen = { fg: null, bold: false };
+    this.room = null;
+    this.lastRoom = null;
+    this.roomNames = [];
+    this.live = null;
+    this.out = [];
+  }
+
+  /** The row with `key`, looked for from the newest (the room filling is nearly always last). */
+  private find(key: number): RoomRow | undefined {
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      const r = this.rows[i];
+      if (r.key === key) return r.kind === "room" ? r : undefined;
+      if (r.key < key) break;
+    }
+    return undefined;
+  }
+
+  /** The room card with `key` changed: a new object in its place, so it is drawn again. */
+  private change(key: number, edit: (r: RoomRow) => RoomRow): void {
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      const r = this.rows[i];
+      if (r.key === key && r.kind === "room") {
+        this.rows[i] = edit(r);
+        return;
+      }
+      if (r.key < key) return;
+    }
+  }
+
+  private read(e: ReaderEvent, players: Set<string>): void {
+    const rows = this.rows;
     const key = e.id;
-    if (e.name === "prompt") continue; // the header shows it
+    if (e.name === "prompt") return; // the header shows it
     if (e.name === "echo") {
       rows.push({ kind: "command", key, text: text(e.fields, "cmd") ?? e.line.trim() });
-      continue;
+      return;
     }
     if (e.name === "screen") {
-      room = null;
+      this.room = null;
       rows.push({ kind: "screen", key, text: "A full-screen display: it is in Terminal" });
-      continue;
+      return;
     }
-    const spans = spansOf(e.line, e.colours, pen);
+    const spans = spansOf(e.line, e.colours, this.pen);
 
     // The room: its title opens a card the lines after it fill.
     if (e.name === "room_title") {
-      room = {
+      rows.push({
         kind: "room",
         key,
         title: text(e.fields, "name") ?? e.line,
@@ -359,64 +454,71 @@ export function toRows(events: readonly ReaderEvent[], ctx: ReaderContext = {}):
         here: [],
         exits: [],
         live: false,
-      };
-      roomNames = [];
-      rows.push(room);
-      lastRoom = room;
-      continue;
+      });
+      this.room = key;
+      this.lastRoom = key;
+      this.roomNames = [];
+      return;
     }
-    if (room) {
+    if (this.room !== null) {
+      const room = this.room;
       if (e.name === "room_desc") {
-        room.desc = room.desc ? `${room.desc} ${e.line.trim()}` : e.line.trim();
-        continue;
+        const line = e.line.trim();
+        this.change(room, (r) => ({ ...r, desc: r.desc ? `${r.desc} ${line}` : line }));
+        return;
       }
       if (e.name === "room_also_here") {
-        roomNames = splitList(text(e.fields, "who"));
-        room.here = hereChips(roomNames, undefined);
-        continue;
+        const names = splitList(text(e.fields, "who"));
+        this.roomNames = names; // the card filling is the newest
+        this.change(room, (r) => ({ ...r, here: hereChips(names, undefined) }));
+        return;
       }
       if (e.name === "room_items" || e.name === "room_light" || e.name === "room_dark") {
-        room.notes.push(e.line.trim());
-        continue;
+        const line = e.line.trim();
+        this.change(room, (r) => ({ ...r, notes: [...r.notes, line] }));
+        return;
       }
       if (e.name === "room_exits") {
-        room.exits = splitList(text(e.fields, "exits"));
-        room = null;
-        continue;
+        const exits = splitList(text(e.fields, "exits"));
+        this.change(room, (r) => ({ ...r, exits }));
+        this.room = null;
+        return;
       }
-      room = null;
+      this.room = null;
     }
 
     if (e.name === "combat_engaged") {
       rows.push({ kind: "divider", key, text: "Combat engaged" });
-      continue;
+      return;
     }
     if (e.name === "combat_off") {
       rows.push({ kind: "divider", key, text: "Combat off" });
-      continue;
+      return;
     }
     const blow = blowOf(e, spans, players);
     if (blow) {
       rows.push({ kind: "blow", key, ...blow });
-      continue;
+      return;
     }
     const talk = talkOf(e, mainColour(spans));
     if (talk) {
       rows.push({ kind: "talk", key, ...talk });
-      continue;
+      return;
     }
     if (DEATH.has(e.name)) rows.push({ kind: "note", key, tone: "death", spans });
     else if (EXP.has(e.name)) rows.push({ kind: "note", key, tone: "exp", spans });
     else if (LOOT.has(e.name)) rows.push({ kind: "note", key, tone: "loot", spans });
     else rows.push({ kind: "text", key, spans });
   }
+}
 
-  // The newest room is where the character is: who is here from the brain, hostile marked.
-  if (lastRoom && ctx.here && ctx.title === lastRoom.title) {
-    lastRoom.here = hereChips(roomNames, ctx.here);
-    lastRoom.live = true;
-  }
-  return rows;
+/**
+ * What changes when a session's events do: the id of its newest event (ids only grow, and the
+ * page drops old events only as it adds new ones), 0 for none. The Play view's tick says some
+ * session's events changed; a pane redraws Reader only when this says its own did.
+ */
+export function eventsVersion(events: readonly ReaderEvent[] | undefined): number {
+  return events?.length ? events[events.length - 1].id : 0;
 }
 
 /**

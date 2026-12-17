@@ -6,7 +6,7 @@
   import Terminal from "../Terminal.svelte";
   import PaneHeader from "./PaneHeader.svelte";
   import Reader from "./Reader.svelte";
-  import { pauseText, readerPause, type PaneView } from "../lib/reader";
+  import { eventsVersion, pauseText, readerPause, type PaneView } from "../lib/reader";
   import type { DevLog } from "../lib/state";
   import type { GatewayClient } from "../lib/gateway";
   import type { Names } from "../lib/parties";
@@ -77,12 +77,18 @@
     onroute: () => void;
   } = $props();
 
-  const events = $derived.by(() => {
+  // `tick` is bumped when any character's events change; `version` only when this one's did,
+  // so the other panes' Readers are left alone.
+  const version = $derived.by(() => {
     void tick;
+    return eventsVersion(log.events[info.id]);
+  });
+  const events = $derived.by(() => {
+    void version;
     return log.events[info.id] ?? [];
   });
   const pause = $derived.by(() => {
-    void tick;
+    void version;
     return readerPause(events, keys);
   });
   const reading = $derived(view === "reader" && pause === null);
@@ -141,7 +147,7 @@
       onready={() => (ready = true)}
     />
     {#if reading}
-      <Reader {events} {tick} {character} />
+      <Reader {events} {version} {character} />
     {:else if view === "reader" && pause}
       <div class="paused" role="status">{pauseText(pause)}</div>
     {/if}

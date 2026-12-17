@@ -2,30 +2,48 @@
   // Reader (C-169, docs/web-ui.md "Reader"): the pane's game as a page, drawn from the parser's
   // events (lib/reader.ts makes the rows). It lies over the terminal, which carries on beneath
   // and is what the game really sent.
-  import { toRows, type Row, type Span } from "../lib/reader";
+  import { untrack } from "svelte";
+  import { RowCache, type Row, type Span } from "../lib/reader";
   import type { ReaderEvent } from "../lib/reader";
   import type { CharacterState } from "../proto";
 
   let {
     events,
-    tick,
+    version,
     character,
   }: {
     /** The character's events the page holds (the dev panel's buffer); not reactive. */
     events: readonly ReaderEvent[];
-    /** Bumped when `events` changed. */
-    tick: number;
+    /** Changes when this character's `events` did (`eventsVersion`), and only then. */
+    version: number;
     character: CharacterState | null;
   } = $props();
 
+  // Rows are kept between builds: a build reads only the new events, and a row it did not
+  // change is the same object, so the keyed list below touches only what changed.
+  // Only who is here and the room's title come from the character: its other changes (a
+  // prompt's hit points) leave the rows alone.
+  const cache = new RowCache();
+  const here = $derived(character?.here);
+  const title = $derived(character?.room_title);
   const rows = $derived.by(() => {
-    void tick;
-    return toRows(events, { here: character?.here, title: character?.room_title });
+    void version;
+    return cache.build(events, { here, title });
   });
 
   /** Room descriptions opened with "more", and those longer than their two lines, by row. */
   let opened = $state<Record<number, boolean>>({});
   let long = $state<Record<number, boolean>>({});
+
+  // A row the page dropped takes its marks with it.
+  $effect(() => {
+    const keys = new Set(rows.filter((r) => r.kind === "room").map((r) => r.key));
+    untrack(() => {
+      for (const marks of [opened, long]) {
+        for (const k of Object.keys(marks)) if (!keys.has(Number(k))) delete marks[Number(k)];
+      }
+    });
+  });
 
   /** Whether a folded description runs past its two lines, measured while it is folded (by
    * its length where nothing is laid out). */
