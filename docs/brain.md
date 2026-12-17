@@ -1568,7 +1568,8 @@ fight each character was in, whoever drove it.
   the monster's hit points, where the pack's records of its name agree on them and those lines
   add up: they reach the hit points and did not before the last line. Otherwise nothing is
   recorded for that death, not zero. A line that names nobody (an area spell's) leaves every
-  monster in the room then unknown, since what each took is not printed. Hit points in the pack
+  monster in the room then unknown, since what each took is not printed; so does a line on a
+  monster while more than one of its name is here, since which of them took it is unknown. Hit points in the pack
   are a monster's maximum: one that regenerated or was hurt before the fight (by a player not
   of ours, say) makes the overkill wrong by that much.
 - **A party's fights** are the members' rows joined: rows of different members that started
@@ -1580,9 +1581,10 @@ fight each character was in, whoever drove it.
   ours makes it unknown or wrong, as above. A member that died or fled says how it ended
   (`who`), else cleared if any member cleared it.
 - **Kept** in the store (`fights`, a row per fight and character, the record as JSON),
-  written when the fight is over (after the 5 s its exp may take), not per round; a run
-  deleted takes its fights. Without a store the last 5000 are kept in memory. A fight still
-  going when the brain stops is not kept.
+  written when the fight is over (after the 5 s its exp may take), not per round. Nothing
+  prunes the table yet: the store's `delete_run` takes a run's fights with it, but no UI
+  calls it, and fights kept with no run cannot be deleted that way. Without a store the last
+  5000 are kept in memory. A fight still going when the brain stops is not kept.
 - **Asked for**: `fights_request {session, party?, since?}` ([protocol.md](protocol.md))
   answers `fights` over the fights that started at or after `since`: the four bins of rounds
   (1, 2, 3 to 5, 6 and more), the one-round fights grouped by what the room held (each name's

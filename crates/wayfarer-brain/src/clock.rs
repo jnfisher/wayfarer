@@ -187,6 +187,10 @@ pub fn rfc3339(t: SystemTime) -> String {
 /// fractions of a second dropped); `None` when it does not read.
 pub fn parse_rfc3339(text: &str) -> Option<i64> {
     let t = text.trim();
+    // Byte-index slicing below assumes ASCII; anything else is not a timestamp.
+    if !t.is_ascii() {
+        return None;
+    }
     let num = |s: &str| -> Option<i64> {
         (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
             .then(|| s.parse().ok())
@@ -195,7 +199,12 @@ pub fn parse_rfc3339(text: &str) -> Option<i64> {
     let (date, rest) = t.split_once(['T', 't', ' '])?;
     let mut d = date.splitn(3, '-');
     let (year, month, day) = (num(d.next()?)?, num(d.next()?)?, num(d.next()?)?);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || rest.len() < 8 {
+    // Bounded so the arithmetic below cannot overflow on hostile input.
+    if !(0..=9999).contains(&year)
+        || !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || rest.len() < 8
+    {
         return None;
     }
     let (hms, mut zone) = rest.split_at(8);
@@ -217,7 +226,11 @@ pub fn parse_rfc3339(text: &str) -> Option<i64> {
                 _ => return None,
             };
             let (oh, om) = zone[1..].split_once(':')?;
-            sign * (num(oh)? * 3600 + num(om)? * 60)
+            let (oh, om) = (num(oh)?, num(om)?);
+            if oh > 23 || om > 59 {
+                return None;
+            }
+            sign * (oh * 3600 + om * 60)
         }
     };
     // Howard Hinnant's days_from_civil.
@@ -256,6 +269,12 @@ mod tests {
         );
         assert_eq!(parse_rfc3339("2026-10-19T12:00:05"), None);
         assert_eq!(parse_rfc3339("yesterday"), None);
+        // Untrusted input from a UI: none of these may panic.
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:0é"), None);
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:05.é"), None);
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:05+é:00"), None);
+        assert_eq!(parse_rfc3339("99999999999999999-10-19T12:00:05Z"), None);
+        assert_eq!(parse_rfc3339("2026-10-19T12:00:05+9999999999999:00"), None);
     }
 
     #[tokio::test(start_paused = true)]

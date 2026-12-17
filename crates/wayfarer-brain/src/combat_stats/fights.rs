@@ -200,7 +200,8 @@ struct Open {
     hp_percent: Option<i32>,
     deaths: Vec<(Death, Option<Instant>)>,
     struck: BTreeMap<String, Struck>,
-    /// Names here when a line that names nobody did damage: what they took is not all known.
+    /// Names whose damage taken is not all known: here when a line that names nobody did
+    /// damage, or struck while more than one of the name was here.
     tainted: BTreeSet<String>,
     last_death: Option<Instant>,
 }
@@ -386,6 +387,12 @@ impl FightLog {
             match foe {
                 Some(name) => {
                     f.named(name);
+                    // Struck is kept by name: with two of a name here, which one took this
+                    // blow is unknown, so neither's overkill is all known.
+                    let here = self.foes.iter().filter(|(n, _)| n == name).count();
+                    if here > 1 || f.monsters.get(name).is_some_and(|n| *n > 1) {
+                        f.tainted.insert(name.to_owned());
+                    }
                     let s = f.struck.entry(name.to_owned()).or_default();
                     s.dealt += damage;
                     if damage > 0 {
@@ -904,6 +911,47 @@ mod tests {
         assert_eq!(overkill(Some(100), 160, 20, true), None);
         // Exactly dead.
         assert_eq!(overkill(Some(100), 100, 30, true), Some(0));
+    }
+
+    /// Blows on "orc" while the room holds `orcs` of them (50 hp each), then a death.
+    fn orc_fight(orcs: usize, blows: &[i64]) -> Fight {
+        let t0 = Instant::now();
+        let mut log = FightLog::default();
+        let foes = vec![("orc".to_owned(), Some(50)); orcs];
+        log.scene(None, foes, None, t0);
+        for (i, d) in blows.iter().enumerate() {
+            let at = t0 + Duration::from_secs(u64::try_from(i).unwrap());
+            log.line(
+                &GameEvent::CombatEngaged,
+                Some("orc"),
+                Some(("hit", *d)),
+                at,
+            );
+        }
+        let end = t0 + Duration::from_secs(10);
+        let death = GameEvent::MonsterDeath {
+            monsters: vec!["Orc".into()],
+        };
+        log.line(&death, None, None, end);
+        // With an orc still here the fight goes on: leaving the realm ends it.
+        log.left(end);
+        let mut fights = log.take(&|_| 0, true, end);
+        assert_eq!(fights.len(), 1);
+        fights.remove(0)
+    }
+
+    #[test]
+    fn two_of_a_name_leave_the_overkill_unknown() {
+        // One orc: 30 + 25 on 50 hp, 5 over.
+        let one = orc_fight(1, &[30, 25]);
+        assert!(one.deaths[0].whole);
+        assert_eq!(one.overkill(), Some(5));
+        // Two: 30 on one, 10 on the other, 25 kills the first. Kept by name, the struck
+        // would say 65 dealt and 15 over; which orc took which blow is unknown.
+        let two = orc_fight(2, &[30, 10, 25]);
+        assert_eq!(two.deaths.len(), 1);
+        assert!(!two.deaths[0].whole);
+        assert_eq!(two.overkill(), None);
     }
 
     #[test]
