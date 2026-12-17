@@ -191,6 +191,14 @@ export const RESET_LAYOUT_CODE = "Digit0";
 export const ZOOM_TILE_CODE = "KeyZ";
 /** With Ctrl, on the new page: keys mode for the focused pane (C-167). */
 export const KEYS_MODE_CODE = "KeyK";
+
+/** Focus is in a text field of its own (a settings box, the map's go box), not the Play view's
+ * input line or a pane's terminal: Ctrl+K leaves it alone there. */
+export function inOtherTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (!target.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return false;
+  return !target.closest(".xterm") && target.getAttribute("aria-label") !== "Input line";
+}
 export const DEV_PANEL_CODE = "KeyD";
 export const MAP_PANEL_CODE = "KeyM";
 export const PARTIES_PANEL_CODE = "KeyP";

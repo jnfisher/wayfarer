@@ -16,6 +16,11 @@ export class InputHistory {
       this.lines.push(line);
       if (this.lines.length > this.max) this.lines.shift();
     }
+    this.reset();
+  }
+
+  /** Back to the line being typed, empty (a line went, wherever it is kept). */
+  reset(): void {
     this.pos = this.lines.length;
     this.draft = "";
   }
@@ -63,6 +68,63 @@ export interface PlannedLine {
  * the order given. */
 export function planLines(ids: string[], text: string, gap = SEND_GAP_MS): PlannedLine[] {
   return ids.map((id, i) => ({ id, text, delay: i * gap }));
+}
+
+/** What goes to each character from the one input line, in the order it was typed (C-167). A
+ * line to several is staggered by `planLines`, so a character's lines could cross if each line
+ * kept its own clock: `rest` to four puts the third at +300 ms, and `party:stand` straight after
+ * would reach it at +0. Here each character has a queue: a line goes no sooner than its place in
+ * the stagger and no sooner than a gap after that character's line before; a keys-mode key goes
+ * after whatever that character still has waiting. The queue is drained by timers, so a late
+ * timer (a background tab) delays a character's sends but never reorders them. */
+export class Outbox {
+  /** When each character's next line may go. */
+  private readonly free = new Map<string, number>();
+  private readonly queues = new Map<string, { at: number; send: () => void }[]>();
+
+  constructor(
+    private readonly gap = SEND_GAP_MS,
+    private readonly now: () => number = () => Date.now(),
+    private readonly timer: (f: () => void, ms: number) => void = (f, ms) => void setTimeout(f, ms),
+  ) {}
+
+  /** One line to each of `ids`, in that order, a moment apart. */
+  lines(ids: string[], text: string, send: (id: string, text: string) => void): void {
+    const t = this.now();
+    for (const p of planLines(ids, text, this.gap)) {
+      const at = Math.max(t + p.delay, this.free.get(p.id) ?? -Infinity);
+      this.free.set(p.id, at + this.gap);
+      this.push(p.id, at, () => send(p.id, p.text));
+    }
+  }
+
+  /** A key for `id`: now, or after the lines it still has waiting. */
+  key(id: string, send: () => void): void {
+    this.push(id, -Infinity, send);
+  }
+
+  private push(id: string, at: number, send: () => void): void {
+    let q = this.queues.get(id);
+    if (!q) {
+      q = [];
+      this.queues.set(id, q);
+    }
+    q.push({ at, send });
+    // A longer queue already has its head waiting on a timer.
+    if (q.length === 1) this.drain(id);
+  }
+
+  private drain(id: string): void {
+    const q = this.queues.get(id);
+    while (q && q.length > 0) {
+      const wait = q[0].at - this.now();
+      if (wait > 0) {
+        this.timer(() => this.drain(id), wait);
+        return;
+      }
+      q.shift()?.send();
+    }
+  }
 }
 
 /** The keypad without Num Lock (its keys read as arrows, Home, Page Up...): a direction on an

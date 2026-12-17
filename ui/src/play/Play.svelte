@@ -4,7 +4,7 @@
   // focus, the font zooms and keys mode (its keys reach them); this lays them out and sends.
   import Pane from "./Pane.svelte";
   import InputLine from "./InputLine.svelte";
-  import { EscEsc, Histories, keyLabel, planLines } from "../lib/input";
+  import { EscEsc, Histories, keyLabel, Outbox } from "../lib/input";
   import { keyBytes, type GatewayClient } from "../lib/gateway";
   import type { Names } from "../lib/parties";
   import { paneGrid, readLine, targetsOf, type Reach } from "../lib/panes";
@@ -89,18 +89,23 @@
   );
   const hint = $derived(
     targets.length === 0
-      ? ""
+      ? "Nobody to send to: the line stays until you choose who"
       : `A move you type ends ${targets.map((t) => t.name).join(", ")}'s loop or Go to; other lines go beside the bot`,
   );
 
-  /** A line: read its prefix, then one line to each it reaches, a moment apart in order. */
-  function send(typed: string) {
+  // Every character's lines and keys, in the order they were typed.
+  const outbox = new Outbox();
+
+  /** A line: read its prefix, then one line to each it reaches, a moment apart in order, kept
+   * (without its prefix) in the history of each it went to. False when it reaches nobody, so the
+   * input line keeps it. */
+  function send(typed: string, keypad = false): boolean {
     const r = readLine(typed, shown.length, sessions);
     const ids = targetsOf(r.address, reach, targetContext);
-    for (const p of planLines(ids, r.text)) {
-      if (p.delay === 0) client.sendLine(p.id, p.text);
-      else setTimeout(() => client.sendLine(p.id, p.text), p.delay);
-    }
+    if (ids.length === 0) return false;
+    outbox.lines(ids, r.text, (id, text) => client.sendLine(id, text));
+    if (!keypad) for (const id of ids) histories.of(id).push(r.text);
+    return true;
   }
 
   // Keys mode: what was sent, and Esc twice to leave.
@@ -116,7 +121,8 @@
       onkeys(null);
       return;
     }
-    client.sendKeys(id, keyBytes(data));
+    const bytes = keyBytes(data);
+    outbox.key(id, () => client.sendKeys(id, bytes));
     sent = [...sent, keyLabel(data)].slice(-24);
   }
 

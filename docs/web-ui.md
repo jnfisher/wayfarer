@@ -323,9 +323,14 @@ line without changing anything:
 A prefix is one only when the text before the first colon is a pane's number, `party`, `all`,
 or the start of exactly one name; anything else (`ka:n` with Kara and Kasimir both on, a line
 with a space before its colon) is sent as typed. A line to several goes to each as if typed in
-its own line, a moment (150 ms) apart in the roster's order.
+its own line, a moment (150 ms) apart in the roster's order. Each character gets its lines in
+the order they were typed, whoever else they went to: a line waits behind that character's
+lines still on their way, and so do keys typed in keys mode. A line is kept, without its
+prefix, in the history of each character it went to. A line that reaches nobody stays in the
+input line, and the hint says so.
 
-**Keys mode** (a pane's **Keys**, or `Ctrl+K` for the focused pane): as on a tile, what is typed
+**Keys mode** (a pane's **Keys**, or `Ctrl+K` for the focused pane; not while typing in
+another text box, such as the map's go box): as on a tile, what is typed
 goes to that pane's game key by key, for the character editor and `Hit any key`. The pane's
 border turns the warning colour with a **KEYS** tag, and the input line says "keys go to
 Kasimir: Esc Esc or Keys to leave" and shows the keys sent. `Esc` goes to the game; a second

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KEY_ROWS } from "../src/lib/keys";
+import { inOtherTextField, KEY_ROWS } from "../src/lib/keys";
 
 // xterm needs a real canvas; the help tests only care about the input line.
 vi.mock("@xterm/xterm", () => ({
@@ -105,5 +105,23 @@ describe("help overlay", () => {
     expect(onclose).toHaveBeenCalledOnce();
     unmount();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("Ctrl+K", () => {
+  it("leaves other text fields alone but not the input line or a terminal", () => {
+    document.body.innerHTML = `
+      <input id="go" /><textarea id="note"></textarea><button id="b"></button>
+      <input id="line" aria-label="Input line" />
+      <div class="xterm"><textarea id="term"></textarea></div>`;
+    const el = (id: string) => document.getElementById(id);
+    expect(inOtherTextField(el("go"))).toBe(true);
+    expect(inOtherTextField(el("note"))).toBe(true);
+    expect(inOtherTextField(el("b"))).toBe(false);
+    expect(inOtherTextField(el("line"))).toBe(false);
+    expect(inOtherTextField(el("term"))).toBe(false);
+    expect(inOtherTextField(document.body)).toBe(false);
+    expect(inOtherTextField(null)).toBe(false);
+    document.body.innerHTML = "";
   });
 });

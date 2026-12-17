@@ -54,6 +54,7 @@
     GEAR_CODE,
     GO_CODE,
     KEYS_MODE_CODE,
+    inOtherTextField,
     MAP_PANEL_CODE,
     PARTIES_PANEL_CODE,
     BLESSINGS_PANEL_CODE,
@@ -677,7 +678,15 @@
       zoomedIn = !zoomedIn;
       return;
     }
-    if (page === "new" && e.ctrlKey && !e.altKey && !e.metaKey && e.code === KEYS_MODE_CODE) {
+    if (
+      page === "new" &&
+      e.ctrlKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.shiftKey &&
+      e.code === KEYS_MODE_CODE &&
+      !inOtherTextField(e.target)
+    ) {
       e.preventDefault();
       const id = sessions[focused]?.id;
       keysId = keysId === null && id ? id : null;

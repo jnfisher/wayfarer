@@ -3,7 +3,7 @@
 // keys mode; and the Play view's line sending them.
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EscEsc, Histories, InputHistory, keyLabel, keypadMove, planLines, SEND_GAP_MS } from "../src/lib/input";
+import { EscEsc, Histories, InputHistory, keyLabel, keypadMove, Outbox, planLines, SEND_GAP_MS } from "../src/lib/input";
 import InputLine from "../src/play/InputLine.svelte";
 import Play from "../src/play/Play.svelte";
 import type { SessionInfo } from "../src/proto";
@@ -42,6 +42,45 @@ describe("a line to several", () => {
       { id: "b", text: "rest", delay: 2 * SEND_GAP_MS },
     ]);
     expect(planLines([], "rest")).toEqual([]);
+  });
+
+  it("keeps each character's lines and keys in the order typed, whoever else they went to", () => {
+    vi.useFakeTimers();
+    try {
+      const sent: string[] = [];
+      const out = new Outbox();
+      // `rest` to four puts c third (+300 ms); `stand` to c and d straight after must wait.
+      out.lines(["a", "b", "c", "d"], "rest", (id, t) => sent.push(`${id} ${t}`));
+      out.lines(["c", "d"], "stand", (id, t) => sent.push(`${id} ${t}`));
+      // A key for c waits behind c's lines too; one for a (nothing waiting) goes now.
+      out.key("c", () => sent.push("c key"));
+      out.key("a", () => sent.push("a key"));
+      expect(sent).toEqual(["a rest", "a key"]);
+      vi.advanceTimersByTime(10 * SEND_GAP_MS);
+      const of = (id: string) => sent.filter((s) => s.startsWith(id));
+      expect(of("c")).toEqual(["c rest", "c stand", "c key"]);
+      expect(of("d")).toEqual(["d rest", "d stand"]);
+      expect(of("b")).toEqual(["b rest"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("spaces a character's lines a moment apart", () => {
+    let now = 0;
+    const timers: { at: number; f: () => void }[] = [];
+    const out = new Outbox(SEND_GAP_MS, () => now, (f, ms) => timers.push({ at: now + ms, f }));
+    const at: Record<string, number[]> = {};
+    const send = (id: string) => (at[id] ??= []).push(now);
+    out.lines(["a", "b", "c"], "rest", send);
+    out.lines(["c"], "stand", send);
+    while (timers.length > 0) {
+      timers.sort((x, y) => x.at - y.at);
+      const t = timers.shift()!;
+      now = t.at;
+      t.f();
+    }
+    expect(at).toEqual({ a: [0], b: [SEND_GAP_MS], c: [2 * SEND_GAP_MS, 3 * SEND_GAP_MS] });
   });
 });
 
@@ -102,7 +141,7 @@ describe("the Play view's input line", () => {
   afterEach(cleanup);
 
   function mount(focusedId = "a", histories = new Histories()) {
-    const onsend = vi.fn();
+    const onsend = vi.fn((_line: string, _keypad?: boolean) => true);
     const onhelp = vi.fn();
     const props = {
       focusedId,
@@ -122,15 +161,17 @@ describe("the Play view's input line", () => {
     return { ...r, onsend, onhelp, input: screen.getByRole("textbox", { name: "Input line" }) as HTMLInputElement };
   }
 
-  it("sends on Enter, keeps the line in the focused character's history, and ? on an empty line is help", async () => {
+  it("sends on Enter, goes up the focused character's history, and ? on an empty line is help", async () => {
     const histories = new Histories();
+    histories.of("a").push("look");
     const { input, onsend, onhelp } = mount("a", histories);
     await fireEvent.input(input, { target: { value: "2:rest" } });
     await fireEvent.keyDown(input, { key: "Enter" });
     expect(onsend).toHaveBeenCalledWith("2:rest");
     expect(input.value).toBe("");
-    expect(histories.of("a").up("")).toBe("2:rest");
-    expect(histories.of("b").up("")).toBe("");
+    await fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input.value).toBe("look");
+    await fireEvent.input(input, { target: { value: "" } });
     await fireEvent.keyDown(input, { key: "?" });
     expect(onhelp).toHaveBeenCalled();
   });
@@ -138,7 +179,15 @@ describe("the Play view's input line", () => {
   it("walks with the keypad on an empty line", async () => {
     const { input, onsend } = mount();
     await fireEvent.keyDown(input, { key: "Home", code: "Numpad7" });
-    expect(onsend).toHaveBeenCalledWith("nw");
+    expect(onsend).toHaveBeenCalledWith("nw", true);
+  });
+
+  it("keeps a line that went to nobody", async () => {
+    const { input, onsend } = mount();
+    onsend.mockReturnValue(false);
+    await fireEvent.input(input, { target: { value: "party:rest" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.value).toBe("party:rest");
   });
 });
 
@@ -151,17 +200,18 @@ describe("the Play view", () => {
   const session = (id: string, name: string): SessionInfo => ({ id, name, server: "local", state: "realm", last_seq: 0 });
   const sessions = [session("a", "Asa"), session("b", "Bree"), session("c", "Cole")];
 
-  function mount() {
+  function mount({ focusedId }: { focusedId?: string } = { focusedId: "a" }) {
     Object.defineProperty(document, "fonts", { value: { load: () => Promise.resolve([]) }, configurable: true });
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     const sendLine = vi.fn();
     const client = { sendLine, sendKeys: vi.fn() } as never;
     const sinks = { attach: () => () => {} } as never;
+    const histories = new Histories();
     render(Play, {
       sessions,
       shown: ["c", "a", "b"],
       order: ["c", "a", "b"],
-      focusedId: "a",
+      focusedId,
       characters: null,
       parties: [],
       names: { a: "Asa", b: "Bree", c: "Cole" },
@@ -174,7 +224,7 @@ describe("the Play view", () => {
       fullZooms: {},
       alone: false,
       keysId: null,
-      histories: new Histories(),
+      histories,
       onfocus: vi.fn(),
       onhide: vi.fn(),
       onalone: vi.fn(),
@@ -182,7 +232,7 @@ describe("the Play view", () => {
       onhelp: vi.fn(),
       onkeys: vi.fn(),
     });
-    return { sendLine, input: screen.getByRole("textbox", { name: "Input line" }) as HTMLInputElement };
+    return { sendLine, histories, input: screen.getByRole("textbox", { name: "Input line" }) as HTMLInputElement };
   }
 
   it("sends a line to the three panes shown as three lines, in order, a moment apart", async () => {
@@ -206,5 +256,39 @@ describe("the Play view", () => {
     expect([...document.querySelectorAll(".inputline .who")].map((e) => e.textContent)).toEqual(["Bree"]);
     await fireEvent.keyDown(input, { key: "Enter" });
     expect(sendLine.mock.calls).toEqual([["b", "look"]]);
+  });
+
+  it("keeps a character's lines in order across different targets", async () => {
+    vi.useFakeTimers();
+    const { sendLine, input } = mount();
+    await fireEvent.click(screen.getByRole("button", { name: "everyone shown" }));
+    await fireEvent.input(input, { target: { value: "rest" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    // Pane 3 is Bree, last in the stagger: her stand must not overtake her rest.
+    await fireEvent.input(input, { target: { value: "3:stand" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    vi.advanceTimersByTime(10 * SEND_GAP_MS);
+    expect(sendLine.mock.calls.filter(([id]) => id === "b")).toEqual([
+      ["b", "rest"],
+      ["b", "stand"],
+    ]);
+  });
+
+  it("keeps the line without its prefix in the history of each it went to", async () => {
+    const { input, histories } = mount();
+    await fireEvent.input(input, { target: { value: "3:look" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    expect(histories.of("b").up("")).toBe("look");
+    expect(histories.of("a").up("")).toBe("");
+  });
+
+  it("keeps a line that reaches nobody in the input, and says so", async () => {
+    // No pane focused, typing to the focused pane.
+    const { sendLine, input } = mount({});
+    expect(document.querySelector(".inputline .hint")?.textContent).toMatch(/Nobody to send to/);
+    await fireEvent.input(input, { target: { value: "rest" } });
+    await fireEvent.keyDown(input, { key: "Enter" });
+    expect(sendLine).not.toHaveBeenCalled();
+    expect(input.value).toBe("rest");
   });
 });

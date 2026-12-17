@@ -38,8 +38,9 @@
     /** The keys sent in this keys mode, oldest first. */
     sent: string[];
     onreach: (reach: Reach) => void;
-    /** Enter: the line as typed (its prefix read by the view). */
-    onsend: (line: string) => void;
+    /** Enter: the line as typed (its prefix read by the view), or a keypad move. The view keeps
+     * it in the history of each it went to; false when it went to nobody. */
+    onsend: (line: string, keypad?: boolean) => boolean;
     onhelp: () => void;
     onleavekeys: () => void;
   } = $props();
@@ -60,14 +61,15 @@
     const move = line === "" && !e.ctrlKey && !e.altKey && !e.metaKey ? keypadMove(e) : null;
     if (move) {
       e.preventDefault();
-      onsend(move);
+      onsend(move, true);
       return;
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      onsend(line);
-      history?.push(line);
-      line = "";
+      if (onsend(line)) {
+        history?.reset();
+        line = "";
+      }
     } else if (e.key === "ArrowUp" && history) {
       e.preventDefault();
       line = history.up(line);
