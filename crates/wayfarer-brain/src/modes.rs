@@ -69,6 +69,11 @@ impl Presence {
         self.colours.get(&name.to_lowercase()).copied()
     }
 
+    /// The players of the last `Also here:`, in its order.
+    pub fn players(&self) -> &[String] {
+        &self.players
+    }
+
     /// The player `name` (its first name, as `Also here:` gives it) is in the room.
     pub fn sees_player(&self, name: &str) -> bool {
         let first = name.split_whitespace().next().unwrap_or(name);

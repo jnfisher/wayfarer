@@ -196,6 +196,17 @@ The new map (C-163, `docs/plan/11-modern-ui.md` "The map") draws whole sheets of
   the bot has no way through it says so (`Cannot pass: level 10 needed`). "Go through" on the
   page is a Go to the room beyond.
 
+### What is in the room
+
+The character's state carries `here` (C-164, [protocol.md](protocol.md)): the monsters, players,
+items and coins in its room, for the Command view and the Reader. It is what the brain already
+keeps to fight, with nothing tracked for it alone: the room view's `Also here:` and `You notice`,
+then each arrival, departure, death and pickup. Monsters of one name are counted together and
+marked hostile (as the bot judges it, or attacking), a boss, and the one fought; a player of
+the character's party is marked as ours. A move into a room too dark to see empties it, and
+in the dark, or with the position unknown, it is left out rather than sent empty. No monster's
+health: the game does not show it.
+
 ## Walking
 
 `walk_to {session, map, room}` from a UI walks the character there; it replaces a walk in

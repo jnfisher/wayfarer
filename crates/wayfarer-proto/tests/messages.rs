@@ -1845,3 +1845,42 @@ fn the_old_rule_names_are_read_as_ignore() {
         "\"off\""
     );
 }
+
+/// What is in the room (C-164): an empty room is `{}`, not left out, and a flag that is false
+/// is left out of a monster or a player.
+#[test]
+fn room_here_leaves_out_what_is_empty_or_false() {
+    use wayfarer_proto::{CoinCount, HereItem, HereMonster, HerePlayer, RoomHere};
+    let empty = CharacterState {
+        here: Some(RoomHere::default()),
+        ..CharacterState::default()
+    };
+    assert_eq!(serde_json::to_string(&empty).unwrap(), r#"{"here":{}}"#);
+    let here = RoomHere {
+        monsters: vec![HereMonster {
+            name: "orc rogue".into(),
+            count: 2,
+            hostile: true,
+            boss: false,
+            fought: true,
+        }],
+        players: vec![HerePlayer {
+            name: "Lexi".into(),
+            ours: false,
+        }],
+        items: vec![HereItem {
+            name: "darkwood ring".into(),
+            count: 1,
+        }],
+        coins: vec![CoinCount {
+            coin: "gold crowns".into(),
+            count: 5,
+        }],
+    };
+    let json = serde_json::to_string(&here).unwrap();
+    assert_eq!(
+        json,
+        r#"{"monsters":[{"name":"orc rogue","count":2,"hostile":true,"fought":true}],"players":[{"name":"Lexi"}],"items":[{"name":"darkwood ring","count":1}],"coins":[{"coin":"gold crowns","count":5}]}"#
+    );
+    assert_eq!(serde_json::from_str::<RoomHere>(&json).unwrap(), here);
+}

@@ -220,6 +220,11 @@ pub struct CharacterState {
     /// loop's stops, the rooms visited and the exits barred to it; absent without a world pack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<MapMarks>,
+    /// What is in the room with the character (C-164): its monsters, players, items and coins
+    /// as the game last showed them; absent in the dark, with the position unknown, or
+    /// without a world pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub here: Option<RoomHere>,
     /// The bot (M2's "fight here"); absent without a world pack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bot: Option<Bot>,
@@ -1430,6 +1435,68 @@ pub struct MapMarks {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<(i64, i64, u8)>>", optional)]
     pub barred: Vec<(i64, i64, u8)>,
+}
+
+/// What is in the room with the character (C-164), in its `character` as `here`: the room
+/// view's `Also here:` with the arrivals, departures and deaths since, and the floor as last
+/// seen. No health for a monster: the game does not say it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RoomHere {
+    /// The monsters, a name once with how many have it, in the order the room listed them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<HereMonster>>", optional)]
+    pub monsters: Vec<HereMonster>,
+    /// The players, in the order the room listed them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<HerePlayer>>", optional)]
+    pub players: Vec<HerePlayer>,
+    /// The items on the floor, by name, as the room view listed them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<HereItem>>", optional)]
+    pub items: Vec<HereItem>,
+    /// The coins on the floor, by the game's name for them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<CoinCount>>", optional)]
+    pub coins: Vec<CoinCount>,
+}
+
+/// Monsters of one name in the room (C-164).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HereMonster {
+    /// As the room names it (`fat giant rat`).
+    pub name: String,
+    pub count: u32,
+    /// The brain takes it for hostile: the bot would fight it (evil, not an NPC, by the world
+    /// pack's records and the colour of its name), or it attacks the character.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub hostile: bool,
+    /// A boss (one alive at a time, back hours after a kill).
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub boss: bool,
+    /// The bot is fighting one of them.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub fought: bool,
+}
+
+/// A player in the room (C-164).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HerePlayer {
+    /// As `Also here:` gives it: the first name.
+    pub name: String,
+    /// One of ours: a member of the character's party in this client.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub ours: bool,
+}
+
+/// Items of one name on the floor (C-164).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct HereItem {
+    pub name: String,
+    pub count: u32,
 }
 
 /// How many candidate rooms [`MapMarks`] lists.

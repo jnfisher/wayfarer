@@ -248,6 +248,14 @@ impl PartyRole {
         }
     }
 
+    /// The other members of its party in the realm, by in-game first name in lower case.
+    pub fn others(&self) -> &[String] {
+        match self {
+            PartyRole::Leader { others, .. } | PartyRole::Follower { others, .. } => others,
+            PartyRole::None => &[],
+        }
+    }
+
     /// The other members in the realm, by first name in lower case, when this member attacks
     /// last (C-132): its Fight sends its attack again when one of them engages.
     pub fn attack_last(&self) -> Option<&[String]> {
