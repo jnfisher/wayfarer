@@ -4,7 +4,7 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { WebglAddon } from "@xterm/addon-webgl";
   import "@xterm/xterm/css/xterm.css";
-  import { RECOVER_TITLE, TOWNS, bossTitle, botButtons, fleeTitle, errandItems, linkButton, narrationLine, sysGotoTitle } from "./lib/bot";
+  import { RECOVER_TITLE, TOWNS, bossTitle, botButtons, combatTitle, fleeTitle, errandItems, linkButton, narrationLine, sysGotoTitle } from "./lib/bot";
   import { keyBytes, type GatewayClient } from "./lib/gateway";
   import { HEADER_CELL_PX, bar, barSize, expText, fitHeader, levelClass, roomText } from "./lib/header";
   import { badgeText, classBadge } from "./lib/classes";
@@ -386,6 +386,18 @@
           client.setFlee(info.id, !flee);
         }}>[»]</button
       >
+      {@const combat = !(c.bot.combat_off ?? false)}
+      <button
+        class="ctl combat"
+        class:on={combat}
+        aria-label="Combat"
+        aria-pressed={combat}
+        title={combatTitle(combat, !combat && (c.bot.journey?.passive ?? false))}
+        onclick={(e) => {
+          e.stopPropagation();
+          client.setCombat(info.id, !combat);
+        }}>[⚔]</button
+      >
     {/if}
     {#if c && info.state === "realm"}
       <span class="menu">
@@ -748,6 +760,13 @@
     color: var(--vga-darkgray);
   }
   .controls .ctl.flee.on {
+    color: var(--vga-black);
+    background: var(--vga-lightgreen);
+  }
+  .controls .ctl.combat {
+    color: var(--vga-darkgray);
+  }
+  .controls .ctl.combat.on {
     color: var(--vga-black);
     background: var(--vga-lightgreen);
   }

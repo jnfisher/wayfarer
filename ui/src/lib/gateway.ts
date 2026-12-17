@@ -308,6 +308,11 @@ export class GatewayClient {
     return this.send({ type: "set_flee", session, on });
   }
 
+  /** The Combat switch (C-161); the bot's `combat_off` shows it. False when not connected. */
+  setCombat(session: string, on: boolean): boolean {
+    return this.send({ type: "set_combat", session, on });
+  }
+
   /** The items the bot collects off the floor and how many of each, the whole list: C-102.
    * False when not connected. */
   setCollectItems(session: string, items: CollectItem[]): boolean {

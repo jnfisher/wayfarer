@@ -161,6 +161,18 @@ export function fleeTitle(on: boolean, boss: boolean): string {
 }
 
 /**
+ * The Combat switch's title (C-161): on, off, or held off by a Go to that fights nothing on the
+ * way (`held`).
+ */
+export function combatTitle(on: boolean, held: boolean): string {
+  if (held)
+    return "Combat is off for this Go to: it fights nothing on the way. Click to fight on the way; once it arrives, the character's own switch is back.";
+  return on
+    ? "Combat is on: the bot fights as its settings say. Click to turn it off: it attacks nothing and does not fight back, and a fight under way is broken off."
+    : "Combat is off: it attacks nothing and does not fight back; it still heals, rests, walks and flees. Click to turn it on. Start, a loop and a Go to leave it as it is.";
+}
+
+/**
  * The entries of a tile's errand menu: pick up all, equip all, train and recover the death pile
  * (not while an errand is on), and cancel while one is. With the bot running they go too (C-079):
  * its loop or Go to stops, and it keeps running beside the errand, fighting what comes.

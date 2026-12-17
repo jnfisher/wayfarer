@@ -299,6 +299,8 @@ pub(crate) struct Task {
     /// A room with a monster to fight that a move sent ahead walked past: the next leg goes
     /// back to it first.
     back_to: Option<Key>,
+    /// The Combat switch is off (C-161): a stop's monsters are walked past, not waited for.
+    no_fight: bool,
 }
 
 impl Task {
@@ -335,6 +337,7 @@ impl Task {
             give_up_after: u32::try_from(settings.int("bot.give_ups")).unwrap_or(GIVE_UPS),
             stop_quiet: u64::try_from(settings.int("bot.stop_quiet_seconds"))
                 .map_or(STOP_QUIET, Duration::from_secs),
+            no_fight: false,
             give_ups: 0,
             suspect: false,
             stuck_until: None,
@@ -445,6 +448,12 @@ impl Task {
         }
     }
 
+    /// Whether the bot fights (the Combat switch, C-161): with it off, a stop's monsters are
+    /// not waited for.
+    pub fn set_fighting(&mut self, fighting: bool) {
+        self.no_fight = !fighting;
+    }
+
     /// It arrived at the loop's first stop since last asked.
     pub fn take_at_first(&mut self) -> bool {
         std::mem::take(&mut self.at_first)
@@ -525,7 +534,7 @@ impl Task {
     /// quiet time running out.
     pub fn wake(&self, now: Instant) -> Option<Instant> {
         let quiet = match &self.phase {
-            Phase::At { quiet_from, .. } => Some(*quiet_from + self.stop_quiet),
+            Phase::At { quiet_from, .. } if !self.no_fight => Some(*quiet_from + self.stop_quiet),
             _ => None,
         };
         let respawn = (0..self.stops.len())
@@ -978,13 +987,20 @@ impl Mode for Task {
                 .here
                 .iter()
                 .any(|n| hostile(&v.atlas.monsters, n, v.presence.hint(n)));
-            if lingering && v.now < *quiet_from + self.stop_quiet {
+            if lingering && !self.no_fight && v.now < *quiet_from + self.stop_quiet {
                 return Step::wait(format!(
                     "Stop {}: waiting for it to go quiet",
                     self.nth(self.index)
                 ));
             }
-            let text = self.cleared_text(kills);
+            let text = if self.no_fight {
+                format!(
+                    "Stop {}: passing through, fighting nothing",
+                    self.nth(self.index)
+                )
+            } else {
+                self.cleared_text(kills)
+            };
             self.notes.push(text);
         }
         self.next_leg(v)

@@ -998,6 +998,13 @@ pub(crate) struct Bot {
     /// it off, and the player turns it either way. Off, it never moves the character to get
     /// away: it fights what attacks it and rests where it is.
     flee_on: bool,
+    /// The Combat switch is off (C-161): the player's, kept with the bot's record. Off, it
+    /// attacks nothing, opens no fight and does not fight back, in every state; Start, a loop
+    /// and a Go to leave it as it is. A Go to that fights nothing on the way holds it off as
+    /// well while it lasts ([`Bot::passive`]).
+    combat_off: bool,
+    /// Combat was turned off: a fight under way is broken off (`break`) at the next step.
+    break_off: bool,
     /// Lost in the dark (C-128): when it last looked for a room it can see.
     lost_look: Option<Instant>,
 }
@@ -1057,6 +1064,7 @@ impl Bot {
             area_spell: None,
             boss_mode: self.boss,
             flee_on: self.flee_on,
+            combat_off: self.passive(),
             collect_items: Vec::new(),
         }
     }
@@ -1090,7 +1098,11 @@ impl Bot {
         self.recover = Recover::new(home);
         self.task = None;
         self.journey = None;
-        self.narrate(format!("Starting in {room_name}: re-syncing"), &mut says);
+        let nothing = self.fighting_nothing();
+        self.narrate(
+            format!("Starting in {room_name}{nothing}: re-syncing"),
+            &mut says,
+        );
         says
     }
 
@@ -1109,7 +1121,11 @@ impl Bot {
         self.recover = Recover::new(Some(task.home()));
         self.task = Some(task);
         self.journey = None;
-        self.narrate(format!("Running loop {loop_name}: re-syncing"), &mut says);
+        let nothing = self.fighting_nothing();
+        self.narrate(
+            format!("Running loop {loop_name}{nothing}: re-syncing"),
+            &mut says,
+        );
         says
     }
 
@@ -1118,7 +1134,7 @@ impl Bot {
     /// afresh and the session re-syncs first (`resync`).
     pub fn go(&mut self, journey: Journey, resync: bool) -> Vec<Say> {
         let mut says = Vec::new();
-        let name = if journey.is_passive() {
+        let name = if journey.is_passive() || self.combat_off {
             format!("{}, fighting nothing on the way", journey.name())
         } else {
             journey.name().to_owned()
@@ -1380,10 +1396,14 @@ impl Bot {
                 (_, Some(j)) => format!("; stopped {}", j.name()),
                 _ => String::new(),
             };
-            self.narrate(
-                format!("Boss fight mode{dropped}: fighting here, no fleeing or walking"),
-                &mut says,
-            );
+            let text = if self.combat_off {
+                format!(
+                    "Boss fight mode{dropped}: standing here, no fleeing or walking, fighting nothing (Combat is off)"
+                )
+            } else {
+                format!("Boss fight mode{dropped}: fighting here, no fleeing or walking")
+            };
+            self.narrate(text, &mut says);
         } else {
             self.narrate("Boss fight mode off: playing here".to_owned(), &mut says);
         }
@@ -1499,9 +1519,65 @@ impl Bot {
         !self.passive() && self.fight.would_fight(atlas, rules, presence)
     }
 
-    /// On a Go to that fights nothing on the way.
+    /// It fights nothing: the Combat switch is off, or a Go to that fights nothing on the way
+    /// holds it off (C-161).
     fn passive(&self) -> bool {
-        self.journey.as_ref().is_some_and(Journey::is_passive)
+        self.combat_off || self.journey.as_ref().is_some_and(Journey::is_passive)
+    }
+
+    /// ", fighting nothing" while the Combat switch is off, for the narration (C-161).
+    fn fighting_nothing(&self) -> &'static str {
+        if self.combat_off {
+            ", fighting nothing"
+        } else {
+            ""
+        }
+    }
+
+    /// The Combat switch as the store kept it (C-161), unsaid.
+    pub fn restore_combat(&mut self, off: bool) {
+        self.combat_off = off;
+        self.fight.set_passive(self.passive());
+    }
+
+    /// The Combat switch on or off (C-161). Off, it attacks nothing and does not fight back: a
+    /// fight under way is broken off at the next step. On, it fights by its settings from the
+    /// next look at the room; on during a Go to that fights nothing on the way, the Go to
+    /// fights on the way too (`journey_fight`). Said only when it changes.
+    pub fn set_combat(&mut self, on: bool) -> Vec<Say> {
+        let mut says = Vec::new();
+        let held = self
+            .journey
+            .as_ref()
+            .is_some_and(|j| j.is_go_to() && j.is_passive());
+        if on {
+            if !self.combat_off && !held {
+                return says;
+            }
+            self.combat_off = false;
+            self.break_off = false;
+            if let Some(j) = self.journey.as_mut().filter(|_| held) {
+                j.set_passive(false);
+            }
+            self.fight.set_passive(false);
+            self.narrate("Combat on".to_owned(), &mut says);
+        } else {
+            if self.combat_off {
+                return says;
+            }
+            self.combat_off = true;
+            // Only a running bot is fighting a fight of its own; a stale flag would cut off
+            // the player's typed blow at the next Start.
+            self.break_off = !held && self.state == BotState::Running;
+            self.fight.set_passive(true);
+            let text = if self.boss {
+                "Combat off: it attacks nothing and does not fight back; boss fight mode: standing here, fighting nothing"
+            } else {
+                "Combat off: it attacks nothing and does not fight back"
+            };
+            self.narrate(text.to_owned(), &mut says);
+        }
+        says
     }
 
     /// `journey_fight`: whether the Go to under way fights on the way, from now. Nothing
@@ -1517,7 +1593,7 @@ impl Bot {
         };
         j.set_passive(!fight);
         let name = j.name().to_owned();
-        self.fight.set_passive(!fight);
+        self.fight.set_passive(self.passive());
         let text = if fight {
             format!("Going to {name}: fighting on the way")
         } else {
@@ -1640,6 +1716,7 @@ impl Bot {
             on_entry: None,
             boss_mode: self.boss,
             collect_items: Vec::new(),
+            combat_off: self.combat_off,
         }
     }
 
@@ -1950,6 +2027,7 @@ impl Bot {
             self.sneak.on(),
         );
         if let Some(t) = &mut self.task {
+            t.set_fighting(!self.combat_off);
             t.observe(v);
             // At the loop's first stop: its coins are hidden there, the party's with them
             // (C-092).
@@ -2027,6 +2105,18 @@ impl Bot {
         {
             let name = v.room_name(Some(home));
             self.narrate(format!("Playing from {name}"), &mut says);
+        }
+        // Combat turned off in a fight (C-161): broken off once, as Flee breaks off a fight it
+        // cannot run from; then nothing. Flee, wanting control, goes first.
+        if std::mem::take(&mut self.break_off)
+            && v.engaged
+            && !self.leaving
+            && self.flee.wants(v).filter(|_| self.may_flee()).is_none()
+        {
+            self.acting = Some(BotMode::Fight);
+            self.doing = Some("breaking off".to_owned());
+            self.narrate("Combat off: breaking off the fight".to_owned(), &mut says);
+            return (Some(Do::Send(Action::new("break", Expect::Prompt))), says);
         }
         // A mode that finishes in its step (safe, rested, back home) hands over at once: the
         // stack is asked again, once.
@@ -2141,7 +2231,10 @@ impl Bot {
                         v.room_name(Some(home))
                     ))
                 }
-                BotMode::Idle => Step::wait("Waiting here"),
+                BotMode::Idle if self.combat_off && self.boss => {
+                    Step::wait("Boss fight: standing here, fighting nothing (Combat is off)")
+                }
+                BotMode::Idle => Step::wait(format!("Waiting here{}", self.fighting_nothing())),
             };
             // A follower goes where its leader takes it: none of its own modes walks it, Flee
             // aside (docs/plan/10-party-play.md §5).

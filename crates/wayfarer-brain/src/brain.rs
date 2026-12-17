@@ -764,6 +764,10 @@ impl Brain {
                 Some(s) => s.set_flee(on, now, out),
                 None => out.push(no_session("set_flee", &session)),
             },
+            ToClient::SetCombat { session, on } => match self.sessions.get_mut(&session) {
+                Some(s) => s.set_combat(on, now, out),
+                None => out.push(no_session("set_combat", &session)),
+            },
             ToClient::SetCollectItems { session, items } => match self.sessions.get_mut(&session) {
                 Some(s) => s.set_collect_items(&items, now, out),
                 None => out.push(no_session("set_collect_items", &session)),
