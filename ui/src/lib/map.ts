@@ -576,3 +576,60 @@ function drawRoom(
     ctx.fillText(String(marks.step), col(1), bottom);
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The loops list's picks, as both map panels draw them (C-171 shares the list between them)
+
+/** A loop as a map draws it: every room it passes and its stops; for the loop the bot runs,
+ * the stop it is at and its unticked stops. */
+export type LoopShape = NonNullable<ViewState["loop"]>;
+
+/** A listed loop's shape (a generated loop's id, a player's `custom:` id, or `mm:` and a
+ * MegaMud file). */
+export function loopShape(loops: Loops | undefined, id: string | null): LoopShape | null {
+  if (!id || !loops) return null;
+  const g = loops.generated.find((l) => l.id === id) ?? (loops.custom ?? []).find((l) => l.id === id);
+  if (g) return { path: g.path, stops: g.stops.map((s) => ({ map: s.map, room: s.room })) };
+  const m = loops.megamud.find((l) => `mm:${l.file}` === id);
+  return m ? { path: m.path, stops: m.stops.map((s) => ({ map: s.map, room: s.room })) } : null;
+}
+
+/** The picked loop as a base for one of the player's own: the id `save_loop` records, its name
+ * and its stops. */
+export function loopBase(
+  loops: Loops | undefined,
+  picked: string | null,
+): { id: string; name: string; stops: LoopStop[] } | null {
+  if (!picked || !loops) return null;
+  const g = loops.generated.find((l) => l.id === picked) ?? (loops.custom ?? []).find((l) => l.id === picked);
+  if (g) return { id: g.id, name: g.name, stops: g.stops };
+  const m = loops.megamud.find((l) => `mm:${l.file}` === picked);
+  return m ? { id: m.file, name: m.description || m.file, stops: m.stops } : null;
+}
+
+/** The bot's loop task while it is not stopped. */
+export function runningTask(bot: Bot | undefined): Bot["task"] | undefined {
+  return bot && bot.state !== "stopped" ? bot.task : undefined;
+}
+
+/** Whether the listed loop `id` is the one the bot runs. */
+export function isRunningLoop(task: Bot["task"] | undefined, id: string | null): boolean {
+  return !!task && !!id && (id === task.loop_id || id === `mm:${task.loop_id}`);
+}
+
+/**
+ * The loop a map draws: the one hovered or picked in the list, else the one the bot runs, its
+ * stop marked (C-092): its listed shape, else its stops alone.
+ */
+export function drawnLoop(
+  loops: Loops | undefined,
+  hover: string | null,
+  picked: string | null,
+  task: Bot["task"] | undefined,
+): LoopShape | null {
+  const id = hover ?? picked;
+  if (id && !isRunningLoop(task, id)) return loopShape(loops, id);
+  if (!task) return null;
+  const shape = loopShape(loops, task.loop_id) ?? loopShape(loops, `mm:${task.loop_id}`) ?? { path: [], stops: task.stops };
+  return { ...shape, at: task.stop, skip: task.skip };
+}
