@@ -990,3 +990,59 @@ async fn a_go_to_by_hand_replaces_the_bot_kept_for_the_next_entry() {
     assert_eq!(saved.on_entry, Some(wayfarer_store::BotState::Running));
     assert_eq!(saved.loop_id, None);
 }
+
+impl Game {
+    async fn fights(&mut self) -> wayfarer_proto::FightStats {
+        self.send(ToClient::FightsRequest(wayfarer_proto::FightsRequest {
+            session: ID.into(),
+            party: false,
+            since: Some("2026-10-19T00:00:00Z".into()),
+        }))
+        .await;
+        self.until(|m| match m {
+            ToGateway::Fights(f) => Some(f.clone()),
+            _ => None,
+        })
+        .await
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fight_over_is_a_row_in_the_store_and_in_the_answer() {
+    // C-160: written when it ends; the answer reads it back. Over a second alone: the world
+    // pack's load (`game`) is most of it.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    let (mut g, run) = arena_brain(brain_on(&path), &["large giant rat"]).await;
+    g.output(&line("*Combat Engaged*", 35)).await;
+    g.output(&line("You smack large giant rat for 9 damage!", 35))
+        .await;
+    g.idle(Duration::from_secs(1)).await;
+    let going = g.fights().await;
+    assert_eq!(going.fights, 0);
+    assert_eq!(going.under_way.len(), 1, "{going:#?}");
+    g.output(&line(
+        "The giant rat falls to the ground with a tortured squeak.",
+        35,
+    ))
+    .await;
+    g.output(&line("You gain 9 experience.", 35)).await;
+    g.idle(Duration::from_secs(10)).await;
+    let stats = g.fights().await;
+    assert_eq!(stats.fights, 1, "{stats:#?}");
+    assert!(stats.under_way.is_empty());
+    let group = &stats.one_round[0];
+    assert_eq!(
+        (
+            group.held.as_str(),
+            group.times,
+            group.damage,
+            group.exp_each
+        ),
+        ("giant rat", 1, 9, 9)
+    );
+    g.close(run).await;
+    let rows = store_at(&path).fights(ID, 0, 10).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].rounds, rows[0].result.as_str()), (1, "cleared"));
+}

@@ -533,6 +533,174 @@ pub struct CombatDetail {
     pub hists: Vec<HistRow>,
 }
 
+/// UI → brain: the fights of a character, or of its party, from a time on (answered with
+/// `fights`, C-160).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FightsRequest {
+    pub session: SessionId,
+    /// The fights of the party `session` is in (the members' rows joined into one fight each),
+    /// rather than its own.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub party: bool,
+    /// The window's start (RFC 3339): the fights that started at or after it. Absent: every
+    /// fight kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub since: Option<String>,
+}
+
+/// How a fight ended (C-160).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FightResult {
+    /// Nothing left in the room to fight.
+    #[default]
+    Cleared,
+    Fled,
+    Died,
+    /// The character went elsewhere, left the realm, or stopped fighting what is still here.
+    Left,
+    /// Not over yet (in `under_way` only).
+    UnderWay,
+}
+
+/// One source of a fighter's damage in a fight (C-160): `kind` as in [`AttackRow`] (`swing`,
+/// `backstab`, `cast`, `proc`, `shield`), or `opening` and `weave` (1.20).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SourceDamage {
+    pub kind: String,
+    /// The spell, for a cast; `item: spell` for a weapon's spell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    pub damage: i64,
+    /// Its lines: blows (misses among them), casts' and chains' lines.
+    pub lines: u32,
+}
+
+/// One fighter's part of a fight (C-160): a session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MemberDamage {
+    pub member: SessionId,
+    pub damage: i64,
+    pub taken: i64,
+    /// Most damage first.
+    pub sources: Vec<SourceDamage>,
+}
+
+/// One fight (C-160): a character's, or its party's, the members' rows joined.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FightRow {
+    /// When it started (RFC 3339).
+    pub started_at: String,
+    /// What the room held: names with counts, `2 lava elemental, fire giant`.
+    pub held: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub room: Option<RoomKey>,
+    pub rounds: u32,
+    /// Everybody's damage, and per round (rounded).
+    pub damage: i64,
+    pub per_round: i64,
+    pub taken: i64,
+    pub kills: u32,
+    pub exp: u64,
+    pub result: FightResult,
+    /// The member that fled or died, for a party's fight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub who: Option<SessionId>,
+    /// The HP (percent) of the one that fled or died, or of the character, at the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hp_percent: Option<i32>,
+    /// Damage of the killing lines beyond the hit points left, over the kills where the pack
+    /// gives the monster's hit points and our lines account for all of them; absent when no
+    /// kill does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub overkill: Option<i64>,
+    /// Who struck first, with what, and that source's lines in its first round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub opened_by: Option<FightOpener>,
+    /// Each member's part, most damage first.
+    pub members: Vec<MemberDamage>,
+}
+
+/// Who opened a fight (C-160): `2 swings`, `earthquake`, `elemental fury ×2`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FightOpener {
+    pub member: SessionId,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub name: Option<String>,
+    pub lines: u32,
+}
+
+/// The one-round fights against one kind of room (C-160): what it held, with the counts seen
+/// (`3–4 magma worm`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FightGroup {
+    pub held: String,
+    pub times: u32,
+    /// Per fight, rounded.
+    pub damage: i64,
+    /// Damage per kill, rounded; 0 with no kill.
+    pub per_kill: i64,
+    /// Overkill in thousandths of the damage, over the fights that have it; absent with none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub overkill_per_mille: Option<u32>,
+    /// The commonest opener.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub opened_by: Option<FightOpener>,
+    /// Exp per fight, rounded.
+    pub exp_each: u64,
+}
+
+/// How many fights took so many rounds (C-160): `1`, `2`, `3-5`, `6+`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct RoundsBin {
+    pub rounds: String,
+    pub fights: u32,
+}
+
+/// Brain → UIs: the answer to a `fights_request` (C-160).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FightStats {
+    pub session: SessionId,
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub party: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub since: Option<String>,
+    /// The members whose fights these are: the session alone, or its party.
+    pub members: Vec<SessionId>,
+    /// The fights over, in the window.
+    pub fights: u32,
+    /// The four bins, always.
+    pub rounds: Vec<RoundsBin>,
+    /// The one-round fights by what the room held, the most often first.
+    pub one_round: Vec<FightGroup>,
+    /// The fights of two rounds or more: how many and their rounds on average (tenths), and
+    /// the newest [`FIGHT_ROWS`] of them, newest first.
+    pub longer: u32,
+    pub longer_rounds_tenths: u32,
+    pub longer_rows: Vec<FightRow>,
+    /// The fight going on, if one is: its numbers so far.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FightRow>>", optional)]
+    pub under_way: Vec<FightRow>,
+}
+
+/// How many longer fights a [`FightStats`] lists.
+pub const FIGHT_ROWS: usize = 200;
+
 /// One attack's tries and how they came out (C-123), in [`CombatStats`]. The rates are left to
 /// the page: `tries` is `hits + misses + glances + resisted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1938,6 +2106,9 @@ pub enum ToClient {
     /// Brain → UIs: the answer to a `combat_detail_request`: the combat numbers over a window,
     /// with their histograms (C-125).
     CombatDetail(CombatDetail),
+    /// Brain → UIs: the answer to a `fights_request`: a character's or its party's fights over
+    /// a window (C-160).
+    Fights(FightStats),
     /// Brain → UIs: the character's settings, answering `settings_request` and `settings_save`
     /// (and sent again when the files change): every setting with its effective value, where
     /// the value comes from, and the value the `layer` file itself holds.
@@ -2052,6 +2223,8 @@ pub enum ToClient {
     /// UI → brain: the combat numbers over a window, with their histograms (a `combat_detail`,
     /// C-125).
     CombatDetailRequest(CombatDetailRequest),
+    /// UI → brain: the fights of a character or its party from a time on (a `fights`, C-160).
+    FightsRequest(FightsRequest),
     StatsReset {
         session: SessionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2376,6 +2549,8 @@ pub enum ToGateway {
     /// UI → brain: the combat numbers over a window, with their histograms (a `combat_detail`,
     /// C-125).
     CombatDetailRequest(CombatDetailRequest),
+    /// UI → brain: the fights of a character or its party from a time on (a `fights`, C-160).
+    FightsRequest(FightsRequest),
     /// UI → brain: zero the character's numbers. `only: "run"` ends the current run and starts
     /// a new one now, with its numbers at zero (exp/hr, kills, deaths, flees, rests); the ended
     /// run stays in the history. `only: "combat"` zeroes the combat numbers. Left out, both. A
@@ -2638,6 +2813,9 @@ pub enum ToGateway {
     /// Brain → UIs: the answer to a `combat_detail_request`: the combat numbers over a window,
     /// with their histograms (C-125).
     CombatDetail(CombatDetail),
+    /// Brain → UIs: the answer to a `fights_request`: a character's or its party's fights over
+    /// a window (C-160).
+    Fights(FightStats),
     /// Brain → UIs: the character's settings, answering `settings_request` and `settings_save`
     /// (and sent again when the files change): every setting with its effective value, where
     /// the value comes from, and the value the `layer` file itself holds.
@@ -2734,6 +2912,7 @@ impl ToClient {
         "gear_plan",
         "gear_detail",
         "combat_detail",
+        "fights",
         "settings",
         "found",
         "parties",
@@ -2755,6 +2934,7 @@ impl ToClient {
         "gear_plan_request",
         "gear_detail_request",
         "combat_detail_request",
+        "fights_request",
         "stats_reset",
         "settings_request",
         "settings_save",
@@ -2810,6 +2990,7 @@ impl ToClient {
             Self::GearPlan(_) => "gear_plan",
             Self::GearDetail(_) => "gear_detail",
             Self::CombatDetail(_) => "combat_detail",
+            Self::Fights(_) => "fights",
             Self::Settings { .. } => "settings",
             Self::Found { .. } => "found",
             Self::Parties { .. } => "parties",
@@ -2831,6 +3012,7 @@ impl ToClient {
             Self::GearPlanRequest(_) => "gear_plan_request",
             Self::GearDetailRequest(_) => "gear_detail_request",
             Self::CombatDetailRequest(_) => "combat_detail_request",
+            Self::FightsRequest(_) => "fights_request",
             Self::StatsReset { .. } => "stats_reset",
             Self::SettingsRequest { .. } => "settings_request",
             Self::SettingsSave { .. } => "settings_save",
@@ -2917,7 +3099,9 @@ impl ToClient {
             | Self::GearPlanRequest(GearPlanRequest { session, .. })
             | Self::GearDetailRequest(GearDetailRequest { session, .. })
             | Self::CombatDetail(CombatDetail { session, .. })
-            | Self::CombatDetailRequest(CombatDetailRequest { session, .. }) => Some(session),
+            | Self::CombatDetailRequest(CombatDetailRequest { session, .. })
+            | Self::Fights(FightStats { session, .. })
+            | Self::FightsRequest(FightsRequest { session, .. }) => Some(session),
             Self::Notice { session, .. }
             | Self::Warning { session, .. }
             | Self::StateRequest { session } => session.as_deref(),
@@ -2977,6 +3161,7 @@ impl ToGateway {
         "gear_plan_request",
         "gear_detail_request",
         "combat_detail_request",
+        "fights_request",
         "stats_reset",
         "settings_request",
         "settings_save",
@@ -3011,6 +3196,7 @@ impl ToGateway {
         "gear_plan",
         "gear_detail",
         "combat_detail",
+        "fights",
         "settings",
         "found",
         "parties",
@@ -3048,6 +3234,7 @@ impl ToGateway {
             Self::GearPlanRequest(_) => "gear_plan_request",
             Self::GearDetailRequest(_) => "gear_detail_request",
             Self::CombatDetailRequest(_) => "combat_detail_request",
+            Self::FightsRequest(_) => "fights_request",
             Self::StatsReset { .. } => "stats_reset",
             Self::SettingsRequest { .. } => "settings_request",
             Self::SettingsSave { .. } => "settings_save",
@@ -3082,6 +3269,7 @@ impl ToGateway {
             Self::GearPlan(_) => "gear_plan",
             Self::GearDetail(_) => "gear_detail",
             Self::CombatDetail(_) => "combat_detail",
+            Self::Fights(_) => "fights",
             Self::Settings { .. } => "settings",
             Self::Found { .. } => "found",
             Self::Parties { .. } => "parties",
@@ -3120,6 +3308,7 @@ impl ToGateway {
             | Self::GearPlanRequest(_)
             | Self::GearDetailRequest(_)
             | Self::CombatDetailRequest(_)
+            | Self::FightsRequest(_)
             | Self::StatsReset { .. }
             | Self::SettingsRequest { .. }
             | Self::SettingsSave { .. }
@@ -3154,6 +3343,7 @@ impl ToGateway {
             | Self::GearPlan(_)
             | Self::GearDetail(_)
             | Self::CombatDetail(_)
+            | Self::Fights(_)
             | Self::Settings { .. }
             | Self::Found { .. }
             | Self::Parties { .. }
@@ -3220,6 +3410,7 @@ impl ToGateway {
             Self::GearPlanRequest(r) => ToClient::GearPlanRequest(r),
             Self::GearDetailRequest(r) => ToClient::GearDetailRequest(r),
             Self::CombatDetailRequest(r) => ToClient::CombatDetailRequest(r),
+            Self::FightsRequest(r) => ToClient::FightsRequest(r),
             Self::StatsReset { session, only } => ToClient::StatsReset { session, only },
             Self::SettingsRequest { session, layer } => {
                 ToClient::SettingsRequest { session, layer }
@@ -3370,6 +3561,7 @@ impl ToGateway {
             Self::GearPlan(p) => ToClient::GearPlan(p),
             Self::GearDetail(d) => ToClient::GearDetail(d),
             Self::CombatDetail(d) => ToClient::CombatDetail(d),
+            Self::Fights(f) => ToClient::Fights(f),
             Self::Settings {
                 session,
                 layer,

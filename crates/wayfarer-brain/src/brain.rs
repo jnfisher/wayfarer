@@ -799,6 +799,7 @@ impl Brain {
                 Some(s) => s.combat_detail(req.window, out),
                 None => out.push(no_session("combat_detail_request", &req.session)),
             },
+            ToClient::FightsRequest(req) => self.fights_request(req, out),
             ToClient::StatsRequest { session } => match self.sessions.get_mut(&session) {
                 Some(s) => s.stats_request(out),
                 None => out.push(no_session("stats_request", &session)),
@@ -940,6 +941,48 @@ impl Brain {
             ToClient::Error { message } => tracing::warn!("the gateway says: {message}"),
             other => tracing::debug!("ignored: {:?}", other.type_name()),
         }
+    }
+
+    /// `fights_request` (C-160): the session's fights, or its party's, from a time on.
+    fn fights_request(&mut self, req: wayfarer_proto::FightsRequest, out: &mut Vec<ToGateway>) {
+        if !self.sessions.contains_key(&req.session) {
+            out.push(no_session("fights_request", &req.session));
+            return;
+        }
+        let since_ms = match req.since.as_deref() {
+            None => None,
+            Some(t) => match crate::clock::parse_rfc3339(t) {
+                Some(secs) => Some(secs.saturating_mul(1000)),
+                None => {
+                    out.push(ToGateway::Warning {
+                        session: Some(req.session.clone()),
+                        text: format!("fights_request: {t:?} is no RFC 3339 time"),
+                    });
+                    return;
+                }
+            },
+        };
+        let members = if req.party {
+            self.parties.members_of(&req.session)
+        } else {
+            vec![req.session.clone()]
+        };
+        let (mut rows, mut under_way) = (Vec::new(), Vec::new());
+        for m in &members {
+            if let Some(s) = self.sessions.get_mut(m) {
+                let (over, now) = s.fights(since_ms);
+                rows.extend(over.into_iter().map(|f| (m.clone(), f)));
+                under_way.extend(now.map(|f| (m.clone(), f)));
+            }
+        }
+        out.push(ToGateway::Fights(crate::combat_stats::fights::fight_stats(
+            &req.session,
+            req.party,
+            req.since,
+            members,
+            &rows,
+            &under_way,
+        )));
     }
 
     /// Keep the parties changed in the store and forget those deleted.
