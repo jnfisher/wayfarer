@@ -212,6 +212,15 @@ const KNOWN: &[(&str, u64, &str)] = &[
      `angry kobold thief`; seed 0 takes 8310 and names it `angry kobold`.",
     ),
     (
+        "transcript-thornwyn-early",
+        326,
+        "\"The filthbug swipes at Kasimir with its claws!\": WCCMSG 8295 is a melee slot's miss \
+         text (the filthbug's) and also, as a deflect text, in Nahr's slot of the spell kind, \
+         which the prototype read first and made its third text `mon_dodge_you`. Only melee slots \
+         name blow texts (C-158), so it is the miss text's third, `mon_miss_other`, a miss on \
+         Kasimir.",
+    ),
+    (
         "capture-status-screens",
         111,
         "The own row after \"You are not in a party at the present time.\": `par` always ends \
