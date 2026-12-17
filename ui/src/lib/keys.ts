@@ -3,6 +3,7 @@
 // "Keys" table in docs/web-ui.md in step with it.
 
 import type { SessionState } from "../proto";
+import { PAUSE_KEY } from "./bot";
 
 export interface KeyRow {
   keys: string;
@@ -116,6 +117,12 @@ export const KEY_ROWS: KeyRow[] = [
   },
   {
     group: "Bot",
+    keys: "Shift+F9, or Pause all on the new page's top bar",
+    does:
+      "Pause every bot that is running, as F9 does for one; again puts back exactly the ones it paused (the button reads Resume and how many it holds)",
+  },
+  {
+    group: "Bot",
     keys: "Alt+K, or [-] / [☠] in the tile's header",
     does: "Boss fight mode on or off for the focused character's whole party (or the character, out of one); Shift+click the button for that character only (on a Mac, Option)",
   },
@@ -175,6 +182,8 @@ export const SETTINGS_PANEL_CODE = "KeyT";
 export const ACCOUNTS_PANEL_CODE = "KeyA";
 export const GEAR_CODE = "KeyE";
 export const BOSS_MODE_CODE = "KeyK";
+/** With Shift: Pause all (C-166); the same key as one bot's pause. */
+export const PAUSE_ALL_KEY = PAUSE_KEY;
 export const ZOOM_IN_KEYS = ["+", "="];
 export const ZOOM_OUT_KEYS = ["-"];
 export const ZOOM_RESET_KEYS = ["0"];

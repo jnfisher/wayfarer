@@ -202,9 +202,40 @@ export function initialTheme(page: Page, storage = safeStorage()): ThemeName {
   return storedTheme(storage) ?? defaultTheme(page);
 }
 
-/** The page shown by this URL: `?ui=new` is the new page. */
-export function pageOf(search: string): Page {
-  return new URLSearchParams(search).get("ui") === "new" ? "new" : "today";
+/** Where the page chosen last is kept (C-166): `new`, or `old` for today's. index.html reads it
+ * too, for the theme a page opens in. */
+export const PAGE_KEY = "wayfarer.ui";
+
+/** The page asked for: `?ui=new` or `?ui=old` in the URL, else the one kept in this browser,
+ * else today's (the default until C-176). */
+export function pageOf(search: string, storage: Pick<Storage, "getItem"> | undefined = safeStorage()): Page {
+  const asked = new URLSearchParams(search).get("ui");
+  if (asked === "new") return "new";
+  if (asked === "old") return "today";
+  let kept: string | null = null;
+  try {
+    kept = storage?.getItem(PAGE_KEY) ?? null;
+  } catch {
+    // Blocked: today's page.
+  }
+  return kept === "new" ? "new" : "today";
+}
+
+/** Keep the page chosen, for the next visit. */
+export function savePage(page: Page, storage: Pick<Storage, "setItem"> | undefined = safeStorage()): void {
+  try {
+    storage?.setItem(PAGE_KEY, page === "new" ? "new" : "old");
+  } catch {
+    // Private mode or storage full: the choice holds for this visit.
+  }
+}
+
+/** The page this visit opens on (`pageOf`); a choice in the URL is kept, as a click would be. */
+export function choosePage(search: string, storage: Storage | undefined = safeStorage()): Page {
+  const page = pageOf(search, storage);
+  const asked = new URLSearchParams(search).get("ui");
+  if (asked === "new" || asked === "old") savePage(page, storage);
+  return page;
 }
 
 /** The theme on the root now (index.html sets it before anything draws). */
@@ -228,12 +259,19 @@ export function setTheme(
   root: HTMLElement = document.documentElement,
   storage: Pick<Storage, "setItem"> | undefined = safeStorage(),
 ): void {
-  root.dataset.theme = name;
   try {
     storage?.setItem(STORAGE_KEY, name);
   } catch {
     // Private mode or storage full: the switch still holds for this visit.
   }
+  applyTheme(name, root);
+}
+
+/** Show a theme without keeping it: switching pages with no choice made shows that page's
+ * default. */
+export function applyTheme(name: ThemeName, root: HTMLElement = document.documentElement): void {
+  if (root.dataset.theme === name) return;
+  root.dataset.theme = name;
   for (const fn of listeners) fn(name);
 }
 
