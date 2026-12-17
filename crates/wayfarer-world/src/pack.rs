@@ -8,12 +8,14 @@ use serde_json::Value;
 use wayfarer_parse::{GameTexts, ItemTexts, Message, MonsterAttack, MonsterTexts};
 
 use crate::Error;
-use crate::schema::SCHEMA_VERSION;
+use crate::schema::{MIN_SCHEMA_VERSION, SCHEMA_VERSION};
+use crate::sheets::{Area, Place, Sheet};
 use crate::walk::Key;
 
 /// An open world pack, read only.
 pub struct WorldPack {
     conn: Connection,
+    version: i64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -261,21 +263,118 @@ fn raw_ints(v: &Value, table: &str, field: &str) -> Result<Vec<i64>, Error> {
 }
 
 impl WorldPack {
-    /// Open a pack read only and check its schema version.
+    /// Open a pack read only and check its schema version: [`MIN_SCHEMA_VERSION`] up to
+    /// [`SCHEMA_VERSION`]. An older pack lacks only the map's places ([`Self::has_places`]).
     pub fn open(path: &Path) -> Result<WorldPack, Error> {
         let conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        let pack = WorldPack { conn };
+        let mut pack = WorldPack { conn, version: 0 };
         let version: Option<String> = pack.meta("schema_version")?;
-        if version.as_deref() != Some(&SCHEMA_VERSION.to_string()) {
-            return Err(Error::Format(format!(
-                "{}: schema version {version:?}, this build reads {SCHEMA_VERSION}",
-                path.display()
-            )));
+        match version.as_deref().and_then(|v| v.parse::<i64>().ok()) {
+            Some(v) if (MIN_SCHEMA_VERSION..=SCHEMA_VERSION).contains(&v) => pack.version = v,
+            _ => {
+                return Err(Error::Format(format!(
+                    "{}: schema version {version:?}, this build reads \
+                     {MIN_SCHEMA_VERSION} to {SCHEMA_VERSION}",
+                    path.display()
+                )));
+            }
         }
         Ok(pack)
+    }
+
+    /// The pack's schema version.
+    pub fn schema_version(&self) -> i64 {
+        self.version
+    }
+
+    /// Whether the pack has the map's places (schema version 2 on). Without them,
+    /// [`Self::places`], [`Self::sheets`], [`Self::areas`] and [`Self::exit_misfits`] give
+    /// `None`: the pack needs rebuilding with `import-world`.
+    pub fn has_places(&self) -> bool {
+        self.version >= 2
+    }
+
+    /// Every room's fixed place, in (map, room) order; `None` for a pack built before them.
+    pub fn places(&self) -> Result<Option<Vec<Place>>, Error> {
+        if !self.has_places() {
+            return Ok(None);
+        }
+        let mut st = self
+            .conn
+            .prepare("SELECT map, room, sheet, x, y, level FROM places ORDER BY map, room")?;
+        let rows = st.query_map([], |r| {
+            Ok(Place {
+                key: (r.get(0)?, r.get(1)?),
+                sheet: r.get(2)?,
+                x: r.get(3)?,
+                y: r.get(4)?,
+                level: r.get(5)?,
+            })
+        })?;
+        Ok(Some(rows.collect::<Result<_, _>>()?))
+    }
+
+    /// The sheets by id (1 is the largest); `None` for a pack built before them.
+    pub fn sheets(&self) -> Result<Option<Vec<Sheet>>, Error> {
+        if !self.has_places() {
+            return Ok(None);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT id, name, rooms, min_x, min_y, max_x, max_y, min_level, max_level \
+             FROM sheets ORDER BY id",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(Sheet {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                rooms: r.get(2)?,
+                min_x: r.get(3)?,
+                min_y: r.get(4)?,
+                max_x: r.get(5)?,
+                max_y: r.get(6)?,
+                min_level: r.get(7)?,
+                max_level: r.get(8)?,
+            })
+        })?;
+        Ok(Some(rows.collect::<Result<_, _>>()?))
+    }
+
+    /// Each area's rooms per sheet and level, by (sheet, level, name); `None` for a pack built
+    /// before them.
+    pub fn areas(&self) -> Result<Option<Vec<Area>>, Error> {
+        if !self.has_places() {
+            return Ok(None);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT sheet, level, name, rooms, x, y FROM areas ORDER BY sheet, level, name",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(Area {
+                sheet: r.get(0)?,
+                level: r.get(1)?,
+                name: r.get(2)?,
+                rooms: r.get(3)?,
+                x: r.get(4)?,
+                y: r.get(5)?,
+            })
+        })?;
+        Ok(Some(rows.collect::<Result<_, _>>()?))
+    }
+
+    /// (room, direction) of every exit that does not fit, in order; `None` for a pack built
+    /// before them.
+    pub fn exit_misfits(&self) -> Result<Option<Vec<(Key, u8)>>, Error> {
+        if !self.has_places() {
+            return Ok(None);
+        }
+        let mut st = self.conn.prepare(
+            "SELECT from_map, from_room, dir FROM exit_misfits ORDER BY from_map, from_room, dir",
+        )?;
+        let rows = st.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?;
+        Ok(Some(rows.collect::<Result<_, _>>()?))
     }
 
     /// The connection, for a module that filters raw records in SQL before reading them

@@ -5,8 +5,13 @@
 //! monsters in the room, shop quantities, ...) are only in `raw`. Tables with large rows keep
 //! their rowid: `WITHOUT ROWID` stores big rows badly (the pack nearly triples in size).
 
-/// Bumped when a table or column changes meaning.
-pub const SCHEMA_VERSION: i64 = 1;
+/// Bumped when a table or column changes meaning, or tables are added. 2: the map's places
+/// (`places`, `sheets`, `areas`, `exit_misfits`).
+pub const SCHEMA_VERSION: i64 = 2;
+
+/// The oldest version this build still opens: a version 1 pack is version 2 without the map's
+/// places ([`crate::WorldPack::has_places`]).
+pub const MIN_SCHEMA_VERSION: i64 = 1;
 
 pub const SQL: &str = r#"
 CREATE TABLE pack_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -179,6 +184,41 @@ CREATE TABLE mm_path_steps (
     walk_room INTEGER,
     id_match TEXT,                   -- exact, title, none, wildcard
     PRIMARY KEY (file, step)
+) WITHOUT ROWID;
+CREATE TABLE places (               -- every room's fixed place on the map (sheets.rs)
+    map INTEGER NOT NULL,
+    room INTEGER NOT NULL,
+    sheet INTEGER NOT NULL,          -- 1 is the largest sheet
+    x INTEGER NOT NULL,              -- grows east
+    y INTEGER NOT NULL,              -- grows south
+    level INTEGER NOT NULL,          -- grows up
+    PRIMARY KEY (map, room)
+) WITHOUT ROWID;
+CREATE TABLE sheets (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,              -- its largest area's
+    rooms INTEGER NOT NULL,
+    min_x INTEGER NOT NULL,
+    min_y INTEGER NOT NULL,
+    max_x INTEGER NOT NULL,
+    max_y INTEGER NOT NULL,
+    min_level INTEGER NOT NULL,
+    max_level INTEGER NOT NULL
+);
+CREATE TABLE areas (                 -- an area's rooms on one level of one sheet
+    sheet INTEGER NOT NULL,
+    level INTEGER NOT NULL,
+    name TEXT NOT NULL,              -- room name up to the first comma
+    rooms INTEGER NOT NULL,
+    x REAL NOT NULL,                 -- the mean of its rooms' cells
+    y REAL NOT NULL,
+    PRIMARY KEY (sheet, level, name)
+) WITHOUT ROWID;
+CREATE TABLE exit_misfits (          -- exits that do not fit: drawn as markers, never lines
+    from_map INTEGER NOT NULL,
+    from_room INTEGER NOT NULL,
+    dir INTEGER NOT NULL,
+    PRIMARY KEY (from_map, from_room, dir)
 ) WITHOUT ROWID;
 CREATE VIEW mm_loops AS SELECT * FROM mm_paths WHERE is_loop = 1;
 CREATE VIEW mm_loop_steps AS

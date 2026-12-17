@@ -148,6 +148,17 @@ cp examples/dev.toml $D/wayfarer.toml
   The brain reads a spell's damage lines by their place in the spell's message, from the
   spell records the pack keeps whole. If the log says "the world pack has no spell records",
   the pack is missing them: rebuild it with the command `serve` prints.
+
+
+  Besides the game's rooms, monsters, items and MegaMud's paths, the pack holds the map's
+  fixed places (schema version 2, since C-162): every room's sheet, cell and level, each
+  sheet's name, size and bounds, the areas on each sheet and level (for the names shown far
+  out), and the exits that do not fit their direction (drawn as markers, never lines). They
+  are worked out once by `import-world`, the same every time
+  ([wayfarer-world's README](../crates/wayfarer-world/README.md#the-maps-places)). A pack
+  built before them still opens and the map works as before, but the brain logs "this world
+  pack has no map places: rebuild it with import-world" once: run the `import-world` line
+  above again. A release brings its own pack, rebuilt.
 - Logs are kept under the same directory ([gateway.md](gateway.md)).
 
 ## 3. Token and bind
@@ -218,6 +229,10 @@ cd ~/wayfarer && git pull
 cargo build --release && npm --prefix ui ci && npm --prefix ui run build
 systemctl --user restart wayfarer          # everyone logs off and back on
 ```
+
+Rebuild `world.sqlite` with the `import-world` line of [step 2](#2-data-directory) after a pull
+that changes the pack's schema; the brain says so in its log when the pack is too old for
+something.
 
 Back up the data directory (`tar czf wayfarer-backup.tgz -C ~/.local/share wayfarer`); it
 holds your credentials and token, so keep the archive private. (`--exclude wayfarer/releases`

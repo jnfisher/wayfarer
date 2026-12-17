@@ -44,6 +44,7 @@ tables (rows, MANIFEST.json rows):
   exits       62352          from rooms
   shop_stock   1203          from shops
 run-time tables, not imported: WCCACMSR 795, WCCITOWN 37, WCCUSERS 0, WCCGANGS 0, WCCBANKS 0
+map: 26720 rooms on 425 sheets (largest 16925, 244 of one room); 60543 of 62352 exits fit (97.1%)
 megamud (megamud):
   waypoints 783: 726 resolve to a game room (584 to exactly one)
   paths 1957 (195 loops): 1781 walk to the end, 62 break, 114 have no start room
@@ -124,6 +125,43 @@ export's record order (`_id` in `raw`), which decides between equally good patte
 Also `rooms_by_name`, `room_raw`, `item`, `spell`, `shop` (with stock), `message`,
 `text_block`, `waypoints`, `paths`, `path_steps` and `meta`. The pack is opened read only and
 nothing is loaded up front.
+
+## The map's places
+
+`import-world` gives every room a fixed place, (sheet, x, y, level), so a map drawn from the
+pack never rearranges as the character moves (`sheets.rs`, C-162; `docs/plan/11-modern-ui.md`
+"The map"). x grows east, y south, the level up; the eight compass directions move one cell,
+up and down change the level and keep the cell.
+
+- **True.** Within a sheet no two rooms share a cell. An exit *fits* when its rooms are in one
+  sheet, one step apart in its direction; only those may be drawn as lines. Every other exit
+  is in `exit_misfits` and is drawn as a marker at each end. Remote Action exits never fit
+  (they act on another room); Map Change exits are followed like any other.
+- **How.** One sheet at a time from a seed (the Town Gates, 1/1, then the lowest unplaced
+  (map, room)); each placed room offers its neighbours the cell its exit says, by its own
+  exits and by the exits into it. Offers go in three tiers, the surest geometry first (an exit
+  with its opposite back, then any other exit out, then an exit in), and in the order made
+  within a tier. A room whose offered cell is taken is not forced: the exit is a misfit, and a
+  room no offer places starts a new sheet. Sheets are numbered from 1, largest first.
+- **The same every time**: no hash order, no randomness; the same export gives a
+  byte-identical pack.
+- **Areas**: a room's area is its name up to the first comma. `areas` holds per sheet and
+  level each area's room count and the mean of its cells, for the names shown far out; a
+  sheet's name is its largest area's.
+- **The stock world** (`tests/sheets.rs`): 97.1% of 62,352 exits fit (97.5% of those that are
+  not Remote Actions), the largest sheet holds 16,925 of 26,720 rooms, 425 sheets of which 244
+  hold one room. Placing takes about 35 ms in a release build.
+
+```rust
+let places = pack.places()?;     // Option<Vec<Place>>: None for a pack built before them
+let sheets = pack.sheets()?;     // Option<Vec<Sheet>>, by id
+let areas = pack.areas()?;       // Option<Vec<sheets::Area>>
+let misfits = pack.exit_misfits()?;   // Option<Vec<((map, room), dir)>>
+```
+
+A pack of schema version 1 still opens (`has_places()` is false and these give `None`); the
+brain logs "this world pack has no map places: rebuild it with import-world" once and maps as
+before.
 
 ## Rooms in memory: graph, routes, belief, layout, monsters, go to, loops
 

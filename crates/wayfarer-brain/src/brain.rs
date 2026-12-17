@@ -293,6 +293,10 @@ impl World {
 
     /// An open pack: its game texts and its atlas (no `info`).
     pub fn from_pack(pack: WorldPack) -> Result<Self, wayfarer_world::Error> {
+        if !pack.has_places() {
+            // Said once, when the pack is loaded; the map works as before without them.
+            tracing::warn!("this world pack has no map places: rebuild it with import-world");
+        }
         let texts = pack.game_texts()?;
         let registry = Registry::new(&texts);
         if !registry.spells_by_place() {
