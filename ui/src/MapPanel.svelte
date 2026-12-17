@@ -42,7 +42,7 @@
     type GoRow,
   } from "./lib/goto";
   import type { LayoutStorage } from "./lib/layout";
-  import { FONT_FAMILY } from "./lib/theme";
+  import { FONT_FAMILY, mapColours, onThemeChange } from "./lib/theme";
   import { lockedTitle } from "./lib/parties";
   import type { CharacterState, GeneratedLoop, LoopStop, MapRoom, MegaMudLoop, Place, RoomKey, SessionInfo, Walking } from "./proto";
 
@@ -540,6 +540,10 @@
     });
   });
 
+  // The map draws in the theme's colours: a switch draws it again.
+  let themeTick = $state(0);
+  $effect(() => onThemeChange(() => themeTick++));
+
   // Draw at the device's pixel ratio so the VGA look stays sharp on Retina.
   $effect(() => {
     if (!canvas || !view || width === 0 || height === 0) return;
@@ -549,7 +553,8 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawMap(ctx, view, vs, FONT_FAMILY);
+    void themeTick;
+    drawMap(ctx, view, vs, FONT_FAMILY, mapColours());
   });
 
   // Pointer: a press that does not move is a click (walk there); one that moves pans.
@@ -988,17 +993,17 @@
   }
   .msg {
     margin: 1em 1ch;
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .msg.locked {
     margin: 2px 1ch;
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   .paused {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .route.stale {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .bar {
     display: flex;
@@ -1009,13 +1014,13 @@
   }
   .bar,
   .loops {
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .go {
     padding: 2px 1ch;
     max-height: 40%;
     overflow-y: auto;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .field {
     display: flex;
@@ -1033,20 +1038,21 @@
   .field .name {
     flex: none;
     width: 4ch;
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   .field input:not([type="checkbox"]) {
     flex: 1;
     min-width: 0;
     box-sizing: border-box;
     font: inherit;
-    color: var(--vga-white);
-    background: var(--vga-black);
-    border: 1px solid var(--vga-darkgray);
+    color: var(--text-strong);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
   }
   .field .toggle {
     flex: none;
-    color: var(--vga-lightgray);
+    color: var(--text);
     background: none;
     padding: 0;
   }
@@ -1069,35 +1075,38 @@
   }
   .go .row,
   .go .open {
-    color: var(--vga-lightgray);
+    color: var(--text);
     background: none;
     padding: 0;
     text-align: left;
   }
   .go li.none .row {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   .go li.on .row {
-    color: #000;
-    background: var(--vga-lightcyan);
+    color: var(--text-on-fill);
+    background: var(--accent);
     padding: 0 1ch;
   }
   .go .walk {
-    background: var(--vga-lightgreen);
+    background: var(--state-good);
+    color: var(--text-on-fill);
   }
   .go .look {
-    background: var(--vga-lightcyan);
+    background: var(--accent);
+    color: var(--text-on-fill);
   }
   .go .why {
-    background: var(--vga-yellow);
+    background: var(--emphasis);
+    color: var(--text-on-fill);
   }
   .go .whytext {
     flex-basis: 100%;
     padding-left: 2ch;
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .fight {
-    color: var(--dim);
+    color: var(--text-dim);
     white-space: nowrap;
   }
   .loops {
@@ -1108,7 +1117,7 @@
   .loops .head {
     position: sticky;
     top: 0;
-    background: #000;
+    background: var(--surface-inset);
     z-index: 1;
   }
   .loops li.row {
@@ -1140,18 +1149,18 @@
     line-height: 1.2;
   }
   .loops .meta .reason {
-    color: var(--vga-lightred, #f55);
+    color: var(--state-danger);
   }
   .loops .stopsbtn {
     background: none;
-    color: var(--vga-lightgray);
+    color: var(--text);
     padding: 0 0 0 1ch;
   }
   .loops li.isrunning .running {
-    color: var(--vga-lightgreen);
+    color: var(--state-running);
   }
   .loops li.isrunning {
-    border-left: 2px solid var(--vga-lightgreen);
+    border-left: 2px solid var(--state-running);
   }
   .loops .around {
     padding: 2px 0;
@@ -1159,7 +1168,7 @@
   .loops .dist {
     min-width: 3ch;
     text-align: right;
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .loops ul {
     list-style: none;
@@ -1176,24 +1185,25 @@
     margin: 0;
   }
   .loops .pick {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
     background: none;
     padding: 0;
   }
   .loops li.on .pick {
-    color: #000;
-    background: var(--vga-yellow);
+    color: var(--text-on-fill);
+    background: var(--emphasis);
     padding: 0 1ch;
   }
   .loops .run {
-    background: var(--vga-lightgreen);
+    background: var(--state-good);
+    color: var(--text-on-fill);
   }
   .loops .run:disabled {
-    background: var(--vga-darkgray);
+    background: var(--state-off);
     cursor: default;
   }
   .loops .running {
-    color: var(--vga-lightgreen);
+    color: var(--state-running);
   }
   .loops ul.stops {
     padding-left: 4ch;
@@ -1211,7 +1221,7 @@
     flex-basis: 100%;
   }
   .loops ul.stops li.at {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   label {
     display: flex;
@@ -1233,7 +1243,7 @@
     align-items: center;
     gap: 1ch;
     padding: 0 1ch;
-    background: var(--vga-black);
+    background: var(--surface-inset);
   }
   .here {
     position: absolute;
@@ -1241,12 +1251,12 @@
     right: 1ch;
     z-index: 1;
     padding: 0 1ch;
-    background: var(--vga-black);
-    color: var(--vga-lightcyan);
+    background: var(--surface-inset);
+    color: var(--accent);
     pointer-events: none;
   }
   .here.lost {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   canvas {
     position: absolute;
@@ -1259,33 +1269,35 @@
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   button:disabled {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
     cursor: default;
   }
   .stop {
-    background: var(--vga-lightred);
+    background: var(--state-danger);
+    color: var(--text-on-fill);
   }
   .level {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .maybe {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .to {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .short {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .route {
     flex-basis: 100%;
-    color: var(--vga-white);
+    color: var(--text-strong);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1295,23 +1307,23 @@
     pointer-events: none;
     padding: 0 1ch;
     max-width: 40ch;
-    color: var(--vga-lightgray);
-    background: var(--vga-blue);
-    border: 1px solid var(--vga-lightcyan);
+    color: var(--text);
+    background: var(--surface-overlay);
+    border: 1px solid var(--accent);
     white-space: nowrap;
     z-index: 1;
   }
   .tip .name {
-    color: var(--vga-white);
+    color: var(--text-strong);
   }
   .tip div {
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .dim {
-    color: var(--vga-darkgray);
+    color: var(--text-dim);
   }
   code {
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
 </style>

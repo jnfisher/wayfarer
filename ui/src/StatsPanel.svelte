@@ -258,14 +258,14 @@
   .dim {
     margin: 0;
     padding: 0 1ch;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .current {
     padding: 2px 1ch 4px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .since {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .since .reset {
     margin-left: 0.5em;
@@ -283,13 +283,13 @@
   .n {
     font-size: 32px;
     line-height: 32px;
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .label {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .spark {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
     white-space: pre;
     overflow: hidden;
   }
@@ -304,22 +304,23 @@
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   .combat,
   .stash,
   .time {
     padding: 2px 1ch 4px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .time .bar {
     display: flex;
     height: 8px;
     margin: 2px 0 4px;
-    background: var(--vga-black, #000);
+    background: var(--surface-inset);
   }
   .times {
     display: grid;
@@ -341,43 +342,43 @@
   .t-dur {
     width: 8ch;
     text-align: right;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .fight {
-    background: var(--vga-lightred);
+    background: var(--state-fighting);
   }
   .flee {
-    background: var(--vga-lightmagenta);
+    background: var(--state-fleeing);
   }
   .rest {
-    background: var(--vga-lightblue);
+    background: var(--state-resting);
   }
   .walk {
-    background: var(--vga-lightgreen);
+    background: var(--state-running);
   }
   .upkeep {
-    background: var(--vga-yellow);
+    background: var(--state-loot);
   }
   .wait {
-    background: var(--vga-lightgray);
+    background: var(--text);
   }
   .paused {
-    background: var(--vga-darkgray);
+    background: var(--state-off);
   }
   .away {
-    background: var(--frame);
+    background: var(--line);
   }
   .eff {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .dim-line {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .combat .dim {
     padding: 0;
   }
   .summary {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .table .k {
     width: 6ch;
@@ -391,24 +392,24 @@
     text-overflow: ellipsis;
   }
   .taken {
-    color: var(--vga-lightred);
+    color: var(--state-danger);
   }
   .row.few {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .s-room {
     width: 12ch;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .c-range {
     width: 9ch;
     text-align: right;
   }
   .note {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .monsters {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .list {
     flex: 1;
@@ -422,10 +423,10 @@
     white-space: pre;
   }
   .row.head {
-    color: var(--frame);
+    color: var(--line);
   }
   .row.live {
-    color: var(--vga-lightcyan);
+    color: var(--accent);
   }
   .c-start {
     width: 11ch;

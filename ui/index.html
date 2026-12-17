@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>wayfarer</title>
+    <!-- The theme, before anything draws, so no other theme flashes on load: the choice kept in
+         this browser, else the page's default (src/lib/theme.ts initialTheme; theme.test.ts runs
+         this script against it). -->
+    <script>
+      (function () {
+        var themes = ["modern", "cartographer-day", "cartographer-night", "classic"];
+        var name = null;
+        try {
+          name = localStorage.getItem("wayfarer.theme");
+        } catch (e) {}
+        if (themes.indexOf(name) < 0) {
+          name = new URLSearchParams(location.search).get("ui") === "new" ? "modern" : "classic";
+        }
+        document.documentElement.setAttribute("data-theme", name);
+      })();
+    </script>
     <link rel="preload" href="/fonts/Web437_IBM_VGA_8x16.woff" as="font" type="font/woff" crossorigin />
   </head>
   <body>

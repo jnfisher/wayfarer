@@ -1,0 +1,60 @@
+/* The bundled fonts (public/fonts/README.md): the page needs no network. */
+
+/* The IBM VGA 8x16 font from the Ultimate Oldschool PC Font Pack by VileR (int10h.org),
+   CC BY-SA 4.0: public/fonts/LICENSE.TXT. The terminal's font in every theme. */
+@font-face {
+  font-family: "Px437 IBM VGA 8x16";
+  src: url("/fonts/Web437_IBM_VGA_8x16.woff") format("woff");
+  font-display: block;
+}
+
+/* Inter, JetBrains Mono, Alegreya and Alegreya SC: SIL Open Font License 1.1,
+   public/fonts/OFL-*.txt. */
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-600-normal.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya";
+  src: url("/fonts/alegreya-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya";
+  src: url("/fonts/alegreya-latin-700-normal.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya SC";
+  src: url("/fonts/alegreya-sc-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya SC";
+  src: url("/fonts/alegreya-sc-latin-700-normal.woff2") format("woff2");
+  font-weight: 600 700;
+  font-display: swap;
+}

@@ -247,8 +247,8 @@ describe("the tile header", () => {
     const { el, text } = header(FULL);
     expect(text("classbadge")).toEqual([" ♠ WAR "]);
     const badge = el.querySelector(".classbadge") as HTMLElement;
-    expect(badge.style.background).toBe("var(--vga-lightred)");
-    expect(badge.style.color).toBe("var(--vga-black)");
+    expect(badge.style.background).toBe("var(--game-lightred)");
+    expect(badge.style.color).toBe("var(--badge-on-light)");
     expect(badge.title).toBe("Warrior");
     expect(badge.previousElementSibling!.previousElementSibling!.classList.contains("num")).toBe(true);
     cleanup();

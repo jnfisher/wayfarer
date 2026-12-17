@@ -4,6 +4,7 @@
 //
 // The brain lays the rooms out and plans the routes; this file only draws what it was sent.
 
+import { CLASSIC_MAP } from "./theme";
 import type { Bot, GeneratedLoop, LoopStop, MapExit, MapRoom, RoomKey, RoomKind, ToClient, Walking } from "../proto";
 
 export type MapView = Extract<ToClient, { type: "map_view" }>;
@@ -97,20 +98,30 @@ export interface Ctx {
   fillText(text: string, x: number, y: number): void;
 }
 
-/** The 16 colours the map uses, at their VGA values (theme.ts). */
-export const COLOURS = {
-  black: "#000000",
-  brown: "#aa5500",
-  lightgray: "#aaaaaa",
-  darkgray: "#555555",
-  white: "#ffffff",
-  yellow: "#ffff55",
-  lightgreen: "#55ff55",
-  lightcyan: "#55ffff",
-  lightred: "#ff5555",
-  /** A dim red fill for rooms that spawn monsters: VGA red at a third over black. */
-  spawn: "#390000",
-} as const;
+/** The colours the map draws in, by what they mark; each theme gives its own (`--map-*` tokens,
+ * read by `mapColours` in theme.ts). */
+export interface MapColours {
+  /** Behind everything. */
+  background: string;
+  /** Inside a room's box. */
+  room: string;
+  /** Inside the box of a room that spawns monsters. */
+  spawn: string;
+  /** An exit with a visited room at either end, and a visited room's box. */
+  exit: string;
+  /** An exit between unvisited rooms, and an unvisited room's box. */
+  exitDim: string;
+  /** The `+` on a door. */
+  door: string;
+  /** The believed room's box. */
+  here: string;
+  /** The hovered room, ▲ and ▼, and the running loop's stop. */
+  mark: string;
+  /** A loop drawn, a room's kind letter, a candidate room, a loop's stop numbers. */
+  loop: string;
+  /** The route and its step numbers. */
+  route: string;
+}
 
 export const KIND_LETTERS: Record<RoomKind, string> = {
   shop: "S",
@@ -342,11 +353,17 @@ export function carryPan(prev: MapView, next: MapView, v: ViewState): Pick<ViewS
 }
 
 /** Draw the view. `fontFamily` is the VGA font's CSS family. */
-export function drawMap(ctx: Ctx, view: MapView, v: ViewState, fontFamily: string): void {
+export function drawMap(
+  ctx: Ctx,
+  view: MapView,
+  v: ViewState,
+  fontFamily: string,
+  colours: MapColours = CLASSIC_MAP,
+): void {
   const m = metrics(v.zoom);
   const s = ZOOMS[v.zoom] ?? 1;
   ctx.setLineDash([]);
-  ctx.fillStyle = COLOURS.black;
+  ctx.fillStyle = colours.background;
   ctx.fillRect(0, 0, v.width, v.height);
   ctx.font = `${m.font}px ${fontFamily}`;
   ctx.textAlign = "center";
@@ -368,7 +385,7 @@ export function drawMap(ctx: Ctx, view: MapView, v: ViewState, fontFamily: strin
   for (const e of view.exits) {
     const [a, b] = [byKey.get(keyOf(e.from)), byKey.get(keyOf(e.to))];
     if (!a || !b || a.collides || b.collides || !ANCHORS[e.dir]) continue;
-    drawExit(ctx, e, a, b, v, s);
+    drawExit(ctx, e, a, b, v, s, colours);
   }
 
   // A loop hovered or picked in the loops list, in yellow under the route.
@@ -378,7 +395,7 @@ export function drawMap(ctx: Ctx, view: MapView, v: ViewState, fontFamily: strin
   const atStop = v.loop?.at !== undefined ? v.loop.stops[v.loop.at] : undefined;
   const skipped = new Set((v.loop?.skip ?? []).map(keyOf));
   ctx.setLineDash([]);
-  ctx.strokeStyle = COLOURS.yellow;
+  ctx.strokeStyle = colours.loop;
   ctx.lineWidth = Math.max(2, 3 * s);
   for (let i = 0; i + 1 < loop.length; i++) {
     const [a, b] = [byKey.get(keyOf(loop[i])), byKey.get(keyOf(loop[i + 1]))];
@@ -394,7 +411,7 @@ export function drawMap(ctx: Ctx, view: MapView, v: ViewState, fontFamily: strin
   const step = new Map<string, number>();
   route.forEach((k, i) => i > 0 && step.set(keyOf(k), i));
   ctx.setLineDash([]);
-  ctx.strokeStyle = COLOURS.lightgreen;
+  ctx.strokeStyle = colours.route;
   ctx.lineWidth = Math.max(2, 3 * s);
   for (let i = 0; i + 1 < route.length; i++) {
     const [a, b] = [byKey.get(keyOf(route[i])), byKey.get(keyOf(route[i + 1]))];
@@ -417,11 +434,19 @@ export function drawMap(ctx: Ctx, view: MapView, v: ViewState, fontFamily: strin
       atStop: atStop !== undefined && keyOf(atStop) === k,
       skipped: skipped.has(k),
       hover: !!v.hover && same(v.hover, r),
-    });
+    }, colours);
   }
 }
 
-function drawExit(ctx: Ctx, e: MapExit, a: MapRoom, b: MapRoom, v: ViewState, s: number): void {
+function drawExit(
+  ctx: Ctx,
+  e: MapExit,
+  a: MapRoom,
+  b: MapRoom,
+  v: ViewState,
+  s: number,
+  colours: MapColours,
+): void {
   const [ax, ay, aw, ah] = roomBox(a, v);
   const [bx, by, bw, bh] = roomBox(b, v);
   const [fa, fb] = [ANCHORS[e.dir], ANCHORS[OPPOSITE[e.dir]]];
@@ -429,7 +454,7 @@ function drawExit(ctx: Ctx, e: MapExit, a: MapRoom, b: MapRoom, v: ViewState, s:
   const y1 = ay + fa[1] * ah;
   const x2 = bx + fb[0] * bw;
   const y2 = by + fb[1] * bh;
-  ctx.strokeStyle = a.visited || b.visited ? COLOURS.lightgray : COLOURS.darkgray;
+  ctx.strokeStyle = a.visited || b.visited ? colours.exit : colours.exitDim;
   ctx.lineWidth = Math.max(1, Math.round(2 * s));
   ctx.setLineDash(e.kind === "hidden" || e.kind === "text" ? [2 * s, 3 * s] : []);
   if (e.kind === "door") {
@@ -440,7 +465,7 @@ function drawExit(ctx: Ctx, e: MapExit, a: MapRoom, b: MapRoom, v: ViewState, s:
     const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
     line(ctx, x1, y1, mx - ux * gap, my - uy * gap);
     line(ctx, mx + ux * gap, my + uy * gap, x2, y2);
-    ctx.fillStyle = COLOURS.brown;
+    ctx.fillStyle = colours.door;
     ctx.fillText("+", mx, my);
   } else {
     line(ctx, x1, y1, x2, y2);
@@ -482,26 +507,34 @@ interface Marks {
   hover: boolean;
 }
 
-function drawRoom(ctx: Ctx, view: MapView, r: MapRoom, v: ViewState, m: Metrics, marks: Marks): void {
+function drawRoom(
+  ctx: Ctx,
+  view: MapView,
+  r: MapRoom,
+  v: ViewState,
+  m: Metrics,
+  marks: Marks,
+  colours: MapColours,
+): void {
   const [x, y, w, h] = roomBox(r, v);
   const s = ZOOMS[v.zoom] ?? 1;
   const here = same(v.here ?? view.center, r);
   const lw = Math.max(1, Math.round(2 * s));
   ctx.setLineDash([]);
   if (!r.collides) {
-    ctx.fillStyle = r.spawns ? COLOURS.spawn : COLOURS.black;
+    ctx.fillStyle = r.spawns ? colours.spawn : colours.room;
     ctx.fillRect(x, y, w, h);
   }
   ctx.lineWidth = lw;
   ctx.strokeStyle = marks.hover
-    ? COLOURS.lightcyan
+    ? colours.mark
     : here
-      ? COLOURS.white
+      ? colours.here
       : r.candidate
-        ? COLOURS.yellow
+        ? colours.loop
         : r.visited
-          ? COLOURS.lightgray
-          : COLOURS.darkgray;
+          ? colours.exit
+          : colours.exitDim;
   if (r.collides) {
     // Drawn where it would be, over the room that took the cell, inset and dashed.
     ctx.setLineDash([3 * s, 3 * s]);
@@ -521,25 +554,25 @@ function drawRoom(ctx: Ctx, view: MapView, r: MapRoom, v: ViewState, m: Metrics,
   const top = y + 0.5 * m.cellH;
   const bottom = y + 1.5 * m.cellH;
   if (marks.up || marks.down) {
-    ctx.fillStyle = COLOURS.lightcyan;
+    ctx.fillStyle = colours.mark;
     if (marks.up) ctx.fillText("▲", col(0), top);
     if (marks.down) ctx.fillText("▼", col(2), top);
   }
   if (r.kind) {
-    ctx.fillStyle = COLOURS.yellow;
+    ctx.fillStyle = colours.loop;
     ctx.fillText(KIND_LETTERS[r.kind], col(1), top);
   }
   if (marks.atStop) {
     // The running loop's stop: framed and numbered in light cyan (C-092).
-    ctx.strokeStyle = COLOURS.lightcyan;
+    ctx.strokeStyle = colours.mark;
     ctx.lineWidth = lw;
     ctx.strokeRect(x - 2 * lw, y - 2 * lw, w + 4 * lw, h + 4 * lw);
   }
   if (marks.stop !== undefined && (marks.atStop || marks.step === undefined)) {
-    ctx.fillStyle = marks.atStop ? COLOURS.lightcyan : marks.skipped ? COLOURS.darkgray : COLOURS.yellow;
+    ctx.fillStyle = marks.atStop ? colours.mark : marks.skipped ? colours.exitDim : colours.loop;
     ctx.fillText(String(marks.stop), col(1), bottom);
   } else if (marks.step !== undefined) {
-    ctx.fillStyle = COLOURS.lightgreen;
+    ctx.fillStyle = colours.route;
     ctx.fillText(String(marks.step), col(1), bottom);
   }
 }

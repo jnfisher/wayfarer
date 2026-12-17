@@ -177,6 +177,41 @@ adding or removing a character changes the shape, so that shape's own sizes appl
 is per browser until settings arrive (`docs/plan/04-settings.md`); it is not written to
 `wayfarer.toml`. With storage unavailable the layout still works and is forgotten on reload.
 
+## Themes
+
+The page's look is a theme, chosen with the **theme** button on the bar: a menu of the four by
+name, the current one ticked. A pick applies at once, with no reload, and is kept in this
+browser's `localStorage` under `wayfarer.theme`; the page sets it before it draws anything, so
+no other theme flashes on load. A theme changes colour and type only: every theme has the same
+screens and the same layout.
+
+| Theme | Look |
+|---|---|
+| **Modern** | Dark and dense, one accent per state; Inter for the text, JetBrains Mono for numbers |
+| **Cartographer Day** | A chart on paper: ink lines, sea blue, magenta routes; Alegreya for the text and Alegreya SC (true small capitals) for places and titles |
+| **Cartographer Night** | The same chart on deep navy |
+| **Classic** | The VGA palette, the VGA font everywhere, square corners and double-line borders |
+
+Today's page starts in Classic, where it looks as it did before themes, until the new page
+becomes the default; the new page (`?ui=new`) starts in Modern. A choice made wins for both. An
+unknown stored name is ignored.
+
+The terminal keeps the IBM VGA 8x16 font and the game's sixteen colours in every theme, and so
+do the tiles' header and frame, which are laid out in the font's cells. Classic uses the colours
+as they are. The others shift them only to stay readable on their own background: each of the
+light eight has a contrast of at least 4.5 to 1 against the terminal's background, each of the
+dark ones at least 3 to 1, and no two are the same. Black stays the terminal's background in
+every theme, since the game paints backgrounds in it. The map and the class badges use the same
+sixteen.
+
+Every font is bundled (`ui/public/fonts/`, with its licence), so the page needs no network.
+
+For whoever changes the page: a theme is one CSS file in `ui/src/themes/` setting the tokens on
+the root for its `data-theme`: surfaces, text, lines, one colour per state, the elements, fonts,
+sizes, corners and the panel border, the terminal's sixteen and the map's colours. The list is
+`TOKENS` in `ui/src/lib/theme.ts`. Components use the tokens only; `ui/tests/theme.test.ts`
+fails on a colour, font or radius written anywhere else, and on a theme that misses a token.
+
 ## The drawer
 
 The map, the parties, the blessings, the stats, the settings, the accounts and the dev panel

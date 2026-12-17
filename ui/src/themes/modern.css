@@ -1,0 +1,109 @@
+/* Modern: dark and dense, one accent per state; Inter and JetBrains Mono
+   (docs/plan/ui-mockups/play.png; the colours are read off the picture, not given). */
+:root[data-theme="modern"] {
+  /* The game's sixteen, softened for the dark grey; each still its own (theme.test.ts). */
+  /* Black is the terminal background, as in Classic: the game paints backgrounds in it. */
+  --game-black: #0d0f12;
+  --game-blue: #6684f5;
+  --game-green: #3fb950;
+  --game-cyan: #3fb6b6;
+  --game-red: #e0525a;
+  --game-magenta: #c46ad0;
+  --game-brown: #c98a3d;
+  --game-lightgray: #c9cdd3;
+  --game-darkgray: #8b939e;
+  --game-lightblue: #79a8ff;
+  --game-lightgreen: #56d364;
+  --game-lightcyan: #6ee7e7;
+  --game-lightred: #ff7b72;
+  --game-lightmagenta: #f08ee6;
+  --game-yellow: #f2cc60;
+  --game-white: #f5f7fa;
+
+  --term-background: #0d0f12;
+  --term-foreground: #c9cdd3;
+  --term-cursor: #c9cdd3;
+  --term-selection: #3d6fd680;
+
+  --surface-page: #0b0d10;
+  --surface-panel: #121418;
+  --surface-raised: #1f242b;
+  --surface-inset: #0d0f12;
+  --surface-overlay: #1a1e25;
+  --surface-hover: #1a2230;
+  --surface-good: #14261d;
+  --scrim: rgba(0, 0, 0, 0.55);
+
+  --text-strong: #f3f4f6;
+  --text: #c9cdd3;
+  --text-dim: #7d848e;
+  --text-on-raised: #e4e6ea;
+  --text-on-raised-accent: #4fd1c5;
+  --text-on-fill: #0b0d10;
+  --text-on-danger: #ffffff;
+  --badge-on-light: #0b0d10;
+  --badge-on-dark: #ffffff;
+
+  --line: #2a2f37;
+  --line-focus: #3dd6a0;
+  --line-strong: #4a515c;
+
+  --accent: #4fd1c5;
+  --emphasis: #f2b544;
+  --info: #6cb6d9;
+  --mark: #e58fd8;
+
+  --state-running: #3ddc84;
+  --state-fighting: #ff6b6b;
+  --state-resting: #6ea8ff;
+  --state-paused: #f2b544;
+  --state-off: #59606b;
+  --state-danger: #ff6b6b;
+  --state-danger-fill: #c9344a;
+  --state-warning: #f2b544;
+  --state-good: #3ddc84;
+  --state-fleeing: #e58fd8;
+  --state-party: #4fd1c5;
+  --state-loot: #f2c94c;
+  --state-exp: #8fd3ff;
+  --state-mana: #6ea8ff;
+  --state-health: #3ddc84;
+
+  --conn-connecting: #c98a3d;
+  --conn-connected: #e4e6ea;
+  --conn-logon: #4fb3b3;
+  --conn-menu: #6ea8ff;
+  --conn-open: #3ddc84;
+  --conn-down: #ff6b6b;
+
+  --element-cold: #8fd3ff;
+  --element-fire: #ff8a4c;
+  --element-stone: #b8a07e;
+  --element-lightning: #f5e26b;
+  --element-water: #4f9dff;
+  --element-poison: #8ee05a;
+
+  --font-terminal: "Px437 IBM VGA 8x16", ui-monospace, Menlo, Consolas, monospace;
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-display: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --size-text: 14px;
+  --size-small: 12px;
+  --size-large: 32px;
+  --radius: 6px;
+  --radius-small: 4px;
+  --border-panel: 1px solid;
+
+  --map-background: #0d0f12;
+  --map-room: #15181d;
+  --map-spawn: #3a1518;
+  --map-exit: #8b939e;
+  --map-exit-dim: #3b414a;
+  --map-door: #c98a3d;
+  --map-here: #f5f7fa;
+  --map-mark: #4fd1c5;
+  --map-loop: #f2b544;
+  --map-route: #3ddc84;
+
+  color-scheme: dark;
+}

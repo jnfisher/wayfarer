@@ -2,22 +2,24 @@
 // with a CP437 glyph and a three-letter tag, so whose tile is whose shows at a glance whatever
 // the character is called. Each of the 15 classes has its own one of the 15 VGA colours
 // (all but black), grouped loosely by theme; text is black on the bright ones, white on the
-// dark ones.
+// dark ones. They are the theme's game colours (`--game-*`, src/themes/), so a theme that
+// shifts the sixteen shifts the badges with them.
 
 export interface ClassBadge {
   glyph: string;
   tag: string;
-  /** A VGA colour variable (app.css). */
+  /** A game colour token (src/themes/). */
   bg: string;
   fg: string;
 }
 
-const BLACK = "var(--vga-black)";
-const WHITE = "var(--vga-white)";
+/** The badge text on a light colour and on a dark one. */
+const BLACK = "var(--badge-on-light)";
+const WHITE = "var(--badge-on-dark)";
 const badge = (glyph: string, tag: string, colour: string, fg: string): ClassBadge => ({
   glyph,
   tag,
-  bg: `var(--vga-${colour})`,
+  bg: `var(--game-${colour})`,
   fg,
 });
 

@@ -3,6 +3,7 @@
   import Tile from "./Tile.svelte";
   import { GatewayClient, gatewayUrl, type ConnectionStatus, type TokenStore } from "./lib/gateway";
   import Help from "./Help.svelte";
+  import ThemeMenu from "./ThemeMenu.svelte";
   import DevPanel from "./DevPanel.svelte";
   import MapPanel from "./MapPanel.svelte";
   import BlessingsPanel from "./BlessingsPanel.svelte";
@@ -574,6 +575,7 @@
           {b.panel}
         </button>
       {/each}
+      <ThemeMenu />
       <span class="conn {status}">{status === "open" ? "connected" : status}</span>
     </span>
   </div>
@@ -789,8 +791,8 @@
     justify-content: space-between;
     padding: 0 1ch;
     line-height: 16px;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
   }
   .right {
     display: flex;
@@ -800,14 +802,15 @@
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: var(--vga-lightgray);
-    background: var(--vga-blue);
+    color: var(--text);
+    background: var(--surface-overlay);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   .devbtn.on {
-    color: #000;
-    background: var(--vga-lightcyan);
+    color: var(--text-on-fill);
+    background: var(--accent);
   }
   .drawer {
     flex: 0 0 auto;
@@ -818,15 +821,16 @@
     min-width: 0;
     min-height: 0;
     margin: 2px 2px 2px 0;
-    color: var(--vga-lightgray);
-    background: var(--bg);
-    border: 4px double var(--frame);
+    color: var(--text);
+    background: var(--surface-panel);
+    border: var(--border-panel) var(--line);
     line-height: 16px;
     font-size: 16px;
+    border-radius: var(--radius);
   }
   .who {
     white-space: pre;
-    color: var(--vga-blue);
+    color: var(--text-on-raised-accent);
   }
   /* The tiles, and the dev panel to their right when it is open. */
   /* The bar of minimized characters, under the tiles. */
@@ -836,26 +840,29 @@
     gap: 1ch;
     padding: 0 1ch;
     line-height: 16px;
-    background: var(--vga-lightgray);
+    background: var(--surface-raised);
   }
   .chip {
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   .chip:hover {
-    background: var(--vga-lightcyan);
+    background: var(--accent);
+    color: var(--text-on-fill);
   }
   .chip.warn {
-    background: var(--vga-yellow);
+    background: var(--emphasis);
+    color: var(--text-on-fill);
   }
   .chip.bad {
-    color: var(--vga-white);
-    background: var(--vga-red);
+    color: var(--text-on-danger);
+    background: var(--state-danger-fill);
   }
   .body {
     flex: 1;
@@ -864,11 +871,11 @@
     position: relative;
   }
   .conn.open {
-    color: var(--vga-green);
+    color: var(--conn-open);
   }
   .conn.down,
   .conn.refused {
-    color: var(--vga-red);
+    color: var(--conn-down);
   }
   .grid {
     flex: 1;
@@ -885,12 +892,12 @@
   /* Sits in the gap between tiles, so it never covers a tile's scrollbar or click-to-focus. */
   .handle {
     position: absolute;
-    background: var(--frame);
+    background: var(--line);
     touch-action: none;
   }
   .handle:hover,
   .grid.dragging .handle {
-    background: var(--frame-focus);
+    background: var(--line-focus);
   }
   .handle.cols {
     top: 2px;
@@ -906,6 +913,6 @@
   }
   .empty {
     margin: 2em;
-    color: var(--dim);
+    color: var(--text-dim);
   }
 </style>

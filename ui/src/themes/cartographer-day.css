@@ -1,0 +1,111 @@
+/* Cartographer, Day: a chart on paper. Ink lines, sea blue, magenta routes, places in small
+   capitals (Alegreya SC); the text in Alegreya (docs/plan/ui-mockups/cartographer.png; the
+   colours are read off the picture, not given). */
+:root[data-theme="cartographer-day"] {
+  /* The game's sixteen in ink on paper: the light grey of ordinary text becomes dark ink, and
+     every colour is darkened to read on the paper; each still its own (theme.test.ts). */
+  /* Black is the terminal background, as in Classic: the game paints backgrounds in it. */
+  --game-black: #f7f0dd;
+  --game-blue: #2a4f9a;
+  --game-green: #3f7a1f;
+  --game-cyan: #2a6f73;
+  --game-red: #a3341f;
+  --game-magenta: #8a2f7a;
+  --game-brown: #8a5a1f;
+  --game-lightgray: #3a342a;
+  --game-darkgray: #5f5646;
+  --game-lightblue: #1f4c96;
+  --game-lightgreen: #2c6a2c;
+  --game-lightcyan: #1b5a80;
+  --game-lightred: #b0281c;
+  --game-lightmagenta: #921f66;
+  --game-yellow: #6e5200;
+  --game-white: #14110c;
+
+  --term-background: #f7f0dd;
+  --term-foreground: #3a342a;
+  --term-cursor: #3a342a;
+  --term-selection: #1f5f8640;
+
+  --surface-page: #ece2c8;
+  --surface-panel: #f7f0dd;
+  --surface-raised: #e6d9ba;
+  --surface-inset: #fbf7ea;
+  --surface-overlay: #f3ead2;
+  --surface-hover: #e9dfc4;
+  --surface-good: #dfe9cf;
+  --scrim: rgba(60, 45, 20, 0.35);
+
+  --text-strong: #1d1a14;
+  --text: #3a342a;
+  --text-dim: #7a6f5c;
+  --text-on-raised: #2b261d;
+  --text-on-raised-accent: #1f5f86;
+  --text-on-fill: #fbf7ea;
+  --text-on-danger: #fbf7ea;
+  --badge-on-light: #fbf7ea;
+  --badge-on-dark: #fbf7ea;
+
+  --line: #b9ab8c;
+  --line-focus: #1f5f86;
+  --line-strong: #5a4f3c;
+
+  --accent: #1f5f86;
+  --emphasis: #9a3b1f;
+  --info: #2f6f73;
+  --mark: #a0285f;
+
+  --state-running: #2e7d32;
+  --state-fighting: #b3261e;
+  --state-resting: #1f5f86;
+  --state-paused: #8a6100;
+  --state-off: #8f8574;
+  --state-danger: #b3261e;
+  --state-danger-fill: #b3261e;
+  --state-warning: #8a6100;
+  --state-good: #2e7d32;
+  --state-fleeing: #a0285f;
+  --state-party: #1f5f86;
+  --state-loot: #806500;
+  --state-exp: #1f5f86;
+  --state-mana: #2a4f9a;
+  --state-health: #2e7d32;
+
+  --conn-connecting: #8a5a1f;
+  --conn-connected: #3a342a;
+  --conn-logon: #2f6f73;
+  --conn-menu: #3f63a8;
+  --conn-open: #2e7d32;
+  --conn-down: #b3261e;
+
+  --element-cold: #2b7fa8;
+  --element-fire: #c0441c;
+  --element-stone: #7a6142;
+  --element-lightning: #a8860a;
+  --element-water: #1f5f86;
+  --element-poison: #4f7d1f;
+
+  --font-terminal: "Px437 IBM VGA 8x16", ui-monospace, Menlo, Consolas, monospace;
+  --font-ui: "Alegreya", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --font-display: "Alegreya SC", "Alegreya", Georgia, serif;
+  --size-text: 16px;
+  --size-small: 12px;
+  --size-large: 32px;
+  --radius: 2px;
+  --radius-small: 2px;
+  --border-panel: 3px double;
+
+  --map-background: #f7f0dd;
+  --map-room: #fbf7ea;
+  --map-spawn: #f0d3c8;
+  --map-exit: #3a342a;
+  --map-exit-dim: #b9ab8c;
+  --map-door: #8a5a1f;
+  --map-here: #1d1a14;
+  --map-mark: #1f5f86;
+  --map-loop: #806500;
+  --map-route: #a0285f;
+
+  color-scheme: light;
+}

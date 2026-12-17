@@ -290,11 +290,11 @@
   .dim {
     margin: 0;
     padding: 0 1ch;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .party {
     padding: 2px 1ch 4px;
-    border-bottom: 1px solid var(--frame);
+    border-bottom: 1px solid var(--line);
   }
   .head {
     display: flex;
@@ -302,18 +302,19 @@
     justify-content: space-between;
   }
   .name {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .leader {
     display: block;
     margin: 2px 0;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   select {
     font: inherit;
-    color: var(--vga-lightgray);
-    background: var(--vga-black, #000);
-    border: 1px solid var(--frame);
+    color: var(--text);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
   }
   .members {
     list-style: none;
@@ -326,21 +327,21 @@
     gap: 1ch;
   }
   .state {
-    color: var(--dim);
+    color: var(--text-dim);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .state.joined {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   .doing {
-    color: var(--vga-lightgray);
+    color: var(--text);
   }
   .state.separated,
   .state.walking,
   .state.unreachable {
-    color: var(--vga-yellow);
+    color: var(--emphasis);
   }
   .acts {
     display: flex;
@@ -356,9 +357,10 @@
     flex: 1;
     min-width: 0;
     font: inherit;
-    color: var(--vga-lightgray);
-    background: var(--vga-black, #000);
-    border: 1px solid var(--frame);
+    color: var(--text);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
   }
   .party .acts {
     padding: 2px 0 0;
@@ -371,16 +373,17 @@
     padding: 2px 0 0;
   }
   .last {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   button {
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: none;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   button:disabled {
     cursor: default;

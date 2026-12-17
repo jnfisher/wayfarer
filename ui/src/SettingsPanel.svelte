@@ -321,7 +321,7 @@
   .dim {
     margin: 0;
     padding: 0 1ch;
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .tools {
     display: flex;
@@ -344,8 +344,8 @@
   h3 {
     margin: 8px 0 2px;
     font: inherit;
-    color: var(--vga-yellow);
-    border-bottom: 1px solid var(--frame);
+    color: var(--emphasis);
+    border-bottom: 1px solid var(--line);
   }
   .row {
     display: grid;
@@ -356,7 +356,7 @@
   }
   .row .help {
     grid-column: 1 / -1;
-    color: var(--dim);
+    color: var(--text-dim);
     font-size: 0.85em;
     line-height: 1.2;
   }
@@ -366,47 +366,50 @@
     gap: 0.5ch;
   }
   .unit {
-    color: var(--dim);
+    color: var(--text-dim);
   }
   .source {
-    color: var(--dim);
+    color: var(--text-dim);
     font-size: 0.85em;
   }
   .row.own .source {
-    color: var(--vga-lightgreen);
+    color: var(--state-good);
   }
   input[type="text"],
   select {
     font: inherit;
-    color: var(--vga-lightgray);
-    background: #000;
-    border: 1px solid var(--frame);
+    color: var(--text);
+    background: var(--surface-inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
   }
   input.bad {
-    border-color: var(--vga-lightred, #f55);
+    border-color: var(--state-danger);
   }
   button {
     font: inherit;
     line-height: 16px;
     padding: 0 1ch;
-    color: #000;
-    background: var(--vga-lightgray);
+    color: var(--text-on-raised);
+    background: var(--surface-raised);
     border: 0;
     cursor: pointer;
+    border-radius: var(--radius-small);
   }
   button.on {
-    background: var(--vga-yellow);
+    background: var(--emphasis);
+    color: var(--text-on-fill);
   }
   .monster-rules {
     margin-top: 8px;
   }
   .monster-rules summary {
-    color: var(--vga-yellow);
-    border-bottom: 1px solid var(--frame);
+    color: var(--emphasis);
+    border-bottom: 1px solid var(--line);
     cursor: pointer;
   }
   .all {
     margin-left: auto;
-    color: var(--dim);
+    color: var(--text-dim);
   }
 </style>
