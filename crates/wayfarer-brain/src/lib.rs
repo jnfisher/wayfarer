@@ -38,6 +38,7 @@ mod guard;
 mod journey;
 mod link;
 mod loot;
+mod map_wire;
 mod modes;
 mod party;
 mod party_game;

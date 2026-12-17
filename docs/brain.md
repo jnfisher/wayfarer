@@ -150,6 +150,46 @@ route starts, changes or ends, and on `map_request` (`docs/protocol.md`); a `map
 a `center` gets one view laid out around that room instead, for the go box's look at a place far
 away, and the automatic views go on following the character.
 
+### The map on the wire
+
+The new map (C-163, `docs/plan/11-modern-ui.md` "The map") draws whole sheets of fixed places
+(C-162) and keeps them, so the brain sends a sheet once and then only what moves.
+
+- **`map_sheet`**, on `map_sheet_request`: one sheet's rooms (place, kind, whether it spawns,
+  whether it is a boss lair), the exits that fit (a pair that undo each other once), the
+  misfits (where each leads: sheet and room) and the areas, as compact arrays with no room
+  names. It depends on the world pack alone. The stock world's largest sheet, 16,925 rooms,
+  is about 880 KB of JSON before compression. A pack built before places answers `missing`
+  `no places`, and everything else works as before.
+- **The marks**, `map` in the character's state, sent in the patches like the rest of it: the
+  sheet and room the brain believes, whether it is sure (and the first 50 candidates while it
+  is not), the walk's route, the loop's stops, the rooms visited on that sheet (an object keyed
+  `"map/room"`, so a patch carries only the rooms added) and the exits there this character
+  cannot pass (`barred`: `Traveller::can_take` says no, over the sheet's gated exits and doors,
+  found once when the pack is loaded). A move changes the marks and sends no sheet.
+- **Every exit's mark** in the sheet, from the pack: door, locked (a locked door or gate, a
+  Key exit), hidden, phrase (a Text exit), gate (a level, class, race or alignment gate, an
+  item, a toll, a spell, a trap). "Barred" is the character's, so it comes with the marks.
+- **`map_room`**: the room's name, kind and place, what spawns there, the shop, bank or
+  trainer and what it offers, a boss lair's bosses (as `walking`'s `short_of` names them) with
+  this character's last kill of each and when each should be up (`boss.rs`), the steps of the
+  route a Go to would walk (`route_buying`, as the walker plans) or, with none, why (the go
+  box's `?`, `why_unreachable`), and its exits with their kind in words and whether each is
+  barred.
+- **`map_exit`**: an exit's kind in words, what it needs by name, whether this character has
+  it (carried, on the key ring, its level, class or race), whether routes take it, and what
+  the bot does there in one line. The words come from `walker.rs` `exit_words`, beside the
+  walker's own steps, and from the checks the walker and router make: `Traveller::can_take`
+  (whether a route goes through at all), the lock state and odds with `bash_limit` (`Bashes it
+  open: 40% a try, up to 10 tries`, `Cannot pass: a bash needs more than 250 strength`), the key
+  held, as the walker types `use <key> <dir>` (`Unlocks it with the large iron key, then opens
+  it`), the lever path walked when a door refuses, the search limit and odds (`Searches north
+  up to 300 times (12% a search), then goes through`), a blocked exit's phrases and their
+  retries, the room command typed and its wait, a trap disarmed first, an item bought on the
+  way (`Buys a room ticket at ... on the way`), and the exits given up on this session. Where
+  the bot has no way through it says so (`Cannot pass: level 10 needed`). "Go through" on the
+  page is a Go to the room beyond.
+
 ## Walking
 
 `walk_to {session, map, room}` from a UI walks the character there; it replaces a walk in

@@ -18,7 +18,13 @@ import type { GearPlan } from "./GearPlan";
 import type { GearPlanRequest } from "./GearPlanRequest";
 import type { GeneratedLoop } from "./GeneratedLoop";
 import type { MapExit } from "./MapExit";
+import type { MapExitCard } from "./MapExitCard";
+import type { MapExitRequest } from "./MapExitRequest";
 import type { MapRoom } from "./MapRoom";
+import type { MapRoomCard } from "./MapRoomCard";
+import type { MapRoomRequest } from "./MapRoomRequest";
+import type { MapSheet } from "./MapSheet";
+import type { MapSheetRequest } from "./MapSheetRequest";
 import type { MegaMudLoop } from "./MegaMudLoop";
 import type { MonsterRuleKind } from "./MonsterRuleKind";
 import type { PartyDef } from "./PartyDef";
@@ -59,7 +65,7 @@ time?: TimeSpent,
 /**
  * The coins the current run's stashes hid, by room (C-097); empty with none.
  */
-stashed?: Array<Stashed>, } | { "type": "spell_plan", session: string, cash: number, items: Array<SpellPlanItem>, } | { "type": "gear_plan" } & GearPlan | { "type": "gear_detail" } & GearDetail | { "type": "combat_detail" } & CombatDetail | { "type": "fights" } & FightStats | { "type": "settings", session: string, 
+stashed?: Array<Stashed>, } | { "type": "spell_plan", session: string, cash: number, items: Array<SpellPlanItem>, } | { "type": "gear_plan" } & GearPlan | { "type": "gear_detail" } & GearDetail | { "type": "combat_detail" } & CombatDetail | { "type": "fights" } & FightStats | { "type": "map_sheet" } & MapSheet | { "type": "map_room" } & MapRoomCard | { "type": "map_exit" } & MapExitCard | { "type": "settings", session: string, 
 /**
  * The layer whose own values `own` shows.
  */
@@ -72,7 +78,7 @@ query?: string,
 /**
  * The most loops to send, the nearest first (12 if left out, 50 at most).
  */
-limit?: number, } | { "type": "walk_loop", session: string, id: string, } | { "type": "run_loop", session: string, id: string, skip?: Array<RoomKey>, } | { "type": "stats_request", session: string, } | { "type": "spell_plan_request", session: string, } | { "type": "gear_plan_request" } & GearPlanRequest | { "type": "gear_detail_request" } & GearDetailRequest | { "type": "combat_detail_request" } & CombatDetailRequest | { "type": "fights_request" } & FightsRequest | { "type": "stats_reset", session: string, only?: StatsPart, } | { "type": "settings_request", session: string, 
+limit?: number, } | { "type": "walk_loop", session: string, id: string, } | { "type": "run_loop", session: string, id: string, skip?: Array<RoomKey>, } | { "type": "stats_request", session: string, } | { "type": "spell_plan_request", session: string, } | { "type": "gear_plan_request" } & GearPlanRequest | { "type": "gear_detail_request" } & GearDetailRequest | { "type": "combat_detail_request" } & CombatDetailRequest | { "type": "fights_request" } & FightsRequest | { "type": "map_sheet_request" } & MapSheetRequest | { "type": "map_room_request" } & MapRoomRequest | { "type": "map_exit_request" } & MapExitRequest | { "type": "stats_reset", session: string, only?: StatsPart, } | { "type": "settings_request", session: string, 
 /**
  * The layer to show the player's own values of: `mine`, `server` or `character`
  * (left out: `character`).

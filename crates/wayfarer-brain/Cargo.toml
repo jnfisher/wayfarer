@@ -23,6 +23,7 @@ wayfarer-store = { path = "../wayfarer-store" }
 wayfarer-world = { path = "../wayfarer-world" }
 
 [dev-dependencies]
+rusqlite = { version = "0.40", features = ["bundled"] }
 tempfile = "3"
 wayfarer-gateway = { path = "../wayfarer-gateway" }
 tokio = { workspace = true, features = ["test-util"] }
