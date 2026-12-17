@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>wayfarer</title>
     <!-- The theme, before anything draws, so no other theme flashes on load: the choice kept in
-         this browser, else the page's default (src/lib/theme.ts initialTheme; theme.test.ts runs
+         this browser, else the default of the page asked for (?ui=, else wayfarer.ui) (src/lib/theme.ts initialTheme; theme.test.ts runs
          this script against it). -->
     <script>
       (function () {
@@ -15,7 +15,13 @@
           name = localStorage.getItem("wayfarer.theme");
         } catch (e) {}
         if (themes.indexOf(name) < 0) {
-          name = new URLSearchParams(location.search).get("ui") === "new" ? "modern" : "classic";
+          var page = new URLSearchParams(location.search).get("ui");
+          if (page !== "new" && page !== "old") {
+            try {
+              page = localStorage.getItem("wayfarer.ui");
+            } catch (e) {}
+          }
+          name = page === "new" ? "modern" : "classic";
         }
         document.documentElement.setAttribute("data-theme", name);
       })();

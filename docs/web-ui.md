@@ -147,6 +147,7 @@ but no pause sign, so pause is `[║]`.
 | Click a column's heading, or a row, in the gear planner | Sort by that column (again: the other way round); a row opens its detail under it: each monster's numbers for each move |
 | `F10`, or `[■]` in the tile's header | Drop the focused character's loop or Go to: it plays on where it is (paused, it stays off); with neither, turn the bot off, or on |
 | `F9`, or `[║]` and `[►]` in the tile's header | Pause the focused character's loop or Go to and go on with it; with neither, turn the bot off and on where it stands (fight what comes, rest when low) |
+| `Shift+F9`, or `Pause all` on the new page's top bar | Pause every bot that is running, as `F9` does for one; again puts back exactly the ones it paused (the button reads `Resume` and how many it holds) |
 | `Alt+K`, or `[-]` / `[☠]` in the tile's header | Boss fight mode on or off for the focused character's whole party (or the character, out of one); `Shift`+click the button for that character only (on a Mac, `Option`) |
 | `Alt+S`, or the `stats` button | Open the drawer on the stats of the focused character's runs: exp per hour, kills, deaths and flees, now and for the last runs; or close it (on a Mac, `Option`) |
 | `Alt+T`, or the `settings` button | Open the drawer on the focused character's settings (the form, "The settings" below), or close it (on a Mac, `Option`) |
@@ -211,6 +212,45 @@ the root for its `data-theme`: surfaces, text, lines, one colour per state, the 
 sizes, corners and the panel border, the terminal's sixteen and the map's colours. The list is
 `TOKENS` in `ui/src/lib/theme.ts`. Components use the tokens only; `ui/tests/theme.test.ts`
 fails on a colour, font or radius written anywhere else, and on a theme that misses a token.
+
+## The new page
+
+The page is being rebuilt (`docs/plan/11-modern-ui.md`) beside today's, one part at a time;
+until it is finished, today's page is the default. Open the new one with `?ui=new` on the
+address (`http://127.0.0.1:7373/?ui=new`) or the **new look** button on today's bar; go back
+with `?ui=old` or **Old page** in the new page's menu. The choice is kept in this browser's
+`localStorage` under `wayfarer.ui`, so a plain reload opens the page chosen last. Both pages
+run on the same connection and the same state: switching logs nobody off and keeps every
+terminal's scrollback. With no theme chosen, the new page shows Modern and today's Classic
+("Themes" above).
+
+What is in it so far:
+
+- **The top bar**: the name; the views (Play alone for now; Command, Damage and Combat come
+  later); whether the gateway is connected; the party's exp per hour, the sum of the run
+  rates of every character in the realm, with a small line of the last hour (sampled every
+  minute while the page is open); **Pause all**; and the **Menu**.
+- **Pause all** (`Shift+F9`, on either page) pauses every bot that is running, as `F9` does for
+  one, and then reads `Resume 4` (as many as it paused). Pressed again, it resumes exactly
+  those, as `F9` would, and only those it still holds: a bot you resumed or stopped by hand in
+  between is left as it is. A bot with a loop or Go to is held while paused and resumed; one
+  with neither is turned off by the pause (`F9` does the same), so it is held while off and
+  started again. One such bot you turn off by hand in between looks the same, and is started
+  too. It is greyed while no bot runs and it holds none.
+- **The menu** opens every panel today's bar opens, each as it is today in today's drawer on
+  the right or over the tiles: Map, Parties, Blessings, Monster rules (the settings drawer,
+  opened at the rules), Gear planner, Stats, Settings, Accounts, Dev and Help; then the theme
+  switcher; then **Old page**. The keys work as on today's page (`Alt+M`, `Alt+P`, `Alt+B`,
+  `Alt+E`, `Alt+S`, `Alt+T`, `Alt+A`, `Alt+D`, `Alt+G`, `?` on an empty input line).
+- **The roster**, on the left: every character, grouped by party (the leader first, marked ★)
+  with those in no party under "On their own". Each row has a small HP bar, the character's
+  exp per hour for its run and one word for what it is doing (Fighting, Resting, Healing,
+  Walking, Waiting, Paused, Manual with the bot off, or Offline, Connecting, At the menu,
+  Reconnecting when it is not in the realm). Clicking a row focuses that character, as
+  `Alt+1` to `Alt+6` do, and brings a minimised tile back.
+- **The middle** is today's tile grid, unchanged: each tile's header, bot buttons, flee and
+  boss switches, errands, connection badge, keys button and input line, resizing, minimising
+  (the dock under it), `Alt+Z` and the font keys.
 
 ## The drawer
 

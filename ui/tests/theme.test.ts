@@ -11,6 +11,7 @@ import {
   initialTheme,
   mapColours,
   onThemeChange,
+  PAGE_KEY,
   pageOf,
   setTheme,
   STORAGE_KEY,
@@ -208,21 +209,28 @@ describe("choosing a theme", () => {
   it("index.html's early script picks what initialTheme picks", () => {
     const html = readFileSync(join(__dirname, "../index.html"), "utf8");
     const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
-    const cases: [string | null, string][] = [
-      [null, ""],
-      [null, "?ui=new"],
-      ["cartographer-day", ""],
-      ["cartographer-night", "?ui=new"],
-      ["nonsense", ""],
-      ["nonsense", "?ui=new"],
+    // [kept theme, kept page, address]
+    const cases: [string | null, string | null, string][] = [
+      [null, null, ""],
+      [null, null, "?ui=new"],
+      [null, null, "?ui=old"],
+      [null, "new", ""],
+      [null, "new", "?ui=old"],
+      [null, "old", "?ui=new"],
+      ["cartographer-day", null, ""],
+      ["cartographer-night", null, "?ui=new"],
+      ["nonsense", null, ""],
+      ["nonsense", null, "?ui=new"],
+      ["nonsense", "new", ""],
     ];
-    for (const [stored, search] of cases) {
+    for (const [stored, kept, search] of cases) {
       localStorage.clear();
       if (stored) localStorage.setItem(STORAGE_KEY, stored);
+      if (kept) localStorage.setItem(PAGE_KEY, kept);
       document.documentElement.removeAttribute("data-theme");
       window.history.replaceState(null, "", `/${search}`);
       new Function(script)();
-      expect(document.documentElement.dataset.theme, `${stored} ${search}`).toBe(initialTheme(pageOf(search)));
+      expect(document.documentElement.dataset.theme, `${stored} ${kept} ${search}`).toBe(initialTheme(pageOf(search)));
     }
     window.history.replaceState(null, "", "/");
   });
