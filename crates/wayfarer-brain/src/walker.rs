@@ -31,7 +31,8 @@ use std::collections::BTreeSet;
 use wayfarer_parse::typed::{GameEvent, Refusal};
 use wayfarer_proto::{BossLair, RoomKey, Walking};
 use wayfarer_world::{
-    Belief, ExitType, Gate, Key, Purchase, Route, Step, mm, route_buying, route_within,
+    Belief, Category, Edge, ExitType, Gate, Key, LockState, Purchase, Route, Step, Traveller, mm,
+    route_buying, route_within,
 };
 
 use crate::brain::Atlas;
@@ -343,6 +344,12 @@ fn key_for(pos: &Position, atlas: &Atlas, step: &Step) -> Option<String> {
         .edges(step.from)
         .iter()
         .find(|e| e.dir == step.dir)?;
+    held_key(pos, atlas, e)
+}
+
+/// The name of the key that turns `e` (a Key exit, or a keyed door or gate), when the
+/// character holds it: what the walker types `use <key> <dir>` with.
+fn held_key(pos: &Position, atlas: &Atlas, e: &Edge) -> Option<String> {
     match e.gate {
         wayfarer_world::Gate::Key { item } if pos.traveller.keys.contains(&item) => {
             atlas.item_names.get(&item).cloned()
@@ -1375,4 +1382,397 @@ pub(crate) fn cands_str(belief: &wayfarer_world::Belief) -> Vec<String> {
         .take(8)
         .map(|&k| key_str(k))
         .collect()
+}
+
+/// What a marked exit's card on the map says (C-163, `map_exit`): its kind in words, what it
+/// needs and whether the character has it, whether routes take it, and what the walker does
+/// there. The words come from the same checks the walker and the router make
+/// ([`wayfarer_world::Traveller::can_take`], the lock odds and [`bash_limit`], the key held,
+/// the search limit), so the card cannot say one thing and the bot do another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ExitWords {
+    pub kind: String,
+    pub needs: Option<String>,
+    pub meets: Option<bool>,
+    pub has: Option<String>,
+    pub passes: bool,
+    pub does: String,
+}
+
+impl Walker {
+    /// The searches for one hidden exit before it is given up (`movement.search_limit`).
+    pub fn search_limit(&self) -> u32 {
+        self.search_limit
+    }
+}
+
+/// The item a shop sells (`items`, [`wayfarer_world::exit_items::load`]) that would open the
+/// Item or Key exit `e` to `t`, who lacks it: the walk buys it on the way, as
+/// [`route_buying`] plans. `None` when `t` passes anyway, or no bought item would help.
+pub(crate) fn bought_open<'a>(
+    items: &'a std::collections::BTreeMap<i64, wayfarer_world::ExitItem>,
+    t: &Traveller,
+    e: &Edge,
+) -> Option<&'a wayfarer_world::ExitItem> {
+    let (Gate::Item { item: n } | Gate::Key { item: n }) = e.gate else {
+        return None;
+    };
+    let sold = items.get(&n).filter(|s| !s.shops.is_empty())?;
+    if t.holds(n) || t.can_take(e) {
+        return None;
+    }
+    let mut with = t.clone();
+    with.items.insert(n);
+    with.keys.insert(n);
+    with.can_take(e).then_some(sold)
+}
+
+/// Whether `t` gets through exit `e`, buying its item on the way when a shop sells it: what
+/// the map's barred marks and an exit's card ([`exit_words`]) both go by, so they agree.
+pub(crate) fn passes_buying(
+    items: &std::collections::BTreeMap<i64, wayfarer_world::ExitItem>,
+    t: &Traveller,
+    e: &Edge,
+) -> bool {
+    t.can_take(e) || bought_open(items, t, e).is_some()
+}
+
+/// The words of exit `e` for the character at `pos` ([`ExitWords`]); `search_limit` as the
+/// walker's.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn exit_words(pos: &Position, atlas: &Atlas, e: &Edge, search_limit: u32) -> ExitWords {
+    let t = &pos.traveller;
+    let way = if e.kind.is_command() {
+        format!("`{}`", e.command)
+    } else {
+        dir_name(e.dir).to_owned()
+    };
+    let item = |n: i64| {
+        atlas
+            .item_names
+            .get(&n)
+            .map_or_else(|| "an item".to_owned(), |name| format!("the {name}"))
+    };
+    let holding = |n: i64| {
+        if t.keys.contains(&n) {
+            Some("on the key ring".to_owned())
+        } else if t.items.contains(&n) {
+            Some("carried".to_owned())
+        } else {
+            None
+        }
+    };
+    let mut w = ExitWords {
+        kind: "an exit".to_owned(),
+        needs: None,
+        meets: None,
+        has: None,
+        passes: t.can_take(e),
+        does: format!("Goes {way}"),
+    };
+    // What a gate on who passes, or an item, or a key, asks for.
+    match e.gate {
+        Gate::Level { min, max } => {
+            w.kind = "a level gate".to_owned();
+            w.needs = Some(match (min, max) {
+                (a, b) if a == b => format!("level {a}"),
+                (a, 0) => format!("level {a}"),
+                (0, b) => format!("level {b} or below"),
+                (a, b) => format!("level {a} to {b}"),
+            });
+            w.has = t.level.map(|l| format!("level {l}"));
+        }
+        Gate::Class { only, barred } => {
+            w.kind = "a class gate".to_owned();
+            let name = |n: i64| {
+                atlas
+                    .classes
+                    .iter()
+                    .find(|&(_, &v)| v == n)
+                    .map_or_else(|| format!("class {n}"), |(k, _)| k.clone())
+            };
+            w.needs = Some(if only != 0 {
+                format!("a {}", name(only))
+            } else {
+                format!("any class but {}", name(barred))
+            });
+            w.has = t.class.map(|c| format!("a {}", name(c)));
+        }
+        Gate::Race { only, barred } => {
+            w.kind = "a race gate".to_owned();
+            let name = |n: i64| {
+                atlas
+                    .races
+                    .iter()
+                    .find(|&(_, &v)| v == n)
+                    .map_or_else(|| format!("race {n}"), |(k, _)| k.clone())
+            };
+            w.needs = Some(if only != 0 {
+                format!("a {}", name(only))
+            } else {
+                format!("any race but {}", name(barred))
+            });
+            w.has = t.race.map(|r| format!("a {}", name(r)));
+        }
+        Gate::Alignment { .. } => {
+            w.kind = "an alignment gate".to_owned();
+            w.needs = Some("another alignment".to_owned());
+        }
+        Gate::Item { item: n } | Gate::Key { item: n } => {
+            w.needs = Some(item(n));
+            w.has = holding(n);
+            w.meets = Some(w.has.is_some());
+            if matches!(e.gate, Gate::Item { .. }) {
+                w.kind = "an item gate".to_owned();
+            }
+        }
+        Gate::Toll { crowns } => {
+            w.kind = "a toll".to_owned();
+            w.needs = Some(format!("a toll of {crowns}"));
+        }
+        Gate::Spell | Gate::Cast { .. } => {
+            w.kind = "a spell gate".to_owned();
+            w.needs = Some("a spell".to_owned());
+        }
+        Gate::Ability { .. } => {
+            w.kind = "an ability gate".to_owned();
+            w.needs = Some("an ability".to_owned());
+        }
+        Gate::Unnamed => w.kind = "a player's house".to_owned(),
+        Gate::None => {}
+    }
+    if matches!(
+        e.gate,
+        Gate::Level { .. } | Gate::Class { .. } | Gate::Race { .. } | Gate::Alignment { .. }
+    ) {
+        let known = match e.gate {
+            Gate::Level { .. } => t.level.is_some(),
+            Gate::Class { .. } => t.class.is_some(),
+            Gate::Race { .. } => t.race.is_some(),
+            _ => t.evil.is_some(),
+        };
+        w.meets = known.then(|| t.passer().passes(e.gate));
+    }
+    let needs = w.needs.clone().unwrap_or_default();
+    // Given up on this session: whatever it is, routes leave it until the block lapses.
+    if t.blocked.contains(&(e.from, e.dir)) {
+        w.passes = false;
+        w.does = "Cannot pass for now: given up on this session, tried again within ten minutes"
+            .to_owned();
+        if e.door.is_some() {
+            w.kind = door_kind(e, t.lock_state(e));
+        }
+        return w;
+    }
+    match e.kind {
+        ExitType::Door | ExitType::Gate | ExitType::Key => {
+            let state = if e.kind == ExitType::Key {
+                // A Key exit is shut until its key turns it.
+                Some(LockState::Locked)
+            } else {
+                t.lock_state(e)
+            };
+            w.kind = door_kind(e, state);
+            let what = if e.kind == ExitType::Gate {
+                "gate"
+            } else {
+                "door"
+            };
+            let key = held_key(pos, atlas, e);
+            w.does = match state {
+                Some(LockState::Open) => format!("Goes {way}: the {what} is open"),
+                Some(LockState::Closed) => format!("Opens it, then goes {way}"),
+                _ if key.is_some() => format!(
+                    "Unlocks it with the {}, then opens it",
+                    key.unwrap_or_default()
+                ),
+                _ if e.kind == ExitType::Key => format!("Cannot pass: {needs} needed"),
+                _ => match t.lock_odds(e) {
+                    Some(0) if !e.lever.is_empty() && w.passes => {
+                        w.kind = format!("{}, opened by a lever elsewhere", w.kind);
+                        let steps: Vec<&str> = e.lever.iter().map(|s| s.command.as_str()).collect();
+                        format!(
+                            "Goes to its lever and back ({}), then goes {way}",
+                            steps.join(", ")
+                        )
+                    }
+                    Some(0) if !needs.is_empty() => format!(
+                        "Cannot pass: {needs} needed, and a bash needs more than {} strength",
+                        -e.params[1]
+                    ),
+                    Some(0) => format!(
+                        "Cannot pass: a bash needs more than {} strength",
+                        -e.params[1]
+                    ),
+                    Some(odds) => format!(
+                        "Bashes it open: {odds}% a try, up to {} tries",
+                        bash_limit(Some(odds))
+                    ),
+                    None => format!(
+                        "Bashes it open, up to {BASHES_UNKNOWN} tries (its strength not known yet)"
+                    ),
+                },
+            };
+        }
+        ExitType::Hidden => {
+            w.kind = "a hidden exit".to_owned();
+            let missing: Vec<String> = e
+                .needs
+                .iter()
+                .filter(|&&i| !t.items.contains(&i))
+                .map(|&i| item(i))
+                .collect();
+            if !e.needs.is_empty() {
+                let names: Vec<String> = e.needs.iter().map(|&i| item(i)).collect();
+                w.needs = Some(names.join(" and "));
+                w.meets = Some(missing.is_empty());
+                w.has = missing.is_empty().then(|| "carried".to_owned());
+            }
+            w.does = if t.found.contains(&(e.from, e.dir)) || pos.showing(e.from, e.dir) {
+                format!("Goes {way}: found, showing now")
+            } else if e.passable() {
+                format!("Goes {way}: never listed, it needs no search")
+            } else if e.sealed() {
+                if !e.levers.is_empty() && w.passes {
+                    w.kind = "a hidden exit opened by a lever elsewhere".to_owned();
+                    let levers: Vec<String> = e
+                        .levers
+                        .iter()
+                        .map(|l| format!("`{}` in {}", l.phrase, room_name(atlas, l.room)))
+                        .collect();
+                    format!(
+                        "Goes to its levers first ({}), then goes {way}",
+                        levers.join(", ")
+                    )
+                } else {
+                    w.kind = "a hidden exit opened from elsewhere".to_owned();
+                    "Cannot pass: it is opened from elsewhere".to_owned()
+                }
+            } else if !e.unblock.is_empty() {
+                if !missing.is_empty() {
+                    format!(
+                        "Cannot pass: opens with {}, not carried",
+                        missing.join(" and ")
+                    )
+                } else {
+                    let said: Vec<String> = e.unblock.iter().map(|p| format!("`{p}`")).collect();
+                    let again = if e.unblock_retry {
+                        format!(", again until it opens (up to {UNBLOCK_TRIES} times)")
+                    } else {
+                        String::new()
+                    };
+                    format!("Says {}{again}, then goes {way}", said.join(", "))
+                }
+            } else if w.passes {
+                let odds = t
+                    .search_odds()
+                    .map_or_else(String::new, |p| format!(" ({p}% a search)"));
+                format!("Searches {way} up to {search_limit} times{odds}, then goes through")
+            } else if known_would_take(t, e) {
+                "Cannot pass: not known to be here, so no route searches for it".to_owned()
+            } else if !missing.is_empty() {
+                format!("Cannot pass: needs {}, not carried", missing.join(" and "))
+            } else {
+                // A gate bars it: left to the gate's wording below.
+                format!("Goes {way}")
+            };
+        }
+        ExitType::Text => {
+            w.kind = "a phrase".to_owned();
+            w.does = if e.command.is_empty() {
+                "Cannot pass: no phrase known".to_owned()
+            } else {
+                format!("Says `{}`", e.command)
+            };
+        }
+        k if k.is_command() => {
+            w.kind = match k {
+                ExitType::ItemCommand => "an item used here",
+                ExitType::AskCommand => "a question asked here",
+                ExitType::PathCommand => "a MegaMud crossing",
+                ExitType::PathWindow => "a MegaMud path",
+                _ => "a room command",
+            }
+            .to_owned();
+            let mut does = if e.command.is_empty() {
+                "Cannot pass: no phrase known".to_owned()
+            } else {
+                format!("Types `{}`", e.command)
+            };
+            if e.needs_empty {
+                does.push_str(" with no monster in the room");
+            }
+            if e.delay_secs > 0 {
+                does.push_str(&format!(", then waits {} s", e.delay_secs));
+            }
+            w.does = does;
+        }
+        ExitType::RemoteAction => {
+            w.kind = "a lever".to_owned();
+            w.passes = false;
+            w.does = "Never walked: it opens or shuts another exit".to_owned();
+        }
+        ExitType::Trap | ExitType::SpellTrap => {
+            w.kind = "a trap".to_owned();
+            w.does = if t.disarms(e) {
+                format!("Disarms the trap first (up to {DISARM_TRIES} tries), then goes {way}")
+            } else if e.armed_trap() {
+                format!("Goes {way}, through the trap")
+            } else {
+                format!("Goes {way}: the trap is not armed")
+            };
+        }
+        _ => {}
+    }
+    // A gate on who passes, an item or a toll, when the kind said nothing of its own.
+    if !w.passes && w.does.starts_with("Goes ") {
+        let party = e.gate != Gate::None && t.passer().passes(e.gate) && !t.party.is_empty();
+        w.does = match e.gate {
+            Gate::Toll { .. } => format!("Cannot pass: {needs}, and the bot pays no tolls"),
+            _ if party => format!("Cannot pass: {needs} needed by everyone in the party"),
+            Gate::Unnamed => "Cannot pass: it leads into a player's house".to_owned(),
+            _ if !needs.is_empty() => format!("Cannot pass: {needs} needed"),
+            _ => "Cannot pass".to_owned(),
+        };
+    } else if w.passes && matches!(e.gate, Gate::Item { .. }) && w.meets == Some(true) {
+        w.does = format!("Goes {way} with {needs}");
+    }
+    // An Item or Key exit whose item a shop sells: the walk buys it on the way, at the shop
+    // nearest the route (`route_buying` picks it, so a card names it only when there is one).
+    if let Some(sold) = bought_open(&atlas.exit_items, t, e) {
+        w.passes = true;
+        let at = match sold.shops.as_slice() {
+            [shop] => room_name(atlas, *shop),
+            _ => "the nearest shop that sells it".to_owned(),
+        };
+        w.does = format!("Buys a {} at {at} on the way, then goes {way}", sold.name);
+    }
+    debug_assert_eq!(
+        w.passes,
+        e.kind != ExitType::RemoteAction && passes_buying(&atlas.exit_items, t, e),
+        "the card and the map's marks agree"
+    );
+    w
+}
+
+/// Whether `t` would take the hidden exit `e` if it were known to be there: if so, not being
+/// known is all it lacks.
+fn known_would_take(t: &Traveller, e: &Edge) -> bool {
+    let mut known = t.clone();
+    known.allow.insert(Category::Hidden);
+    known.can_take(e)
+}
+
+/// "a door", "a locked gate", "an open door".
+fn door_kind(e: &Edge, state: Option<LockState>) -> String {
+    let what = if e.kind == ExitType::Gate {
+        "gate"
+    } else {
+        "door"
+    };
+    match state {
+        Some(LockState::Locked) => format!("a locked {what}"),
+        Some(LockState::Open) => format!("an open {what}"),
+        _ => format!("a {what}"),
+    }
 }

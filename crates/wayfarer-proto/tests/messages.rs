@@ -16,6 +16,10 @@ use wayfarer_proto::{
     SettingValue, SettingsFile, SpellPlanItem, Stashed, Stats, StatsPart, TakenRow, TimeSpent,
     ToClient, ToGateway, Walking, WorldPackInfo, protocol_mismatch,
 };
+use wayfarer_proto::{
+    BossLair, MapBoss, MapCardExit, MapExitCard, MapExitRequest, MapRoomCard, MapRoomRequest,
+    MapSheet, MapSheetRequest, SheetArea,
+};
 use wayfarer_proto::{CombatDetail, CombatDetailRequest, CombatWindow, HistRow};
 use wayfarer_proto::{
     FightGroup, FightOpener, FightResult, FightRow, FightStats, FightsRequest, MemberDamage,
@@ -670,6 +674,87 @@ fn brain_messages() -> Vec<(ToGateway, &'static str)> {
             r#"{"type":"fights","session":"kasimir","since":"2026-10-17T12:00:00Z","members":["kasimir"],"fights":2,"rounds":[{"rounds":"1","fights":1},{"rounds":"2","fights":0},{"rounds":"3-5","fights":0},{"rounds":"6+","fights":1}],"one_round":[{"held":"3 magma worm","times":1,"damage":160,"per_kill":53,"opened_by":{"member":"kasimir","kind":"cast","name":"earthquake","lines":1},"exp_each":900}],"longer":1,"longer_rounds_tenths":100,"longer_rows":[{"started_at":"2026-10-17T12:03:00Z","held":"fire giant","room":{"map":1,"room":2150},"rounds":10,"damage":120,"per_round":12,"taken":200,"kills":0,"exp":0,"result":"fled","hp_percent":27,"members":[{"member":"kasimir","damage":120,"taken":200,"sources":[{"kind":"swing","damage":120,"lines":20}]}]}]}"#,
         ),
         (
+            ToGateway::MapSheet(MapSheet {
+                session: "kasimir".into(),
+                sheet: 1,
+                missing: None,
+                name: "Newhaven".into(),
+                min_x: -2,
+                min_y: -1,
+                max_x: 0,
+                max_y: 0,
+                min_level: -1,
+                max_level: 0,
+                rooms: vec![
+                    (1, 2140, 0, 0, 0, 0, 0),
+                    (1, 2141, 0, -1, 0, 1, 0),
+                    (1, 2150, -2, 0, -1, 4, 3),
+                ],
+                exits: vec![(0, 1, 0, 0, 0, 0)],
+                misfits: vec![(2, 0, 1, 2152, 3, 7, 2)],
+                areas: vec![SheetArea {
+                    name: "Newhaven".into(),
+                    level: 0,
+                    rooms: 2,
+                    x10: 0,
+                    y10: -5,
+                }],
+            }),
+            r#"{"type":"map_sheet","session":"kasimir","sheet":1,"name":"Newhaven","min_x":-2,"min_y":-1,"max_x":0,"max_y":0,"min_level":-1,"max_level":0,"rooms":[[1,2140,0,0,0,0,0],[1,2141,0,-1,0,1,0],[1,2150,-2,0,-1,4,3]],"exits":[[0,1,0,0,0,0]],"misfits":[[2,0,1,2152,3,7,2]],"areas":[{"name":"Newhaven","level":0,"rooms":2,"x10":0,"y10":-5}]}"#,
+        ),
+        (
+            ToGateway::MapRoom(MapRoomCard {
+                session: "kasimir".into(),
+                map: 1,
+                room: 1865,
+                name: "Large Wooden Room".into(),
+                kind: Some(RoomKind::Lair),
+                place: Some((1, 40, -12, 0)),
+                spawns: vec!["minotaur chieftain".into()],
+                shop: None,
+                lair: Some(BossLair {
+                    map: 1,
+                    room: 1865,
+                    name: "Large Wooden Room".into(),
+                    bosses: vec!["minotaur chieftain".into()],
+                }),
+                bosses: vec![MapBoss {
+                    name: "minotaur chieftain".into(),
+                    regen_hours: Some(2),
+                    last_killed: Some("2026-10-17T11:30:00Z".into()),
+                    up_in_minutes: Some(90),
+                }],
+                steps: Some(46),
+                no_route: false,
+                why: None,
+                exits: vec![MapCardExit {
+                    dir: "n".into(),
+                    to: RoomKey { map: 1, room: 1864 },
+                    what: "a locked door".into(),
+                    mark: 2,
+                    barred: true,
+                }],
+            }),
+            r#"{"type":"map_room","session":"kasimir","map":1,"room":1865,"name":"Large Wooden Room","kind":"lair","place":[1,40,-12,0],"spawns":["minotaur chieftain"],"lair":{"map":1,"room":1865,"name":"Large Wooden Room","bosses":["minotaur chieftain"]},"bosses":[{"name":"minotaur chieftain","regen_hours":2,"last_killed":"2026-10-17T11:30:00Z","up_in_minutes":90}],"steps":46,"exits":[{"dir":"n","to":{"map":1,"room":1864},"what":"a locked door","mark":2,"barred":true}]}"#,
+        ),
+        (
+            ToGateway::MapExit(MapExitCard {
+                session: "kasimir".into(),
+                map: 1,
+                room: 1864,
+                dir: "s".into(),
+                to: RoomKey { map: 1, room: 1865 },
+                kind: "a locked door".into(),
+                mark: 2,
+                needs: Some("the obsidian key".into()),
+                meets: Some(true),
+                has: Some("on the key ring".into()),
+                passes: true,
+                does: "Unlocks it with the obsidian key, then opens it".into(),
+            }),
+            r#"{"type":"map_exit","session":"kasimir","map":1,"room":1864,"dir":"s","to":{"map":1,"room":1865},"kind":"a locked door","mark":2,"needs":"the obsidian key","meets":true,"has":"on the key ring","passes":true,"does":"Unlocks it with the obsidian key, then opens it"}"#,
+        ),
+        (
             ToGateway::Settings {
                 session: "kasimir".into(),
                 layer: "character".into(),
@@ -946,6 +1031,30 @@ fn control_messages() -> Vec<(ToGateway, &'static str)> {
                 since: Some("2026-10-17T12:00:00Z".into()),
             }),
             r#"{"type":"fights_request","session":"kasimir","party":true,"since":"2026-10-17T12:00:00Z"}"#,
+        ),
+        (
+            ToGateway::MapSheetRequest(MapSheetRequest {
+                session: "kasimir".into(),
+                sheet: Some(1),
+            }),
+            r#"{"type":"map_sheet_request","session":"kasimir","sheet":1}"#,
+        ),
+        (
+            ToGateway::MapRoomRequest(MapRoomRequest {
+                session: "kasimir".into(),
+                map: 1,
+                room: 1865,
+            }),
+            r#"{"type":"map_room_request","session":"kasimir","map":1,"room":1865}"#,
+        ),
+        (
+            ToGateway::MapExitRequest(MapExitRequest {
+                session: "kasimir".into(),
+                map: 1,
+                room: 1864,
+                dir: "s".into(),
+            }),
+            r#"{"type":"map_exit_request","session":"kasimir","map":1,"room":1864,"dir":"s"}"#,
         ),
         (
             ToGateway::StatsReset {
@@ -1643,6 +1752,9 @@ fn families_say_who_may_send_what() {
             | "gear_detail_request"
             | "combat_detail_request"
             | "fights_request"
+            | "map_sheet_request"
+            | "map_room_request"
+            | "map_exit_request"
             | "stats_reset"
             | "settings_request"
             | "settings_save"
@@ -1666,9 +1778,8 @@ fn families_say_who_may_send_what() {
             | "blessings_save" => Family::Control,
             "event" | "character" | "character_patch" | "brain_info" | "notice" | "warning"
             | "map_view" | "loops" | "stats" | "spell_plan" | "gear_plan" | "gear_detail"
-            | "combat_detail" | "fights" | "settings" | "found" | "parties" | "blessings" => {
-                Family::Brain
-            }
+            | "combat_detail" | "fights" | "map_sheet" | "map_room" | "map_exit" | "settings"
+            | "found" | "parties" | "blessings" => Family::Brain,
             "ready_to_leave" | "arbitrate" | "position_trace" => Family::BrainToGateway,
             _ => Family::Gateway,
         };

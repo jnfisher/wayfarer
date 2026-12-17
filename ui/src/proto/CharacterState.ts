@@ -2,6 +2,7 @@
 import type { Bot } from "./Bot";
 import type { Coins } from "./Coins";
 import type { Encumbrance } from "./Encumbrance";
+import type { MapMarks } from "./MapMarks";
 import type { ParseCounts } from "./ParseCounts";
 import type { Place } from "./Place";
 import type { Position } from "./Position";
@@ -68,6 +69,11 @@ position?: Position,
  * The walk in progress; absent when not walking.
  */
 walking?: Walking, 
+/**
+ * What the map marks (C-163): where the character is on which sheet, the route, the
+ * loop's stops, the rooms visited and the exits barred to it; absent without a world pack.
+ */
+map?: MapMarks, 
 /**
  * The bot (M2's "fight here"); absent without a world pack.
  */

@@ -178,7 +178,7 @@ pub(crate) fn why_unreachable(
 }
 
 /// What a gated exit asks that the traveller does not have: "is for level 10 only".
-fn gate_need(
+pub(crate) fn gate_need(
     e: &wayfarer_world::Edge,
     keys: &std::collections::HashMap<i64, String>,
 ) -> Option<String> {

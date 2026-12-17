@@ -4449,6 +4449,214 @@ impl Session {
         }
     }
 
+    /// `map_sheet_request` (C-163): sheet `sheet` whole, or the one the character is on.
+    pub fn map_sheet(&self, sheet: Option<u32>, out: &mut Vec<ToGateway>) {
+        use crate::map_wire::{missing, sheet as whole};
+        let reply = match self.atlas.as_deref() {
+            None => missing(&self.id, "no world pack"),
+            Some(atlas) => match atlas.places.as_ref() {
+                None => missing(&self.id, "no places"),
+                Some(places) => {
+                    let id = sheet.or_else(|| {
+                        self.position
+                            .best()
+                            .and_then(|k| places.place(k))
+                            .map(|p| p.sheet)
+                    });
+                    match id {
+                        Some(id) => whole(atlas, places, &self.id, id),
+                        None => missing(&self.id, "the position is unknown"),
+                    }
+                }
+            },
+        };
+        out.push(ToGateway::MapSheet(reply));
+    }
+
+    /// `map_room_request` (C-163): what the room's card shows. `pack` for its shop's stock.
+    pub fn map_room(
+        &mut self,
+        room: Key,
+        pack: Option<&std::sync::Mutex<wayfarer_world::WorldPack>>,
+        out: &mut Vec<ToGateway>,
+    ) {
+        let Some(atlas) = self.atlas.clone() else {
+            out.push(self.warning("map_room: the brain has no world pack"));
+            return;
+        };
+        let Some(node) = atlas.graph.node(room) else {
+            out.push(self.warning(&format!(
+                "map_room: no room {}/{} in the world pack",
+                room.0, room.1
+            )));
+            return;
+        };
+        self.position
+            .refresh(&atlas, &self.character.snapshot(), self.clock.instant());
+        let r = &node.room;
+        let spawns = atlas
+            .monsters
+            .spawn_pool(r)
+            .iter()
+            .map(|m| m.name.clone())
+            .collect();
+        let shop = (r.room_type == 1 && r.shop_num > 0)
+            .then(|| pack.and_then(|p| p.lock().ok()?.shop(r.shop_num).ok().flatten()))
+            .flatten()
+            .map(|shop| {
+                let pack = pack.and_then(|p| p.lock().ok());
+                let kind = match shop.shop_type {
+                    7 => "bank",
+                    8 => "trainer",
+                    _ => "shop",
+                };
+                let items = if kind == "shop" {
+                    shop.stock
+                        .iter()
+                        .filter_map(|&(n, _)| pack.as_ref()?.item(n).ok().flatten())
+                        .map(|i| i.name)
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let trainer = kind == "trainer";
+                wayfarer_proto::MapShop {
+                    name: shop.name.clone(),
+                    kind: kind.to_owned(),
+                    items,
+                    levels: trainer.then(|| format!("{} to {}", shop.min_level, shop.max_level)),
+                    class: (trainer && shop.train_class != 0).then(|| {
+                        atlas
+                            .classes
+                            .iter()
+                            .find(|&(_, &n)| n == shop.train_class)
+                            .map_or_else(
+                                || format!("class {}", shop.train_class),
+                                |(k, _)| k.clone(),
+                            )
+                    }),
+                }
+            });
+        let lair = atlas.finder.boss_lair(room, &atlas.monsters);
+        let kills = self.ledger.boss_kills();
+        let now = self.ledger.unix_now();
+        let bosses = lair
+            .iter()
+            .flatten()
+            .map(|m| {
+                let hours = atlas.monsters.regen_hours(m.number);
+                let killed = kills
+                    .iter()
+                    .find(|(n, _)| n.eq_ignore_ascii_case(&m.name))
+                    .map(|&(_, at)| at);
+                wayfarer_proto::MapBoss {
+                    name: m.name.clone(),
+                    regen_hours: hours.and_then(|h| u32::try_from(h).ok()),
+                    last_killed: killed.map(rfc3339_at),
+                    up_in_minutes: hours
+                        .and_then(|h| boss_status(&m.name, h, killed, now).up_in_minutes),
+                }
+            })
+            .collect();
+        let lair = lair.map(|b| wayfarer_proto::BossLair {
+            map: room.0,
+            room: room.1,
+            name: r.name.clone(),
+            bosses: b.iter().map(|m| m.name.clone()).collect(),
+        });
+        let t = &self.position.traveller;
+        let (mut steps, mut no_route, mut why) = (None, false, None);
+        if let Some(from) = self.position.best() {
+            match world::route_buying(&atlas.graph, from, room, t, &atlas.exit_items, |_| true) {
+                Some((r, _)) => steps = Some(u32::try_from(r.len()).unwrap_or(u32::MAX)),
+                None => {
+                    no_route = true;
+                    why = Some(why_unreachable(
+                        &atlas.graph,
+                        t,
+                        &atlas.item_names,
+                        from,
+                        room,
+                    ));
+                }
+            }
+        }
+        let exits = atlas
+            .graph
+            .edges(room)
+            .iter()
+            .filter(|e| e.kind != world::ExitType::RemoteAction)
+            .filter(|e| e.kind != world::ExitType::PathWindow)
+            .map(|e| {
+                let words = crate::walker::exit_words(
+                    &self.position,
+                    &atlas,
+                    e,
+                    self.walker.search_limit(),
+                );
+                wayfarer_proto::MapCardExit {
+                    dir: crate::map_wire::way_name(e),
+                    to: room_key(e.to),
+                    what: words.kind,
+                    mark: crate::map_wire::mark(e),
+                    barred: !words.passes,
+                }
+            })
+            .collect();
+        out.push(ToGateway::MapRoom(wayfarer_proto::MapRoomCard {
+            session: self.id.clone(),
+            map: room.0,
+            room: room.1,
+            name: r.name.clone(),
+            kind: atlas.kinds.get(&room).copied(),
+            place: atlas
+                .places
+                .as_ref()
+                .and_then(|p| p.place(room))
+                .map(|p| (p.sheet, p.x, p.y, p.level)),
+            spawns,
+            shop,
+            lair,
+            bosses,
+            steps,
+            no_route,
+            why,
+            exits,
+        }));
+    }
+
+    /// `map_exit_request` (C-163): what the exit's card shows, in the walker's words.
+    pub fn map_exit(&mut self, room: Key, dir: &str, out: &mut Vec<ToGateway>) {
+        let Some(atlas) = self.atlas.clone() else {
+            out.push(self.warning("map_exit: the brain has no world pack"));
+            return;
+        };
+        let Some(e) = crate::map_wire::exit_named(&atlas.graph, room, dir) else {
+            out.push(self.warning(&format!(
+                "map_exit: no exit {dir:?} of {}/{}",
+                room.0, room.1
+            )));
+            return;
+        };
+        self.position
+            .refresh(&atlas, &self.character.snapshot(), self.clock.instant());
+        let w = crate::walker::exit_words(&self.position, &atlas, e, self.walker.search_limit());
+        out.push(ToGateway::MapExit(wayfarer_proto::MapExitCard {
+            session: self.id.clone(),
+            map: room.0,
+            room: room.1,
+            dir: crate::map_wire::way_name(e),
+            to: room_key(e.to),
+            kind: w.kind,
+            mark: crate::map_wire::mark(e),
+            needs: w.needs,
+            meets: w.meets,
+            has: w.has,
+            passes: w.passes,
+            does: w.does,
+        }));
+    }
+
     /// A `map_view` laid out around `center`, whatever the character's position; it is not
     /// the view the brain keeps up to date, so the next change of position sends the usual one.
     fn send_map_around(&mut self, center: Key, out: &mut Vec<ToGateway>) {
@@ -5131,6 +5339,26 @@ impl Session {
                     count: *count,
                 })
                 .collect();
+            s.map = self.atlas.as_deref().map(|atlas| {
+                let stops = bot
+                    .task
+                    .as_ref()
+                    .map(|t| t.stops.clone())
+                    .unwrap_or_default();
+                crate::map_wire::marks(
+                    atlas,
+                    atlas.places.as_ref(),
+                    &crate::map_wire::MarksIn {
+                        best: self.position.best(),
+                        sure: self.position.belief.certain(),
+                        candidates: self.position.belief.candidates(),
+                        route: self.walker.route_keys(),
+                        stops,
+                        visited: &self.position.visited,
+                        traveller: &self.position.traveller,
+                    },
+                )
+            });
             s.bot = Some(bot);
             s.run = self.ledger.snapshot();
             s.places = Some(self.places());

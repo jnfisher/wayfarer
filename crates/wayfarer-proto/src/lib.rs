@@ -216,6 +216,10 @@ pub struct CharacterState {
     /// The walk in progress; absent when not walking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walking: Option<Walking>,
+    /// What the map marks (C-163): where the character is on which sheet, the route, the
+    /// loop's stops, the rooms visited and the exits barred to it; absent without a world pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<MapMarks>,
     /// The bot (M2's "fight here"); absent without a world pack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bot: Option<Bot>,
@@ -1300,6 +1304,290 @@ pub struct MapExit {
     pub one_way: bool,
 }
 
+/// UI → brain: one sheet of the map whole (answered with `map_sheet`, C-163).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapSheetRequest {
+    pub session: SessionId,
+    /// The sheet's id (1 is the largest); left out, the sheet the character is believed on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sheet: Option<u32>,
+}
+
+/// A room of a [`MapSheet`]: `[map, room, x, y, level, kind, flags]`. `kind`: 0 none, 1 shop,
+/// 2 trainer, 3 bank, 4 arena, 5 lair (the room's type, as [`RoomKind`]). `flags`: 1 monsters
+/// spawn here ([`ROOM_SPAWNS`]), 2 a boss lair ([`ROOM_BOSS`]).
+pub type SheetRoom = (i64, i64, i32, i32, i32, u8, u8);
+
+/// An exit of a [`MapSheet`] that fits, drawn as a line: `[from, to, dir, type, mark,
+/// one_way]`, `from` and `to` indexes into the sheet's `rooms`, `dir` 0-9 (N S E W NE NW SE SW
+/// U D), `type` the game's exit type code (0 Normal, 2 Key, 6 Hidden, 7 Door, 10 Text, 11
+/// Gate, 15 Level, ...), `mark` one of the `MARK_` codes, `one_way` 1 when the far room has no
+/// exit back. A pair of exits that undo each other with the same type and mark is listed once.
+pub type SheetExit = (u32, u32, u8, u8, u8, u8);
+
+/// An exit of a [`MapSheet`] that does not fit, drawn as a marker at its room: `[from, dir,
+/// to_map, to_room, to_sheet, type, mark]`, `to_sheet` 0 when the room it leads to has no
+/// place.
+pub type SheetMisfit = (u32, u8, i64, i64, u32, u8, u8);
+
+/// [`SheetRoom`]'s flag: monsters spawn in the room.
+pub const ROOM_SPAWNS: u8 = 1;
+/// [`SheetRoom`]'s flag: a boss lair (its bosses in `map_room`).
+pub const ROOM_BOSS: u8 = 2;
+
+/// An exit's mark (C-163): a plain open exit has none.
+pub const MARK_NONE: u8 = 0;
+/// A door or gate the pack has shut but not locked.
+pub const MARK_DOOR: u8 = 1;
+/// A locked door or gate, or a Key exit.
+pub const MARK_LOCKED: u8 = 2;
+/// A hidden exit: searched for, opened by phrases, or opened from elsewhere.
+pub const MARK_HIDDEN: u8 = 3;
+/// Taken by typing a phrase (a Text exit).
+pub const MARK_PHRASE: u8 = 4;
+/// It asks something of who goes through: a level, class, race or alignment, an item, a toll,
+/// a spell or an ability; or it is a trap.
+pub const MARK_GATE: u8 = 5;
+
+/// An area's rooms on one level of a sheet, for the names shown far out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct SheetArea {
+    pub name: String,
+    pub level: i32,
+    pub rooms: u32,
+    /// The middle of its rooms, in tenths of a cell.
+    pub x10: i32,
+    pub y10: i32,
+}
+
+/// Brain → UIs: one sheet of the map (C-163), the answer to a `map_sheet_request`: its rooms
+/// and exits, no names but its areas'. It depends on the world pack alone, so a page keeps it
+/// for as long as the brain's pack (`brain_info`'s `world_pack`) is the same.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapSheet {
+    pub session: SessionId,
+    /// 0 with `missing`.
+    pub sheet: u32,
+    /// Why there is no sheet: `no places` (the world pack was built before them), `no world
+    /// pack`, `no such sheet`, `the position is unknown`. The rest is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub missing: Option<String>,
+    /// Its largest area's.
+    pub name: String,
+    pub min_x: i32,
+    pub min_y: i32,
+    pub max_x: i32,
+    pub max_y: i32,
+    pub min_level: i32,
+    pub max_level: i32,
+    /// In (map, room) order.
+    pub rooms: Vec<SheetRoom>,
+    pub exits: Vec<SheetExit>,
+    pub misfits: Vec<SheetMisfit>,
+    pub areas: Vec<SheetArea>,
+}
+
+/// What the map marks for one character (C-163), in its `character` as `map`: sent when it
+/// changes, beside the sheets the page keeps.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapMarks {
+    /// The sheet of the room the brain believes the character is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sheet: Option<u32>,
+    /// That room; absent when the position is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub at: Option<RoomKey>,
+    /// The brain is sure of the room.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub sure: bool,
+    /// While it is not: the rooms it may be (the first [`MARK_CANDIDATES`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<RoomKey>>", optional)]
+    pub candidates: Vec<RoomKey>,
+    /// The walk under way: the rooms still to pass, from the one the character is in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<RoomKey>>", optional)]
+    pub route: Vec<RoomKey>,
+    /// The stops of the loop the bot runs, in walking order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<RoomKey>>", optional)]
+    pub stops: Vec<RoomKey>,
+    /// The rooms of `sheet` the character has been in (certainly) since the brain started,
+    /// by `"map/room"`: an object, so a patch carries only the rooms added.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(as = "Option<BTreeMap<String, bool>>", optional)]
+    pub visited: BTreeMap<String, bool>,
+    /// The exits of `sheet` this character cannot pass (a level, class, race or alignment it
+    /// does not have, an item or key not held that no shop sells, a toll, a door beyond its
+    /// strength): `[map, room, dir]`, `dir` as in [`SheetExit`]. Only exits that ask something
+    /// are looked at: a plain exit given up on this session is not listed, though
+    /// [`MapCardExit::barred`] counts it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<(i64, i64, u8)>>", optional)]
+    pub barred: Vec<(i64, i64, u8)>,
+}
+
+/// How many candidate rooms [`MapMarks`] lists.
+pub const MARK_CANDIDATES: usize = 50;
+
+/// UI → brain: what a room's card on the map shows (answered with `map_room`, C-163).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapRoomRequest {
+    pub session: SessionId,
+    pub map: i64,
+    pub room: i64,
+}
+
+/// A shop, bank or trainer on a room's card, and what it offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapShop {
+    pub name: String,
+    /// `shop`, `bank` or `trainer`.
+    pub kind: String,
+    /// What it sells, by name, in the game's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub items: Vec<String>,
+    /// A trainer's: the levels it trains to (`2 to 10`), and the class it trains when only one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub levels: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub class: Option<String>,
+}
+
+/// A boss of a lair on a room's card, with the character's last kill of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapBoss {
+    pub name: String,
+    /// Hours it takes to come back after a kill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub regen_hours: Option<u32>,
+    /// When the character last killed it (RFC 3339); absent if never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub last_killed: Option<String>,
+    /// Minutes until it should be up; absent both when it should be up now and when its regen
+    /// time is not known (`regen_hours` absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub up_in_minutes: Option<u32>,
+}
+
+/// An exit on a room's card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapCardExit {
+    /// `n` ... `d`, or the command the walker types for a room command (`go vortex`): what
+    /// `map_exit_request` asks by.
+    pub dir: String,
+    pub to: RoomKey,
+    /// Its kind in words: `an exit`, `a locked door`, `a hidden exit`.
+    pub what: String,
+    /// One of the `MARK_` codes.
+    pub mark: u8,
+    /// This character cannot pass it: the exit card's `passes` is false, which counts the exits
+    /// given up on this session ([`MapMarks::barred`] leaves those out for a plain exit).
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub barred: bool,
+}
+
+/// Brain → UIs: a room's card on the map (C-163), the answer to a `map_room_request`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapRoomCard {
+    pub session: SessionId,
+    pub map: i64,
+    pub room: i64,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<RoomKind>,
+    /// Its place: sheet, x, y, level; absent with a pack built before places.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub place: Option<(u32, i32, i32, i32)>,
+    /// The monsters that spawn here, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub spawns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub shop: Option<MapShop>,
+    /// A boss lair, as `walking`'s `short_of` names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub lair: Option<BossLair>,
+    /// Its bosses, with when each was last killed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<MapBoss>>", optional)]
+    pub bosses: Vec<MapBoss>,
+    /// Steps of the route the bot would walk there from the character's room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub steps: Option<u32>,
+    /// No way there for this character; `why` says what stops it, as `found` does.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(as = "Option<bool>", optional)]
+    pub no_route: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub why: Option<String>,
+    pub exits: Vec<MapCardExit>,
+}
+
+/// UI → brain: what a marked exit's card shows (answered with `map_exit`, C-163). `dir` as in
+/// [`MapCardExit`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapExitRequest {
+    pub session: SessionId,
+    pub map: i64,
+    pub room: i64,
+    pub dir: String,
+}
+
+/// Brain → UIs: an exit's card on the map (C-163), the answer to a `map_exit_request`: what it
+/// is, what it needs, whether this character has it, and what the bot does there, in the words
+/// of the code that walks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct MapExitCard {
+    pub session: SessionId,
+    pub map: i64,
+    pub room: i64,
+    pub dir: String,
+    pub to: RoomKey,
+    /// Its kind in words: `a door`, `a locked door`, `a locked gate`, `a hidden exit`, `a
+    /// phrase`, `a room command`, `a lever elsewhere`, `a toll`, `a level gate`, `a class gate`,
+    /// `a race gate`, `an item gate`, `a trap`, ...
+    pub kind: String,
+    /// One of the `MARK_` codes.
+    pub mark: u8,
+    /// What it needs, by name: `the obsidian key`, `level 30`, `a toll of 50`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub needs: Option<String>,
+    /// Whether this character has what it needs; absent when nothing is needed or it is not
+    /// known (the level not seen yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub meets: Option<bool>,
+    /// How it has it: `carried`, `on the key ring`, `level 32`, `a Warrior`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub has: Option<String>,
+    /// The bot may go through (routes take it).
+    pub passes: bool,
+    /// What the bot does there, in one line: `Unlocks it with the obsidian key, then opens it`,
+    /// `Says \`rise\``, `Searches north up to 300 times`, `Cannot pass: level 30 needed`.
+    pub does: String,
+}
+
 /// A stop of a generated loop: a room that spawns monsters worth hunting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct LoopStop {
@@ -2109,6 +2397,12 @@ pub enum ToClient {
     /// Brain → UIs: the answer to a `fights_request`: a character's or its party's fights over
     /// a window (C-160).
     Fights(FightStats),
+    /// Brain → UIs: the answer to a `map_sheet_request`: one sheet of the map whole (C-163).
+    MapSheet(MapSheet),
+    /// Brain → UIs: the answer to a `map_room_request`: a room's card (C-163).
+    MapRoom(MapRoomCard),
+    /// Brain → UIs: the answer to a `map_exit_request`: an exit's card (C-163).
+    MapExit(MapExitCard),
     /// Brain → UIs: the character's settings, answering `settings_request` and `settings_save`
     /// (and sent again when the files change): every setting with its effective value, where
     /// the value comes from, and the value the `layer` file itself holds.
@@ -2225,6 +2519,12 @@ pub enum ToClient {
     CombatDetailRequest(CombatDetailRequest),
     /// UI → brain: the fights of a character or its party from a time on (a `fights`, C-160).
     FightsRequest(FightsRequest),
+    /// UI → brain: one sheet of the map whole (a `map_sheet`, C-163).
+    MapSheetRequest(MapSheetRequest),
+    /// UI → brain: a room's card (a `map_room`, C-163).
+    MapRoomRequest(MapRoomRequest),
+    /// UI → brain: an exit's card (a `map_exit`, C-163).
+    MapExitRequest(MapExitRequest),
     StatsReset {
         session: SessionId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2551,6 +2851,12 @@ pub enum ToGateway {
     CombatDetailRequest(CombatDetailRequest),
     /// UI → brain: the fights of a character or its party from a time on (a `fights`, C-160).
     FightsRequest(FightsRequest),
+    /// UI → brain: one sheet of the map whole (a `map_sheet`, C-163).
+    MapSheetRequest(MapSheetRequest),
+    /// UI → brain: a room's card (a `map_room`, C-163).
+    MapRoomRequest(MapRoomRequest),
+    /// UI → brain: an exit's card (a `map_exit`, C-163).
+    MapExitRequest(MapExitRequest),
     /// UI → brain: zero the character's numbers. `only: "run"` ends the current run and starts
     /// a new one now, with its numbers at zero (exp/hr, kills, deaths, flees, rests); the ended
     /// run stays in the history. `only: "combat"` zeroes the combat numbers. Left out, both. A
@@ -2816,6 +3122,12 @@ pub enum ToGateway {
     /// Brain → UIs: the answer to a `fights_request`: a character's or its party's fights over
     /// a window (C-160).
     Fights(FightStats),
+    /// Brain → UIs: the answer to a `map_sheet_request`: one sheet of the map whole (C-163).
+    MapSheet(MapSheet),
+    /// Brain → UIs: the answer to a `map_room_request`: a room's card (C-163).
+    MapRoom(MapRoomCard),
+    /// Brain → UIs: the answer to a `map_exit_request`: an exit's card (C-163).
+    MapExit(MapExitCard),
     /// Brain → UIs: the character's settings, answering `settings_request` and `settings_save`
     /// (and sent again when the files change): every setting with its effective value, where
     /// the value comes from, and the value the `layer` file itself holds.
@@ -2913,6 +3225,9 @@ impl ToClient {
         "gear_detail",
         "combat_detail",
         "fights",
+        "map_sheet",
+        "map_room",
+        "map_exit",
         "settings",
         "found",
         "parties",
@@ -2935,6 +3250,9 @@ impl ToClient {
         "gear_detail_request",
         "combat_detail_request",
         "fights_request",
+        "map_sheet_request",
+        "map_room_request",
+        "map_exit_request",
         "stats_reset",
         "settings_request",
         "settings_save",
@@ -2991,6 +3309,9 @@ impl ToClient {
             Self::GearDetail(_) => "gear_detail",
             Self::CombatDetail(_) => "combat_detail",
             Self::Fights(_) => "fights",
+            Self::MapSheet(_) => "map_sheet",
+            Self::MapRoom(_) => "map_room",
+            Self::MapExit(_) => "map_exit",
             Self::Settings { .. } => "settings",
             Self::Found { .. } => "found",
             Self::Parties { .. } => "parties",
@@ -3013,6 +3334,9 @@ impl ToClient {
             Self::GearDetailRequest(_) => "gear_detail_request",
             Self::CombatDetailRequest(_) => "combat_detail_request",
             Self::FightsRequest(_) => "fights_request",
+            Self::MapSheetRequest(_) => "map_sheet_request",
+            Self::MapRoomRequest(_) => "map_room_request",
+            Self::MapExitRequest(_) => "map_exit_request",
             Self::StatsReset { .. } => "stats_reset",
             Self::SettingsRequest { .. } => "settings_request",
             Self::SettingsSave { .. } => "settings_save",
@@ -3101,7 +3425,13 @@ impl ToClient {
             | Self::CombatDetail(CombatDetail { session, .. })
             | Self::CombatDetailRequest(CombatDetailRequest { session, .. })
             | Self::Fights(FightStats { session, .. })
-            | Self::FightsRequest(FightsRequest { session, .. }) => Some(session),
+            | Self::FightsRequest(FightsRequest { session, .. })
+            | Self::MapSheet(MapSheet { session, .. })
+            | Self::MapSheetRequest(MapSheetRequest { session, .. })
+            | Self::MapRoom(MapRoomCard { session, .. })
+            | Self::MapRoomRequest(MapRoomRequest { session, .. })
+            | Self::MapExit(MapExitCard { session, .. })
+            | Self::MapExitRequest(MapExitRequest { session, .. }) => Some(session),
             Self::Notice { session, .. }
             | Self::Warning { session, .. }
             | Self::StateRequest { session } => session.as_deref(),
@@ -3162,6 +3492,9 @@ impl ToGateway {
         "gear_detail_request",
         "combat_detail_request",
         "fights_request",
+        "map_sheet_request",
+        "map_room_request",
+        "map_exit_request",
         "stats_reset",
         "settings_request",
         "settings_save",
@@ -3197,6 +3530,9 @@ impl ToGateway {
         "gear_detail",
         "combat_detail",
         "fights",
+        "map_sheet",
+        "map_room",
+        "map_exit",
         "settings",
         "found",
         "parties",
@@ -3235,6 +3571,9 @@ impl ToGateway {
             Self::GearDetailRequest(_) => "gear_detail_request",
             Self::CombatDetailRequest(_) => "combat_detail_request",
             Self::FightsRequest(_) => "fights_request",
+            Self::MapSheetRequest(_) => "map_sheet_request",
+            Self::MapRoomRequest(_) => "map_room_request",
+            Self::MapExitRequest(_) => "map_exit_request",
             Self::StatsReset { .. } => "stats_reset",
             Self::SettingsRequest { .. } => "settings_request",
             Self::SettingsSave { .. } => "settings_save",
@@ -3270,6 +3609,9 @@ impl ToGateway {
             Self::GearDetail(_) => "gear_detail",
             Self::CombatDetail(_) => "combat_detail",
             Self::Fights(_) => "fights",
+            Self::MapSheet(_) => "map_sheet",
+            Self::MapRoom(_) => "map_room",
+            Self::MapExit(_) => "map_exit",
             Self::Settings { .. } => "settings",
             Self::Found { .. } => "found",
             Self::Parties { .. } => "parties",
@@ -3309,6 +3651,9 @@ impl ToGateway {
             | Self::GearDetailRequest(_)
             | Self::CombatDetailRequest(_)
             | Self::FightsRequest(_)
+            | Self::MapSheetRequest(_)
+            | Self::MapRoomRequest(_)
+            | Self::MapExitRequest(_)
             | Self::StatsReset { .. }
             | Self::SettingsRequest { .. }
             | Self::SettingsSave { .. }
@@ -3344,6 +3689,9 @@ impl ToGateway {
             | Self::GearDetail(_)
             | Self::CombatDetail(_)
             | Self::Fights(_)
+            | Self::MapSheet(_)
+            | Self::MapRoom(_)
+            | Self::MapExit(_)
             | Self::Settings { .. }
             | Self::Found { .. }
             | Self::Parties { .. }
@@ -3411,6 +3759,9 @@ impl ToGateway {
             Self::GearDetailRequest(r) => ToClient::GearDetailRequest(r),
             Self::CombatDetailRequest(r) => ToClient::CombatDetailRequest(r),
             Self::FightsRequest(r) => ToClient::FightsRequest(r),
+            Self::MapSheetRequest(r) => ToClient::MapSheetRequest(r),
+            Self::MapRoomRequest(r) => ToClient::MapRoomRequest(r),
+            Self::MapExitRequest(r) => ToClient::MapExitRequest(r),
             Self::StatsReset { session, only } => ToClient::StatsReset { session, only },
             Self::SettingsRequest { session, layer } => {
                 ToClient::SettingsRequest { session, layer }
@@ -3562,6 +3913,9 @@ impl ToGateway {
             Self::GearDetail(d) => ToClient::GearDetail(d),
             Self::CombatDetail(d) => ToClient::CombatDetail(d),
             Self::Fights(f) => ToClient::Fights(f),
+            Self::MapSheet(m) => ToClient::MapSheet(m),
+            Self::MapRoom(m) => ToClient::MapRoom(m),
+            Self::MapExit(m) => ToClient::MapExit(m),
             Self::Settings {
                 session,
                 layer,

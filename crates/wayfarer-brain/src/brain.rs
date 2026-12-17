@@ -82,6 +82,9 @@ pub struct Atlas {
     /// Every item a character can pick up, by lower-case name: the game's name and its
     /// weight, for the items the bot collects (C-102).
     pub gettable: HashMap<String, (String, i64)>,
+    /// Every room's fixed place on the map's sheets (C-162, C-163); `None` for a pack built
+    /// before them.
+    pub places: Option<crate::map_wire::MapPlaces>,
 }
 
 /// Room types (`kb/game-data.md` "Enumerations") and shop types (`kb/economy.md`).
@@ -222,7 +225,9 @@ impl Atlas {
             .collect();
         let monsters = Monsters::load(pack)?;
         let mm_loops = wayfarer_world::loops::megamud_loops(pack, &graph, &monsters)?;
+        let places = crate::map_wire::MapPlaces::load(pack, &graph)?;
         Ok(Atlas {
+            places,
             finder: Finder::load(pack, &graph, &monsters)?,
             graph,
             kinds,
@@ -800,6 +805,18 @@ impl Brain {
                 None => out.push(no_session("combat_detail_request", &req.session)),
             },
             ToClient::FightsRequest(req) => self.fights_request(req, out),
+            ToClient::MapSheetRequest(req) => match self.sessions.get(&req.session) {
+                Some(s) => s.map_sheet(req.sheet, out),
+                None => out.push(no_session("map_sheet_request", &req.session)),
+            },
+            ToClient::MapRoomRequest(req) => match self.sessions.get_mut(&req.session) {
+                Some(s) => s.map_room((req.map, req.room), self.world.pack.as_deref(), out),
+                None => out.push(no_session("map_room_request", &req.session)),
+            },
+            ToClient::MapExitRequest(req) => match self.sessions.get_mut(&req.session) {
+                Some(s) => s.map_exit((req.map, req.room), &req.dir, out),
+                None => out.push(no_session("map_exit_request", &req.session)),
+            },
             ToClient::StatsRequest { session } => match self.sessions.get_mut(&session) {
                 Some(s) => s.stats_request(out),
                 None => out.push(no_session("stats_request", &session)),
