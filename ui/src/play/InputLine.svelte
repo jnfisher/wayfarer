@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Play view's one input line (C-167, docs/web-ui.md "Play"): it sends to the focused
-  // character with every rule today's tile line has (history per character, `?` on an empty
+  // character with the old page's line rules (history per character, `?` on an empty
   // line), "Typing to" widens it, and a prefix addresses one line. In keys mode it shows where
   // the keys go and what was sent.
   import { keypadMove, type Histories } from "../lib/input";

@@ -85,7 +85,7 @@
   const partyMenu = $derived(chipMenu(parties, info.id, names));
   const following = $derived(followingName(parties, info.id, names));
   const realm = $derived(info.state === "realm");
-  // Every character is offered Sysop goto, as today's tile does: the protocol does not say which
+  // Every character is offered Sysop goto, as the old page did: the protocol does not say which
   // characters are sysops.
   const row = $derived(
     paneControls(

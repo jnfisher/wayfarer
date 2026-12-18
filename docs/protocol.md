@@ -116,7 +116,7 @@ send. Live output carries on after the gap; the client fetches the gap with `his
 ## Accounts
 
 The web UI's Accounts panel reads and writes the servers, characters and BBS logins in
-`wayfarer.toml` and `credentials.toml` ([web-ui.md](web-ui.md) "Accounts"). Only a UI may send
+`wayfarer.toml` and `credentials.toml` ([web-ui.md](web-ui.md) "The accounts"). Only a UI may send
 these; the brain gets an `error`.
 
 | Message | Direction | Meaning |

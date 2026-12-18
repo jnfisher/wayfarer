@@ -9,6 +9,14 @@ code (`App.svelte`'s `page !== "new"` paths, `Tile.svelte`, `StatsPanel.svelte`,
 ticked on the live characters. The default switch and the removal wait for John's go on this
 table.
 
+**Done, approved by John (2026-12-18).** John reviewed the table on the live characters and
+said go ("looks great. lets go ahead ... to make this the default"). The blockers below were
+closed before that: #23, #73, #20 and #105 by the proposed small fixes (PR #275), and the
+old-pack map fallback by adding the places to an old world pack when the brain loads it (PR
+#276), so it was removed with the rest (John's choice). The Stats menu item and the combat zoom
+went with the removal; the Combat view holds their numbers. The protocol messages listed at the
+end are still in the protocol, for a later card.
+
 Status:
 
 - ✅ has a place on the new page (a note says where it differs)

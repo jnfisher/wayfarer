@@ -907,6 +907,8 @@ browser's `localStorage` under `wayfarer.theme`; the page sets it before it draw
 no other theme flashes on load. A theme changes colour and type only: every theme has the same
 screens and the same layout.
 
+![The Command view in the Classic theme](images/web-ui-classic.png)
+
 | Theme | Look |
 |---|---|
 | **Modern** | Dark and dense, one accent per state; Inter for the text, JetBrains Mono for numbers |

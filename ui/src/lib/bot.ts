@@ -499,7 +499,7 @@ export function paneControls(
 }
 
 /**
- * The pane's `⋯` menu (C-168): the server's address at the top; today's errands, each greyed
+ * The pane's `⋯` menu (C-168): the server's address at the top; the errands, each greyed
  * when it cannot run, and Cancel errand; Sysop goto with its towns for a sysop character; Log off;
  * Show alone; Minimise (off the screen; the roster puts it back); Help.
  */

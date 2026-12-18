@@ -100,7 +100,7 @@ export function sectionLabel(id: SectionId): string {
 }
 
 /** The value a control shows: what the chosen file sets, or, where it sets none, the value in
- * force (as today's form). */
+ * force. */
 export function current(row: SettingRow): SettingValue {
   return row.own ?? row.value;
 }
