@@ -26,7 +26,7 @@
   } from "./lib/panes";
   import { keepTerminals } from "./lib/terminals";
   import { loadViews, saveViews, type PaneView } from "./lib/reader";
-  import { applyTheme, choosePage, initialTheme, savePage, type Page } from "./lib/theme";
+  import { askedOldPage, OLD_PAGE_NOTICE, setTheme } from "./lib/theme";
   import {
     addSample,
     OVER_PANELS,
@@ -199,19 +199,16 @@
   let blessings = $state.raw<Blessings[] | undefined>(undefined);
   const names = $derived(namesOf(sessions));
 
-  // The page (C-166): today's or the new one, from `?ui=` or the last choice. Both render the
-  // same body through Shell, so switching keeps the tiles and their terminals mounted.
-  let page = $state<Page>(choosePage(location.search, browserStorage() as Storage | undefined));
-  function switchPage(next: Page) {
-    page = next;
-    // A panel over the new page's view is not opened again by coming back to it.
-    if (next !== "new") overPanel = null;
-    savePage(next, browserStorage() as Storage | undefined);
-    // The address says the page too, so a reload opens the one chosen.
+  // The page (C-176): the new one, always; today's tiles are no longer shown. A visit that asked
+  // for the old page (`?ui=old`, or the choice it kept) is told once that it is gone.
+  let page = $state<"today" | "new">("new");
+  const askedOld = askedOldPage(location.search, browserStorage() as Storage | undefined);
+  let oldPageNotice = $state(askedOld);
+  if (askedOld) {
+    // A reload does not say it again.
     const url = new URL(location.href);
-    url.searchParams.set("ui", next === "new" ? "new" : "old");
+    url.searchParams.delete("ui");
     history.replaceState(history.state, "", url);
-    applyTheme(initialTheme(next));
   }
 
   /** On the new page a panel or the combat zoom covers the view: the view is `inert` under it,
@@ -498,9 +495,6 @@
       return;
     }
     switch (item) {
-      case "old":
-        switchPage("today");
-        return;
       case "help":
         toggleHelp();
         return;
@@ -1231,14 +1225,23 @@
             </button>
           {/each}
           <ThemeMenu />
-          <button class="devbtn" onclick={() => switchPage("new")} title="Try the new page (?ui=new); its menu has the way back">
-            new look
-          </button>
           <span class="conn {status}">{status === "open" ? "connected" : status}</span>
         </span>
       </div>
     {/if}
   {/snippet}
+  {#if oldPageNotice}
+    <p class="notice" role="status" aria-label="The old page">
+      {OLD_PAGE_NOTICE}
+      <button
+        onclick={() => {
+          setTheme("classic");
+          oldPageNotice = false;
+        }}>Use Classic</button
+      >
+      <button aria-label="Close the notice" onclick={() => (oldPageNotice = false)}>×</button>
+    </p>
+  {/if}
   <div class="body" bind:clientWidth={bodyW} bind:clientHeight={bodyH}>
     <!-- The view and the map; `inert` under a panel (`display: contents`, so it lays out as
          though it were not there). -->
@@ -1699,6 +1702,30 @@
   }
   .view {
     display: contents;
+  }
+  .notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 6px 12px;
+    color: var(--text);
+    background: var(--surface-raised);
+    border-bottom: var(--border-panel) var(--line);
+    font-family: var(--font-ui);
+    font-size: var(--size-text);
+  }
+  .notice button {
+    font: inherit;
+    padding: 2px 8px;
+    color: var(--text);
+    background: transparent;
+    border: var(--border-panel) var(--line);
+    border-radius: var(--radius-small);
+    cursor: pointer;
+  }
+  .notice button:hover {
+    background: var(--surface-hover);
   }
   .body {
     flex: 1;

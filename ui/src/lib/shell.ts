@@ -186,7 +186,7 @@ export const VIEWS: { view: View; label: string; title: string }[] = [
   { view: "combat", label: "Combat", title: "One character's attacks by source and element, what it took, each monster, the run (Alt+S)" },
 ];
 
-/** What the new page's menu opens: today's drawer tabs and overlays, and the way back. */
+/** What the menu opens: the panels, the map and the settings. */
 export type MenuItem =
   | "parties"
   | "blessings"
@@ -197,8 +197,7 @@ export type MenuItem =
   | "accounts"
   | "dev"
   | "help"
-  | "map"
-  | "old";
+  | "map";
 
 /** The panels the new page opens over the view (C-175), one at a time: today's drawer tabs
  * that have no view of their own, the gear planner and the help. */
@@ -238,5 +237,4 @@ export const MENU: { item: MenuItem; label: string; keys: string }[] = [
   { item: "accounts", label: "Accounts", keys: "Alt+A" },
   { item: "dev", label: "Dev", keys: "Alt+D" },
   { item: "help", label: "Help", keys: "?" },
-  { item: "old", label: "Old page", keys: "" },
 ];

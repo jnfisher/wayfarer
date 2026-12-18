@@ -29,14 +29,13 @@ describe("which panel is open", () => {
     expect(togglePanel("help", "gear")).toBe("gear");
   });
 
-  it("covers every item of the menu that is not a view, the map or the way back", () => {
+  it("covers every item of the menu that is not a view or the map", () => {
     const panels = MENU.map((m) => m.item).filter((i) => overPanelOf(i) !== null);
     expect(panels).toEqual(["parties", "blessings", "gear", "stats", "accounts", "dev", "help"]);
-    // Map is its own panel, Settings and Monster rules the settings view, Old page today's page.
+    // Map is its own panel, Settings and Monster rules the settings view.
     expect(overPanelOf("map")).toBeNull();
     expect(overPanelOf("settings")).toBeNull();
     expect(overPanelOf("monster-rules")).toBeNull();
-    expect(overPanelOf("old")).toBeNull();
     // Each panel's key is the menu's.
     for (const p of OVER_PANELS) expect(MENU.find((m) => m.item === p.panel)!.keys).toBe(p.keys);
     // The ones about one character: Stats and Dev pick it at their top; the planner has its own.

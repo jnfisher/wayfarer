@@ -176,13 +176,9 @@ export const THEMES: readonly { name: ThemeName; label: string; note: string }[]
 /** Where the choice is kept, for this browser. index.html reads the same key. */
 export const STORAGE_KEY = "wayfarer.theme";
 
-/** Which page is showing: today's tiles, or the new page (C-166, `?ui=new`). */
-export type Page = "today" | "new";
-
-/** Today's page starts in Classic, as it looked before themes, until the new page becomes the
- * default (C-176); the new page starts in Modern. A choice made wins for both. */
-export function defaultTheme(page: Page): ThemeName {
-  return page === "new" ? "modern" : "classic";
+/** A browser with no theme chosen opens in Modern (C-176); Classic stays a theme. */
+export function defaultTheme(): ThemeName {
+  return "modern";
 }
 
 export function isTheme(name: unknown): name is ThemeName {
@@ -200,51 +196,39 @@ export function storedTheme(storage: Pick<Storage, "getItem"> | undefined = safe
   return isTheme(value) ? value : null;
 }
 
-/** The theme a page opens in: the kept choice, else the page's default. */
-export function initialTheme(page: Page, storage = safeStorage()): ThemeName {
-  return storedTheme(storage) ?? defaultTheme(page);
+/** The theme the page opens in: the kept choice, else Modern. */
+export function initialTheme(storage = safeStorage()): ThemeName {
+  return storedTheme(storage) ?? defaultTheme();
 }
 
-/** Where the page chosen last is kept (C-166): `new`, or `old` for today's. index.html reads it
- * too, for the theme a page opens in. */
+/** Where the old page (C-166) kept the page chosen last: `new`, or `old` for the tiles. The
+ * tiles are gone (C-176); the key is read once, for the notice, and removed. */
 export const PAGE_KEY = "wayfarer.ui";
 
-/** The page asked for: `?ui=new` or `?ui=old` in the URL, else the one kept in this browser,
- * else today's (the default until C-176). */
-export function pageOf(search: string, storage: Pick<Storage, "getItem"> | undefined = safeStorage()): Page {
-  const asked = new URLSearchParams(search).get("ui");
-  if (asked === "new") return "new";
-  if (asked === "old") return "today";
+/** The words shown to a browser that asked for the old page. */
+export const OLD_PAGE_NOTICE = "The old page is gone: its look is the Classic theme.";
+
+/** Whether this visit asked for the old page, by `?ui=old` or the choice kept by the old page:
+ * the page then says once that it is gone. The kept choice is removed, so it says so once per
+ * browser; `?ui=new` is the page there is and changes nothing. */
+export function askedOldPage(
+  search: string,
+  storage: Pick<Storage, "getItem" | "removeItem"> | undefined = safeStorage(),
+): boolean {
   let kept: string | null = null;
   try {
     kept = storage?.getItem(PAGE_KEY) ?? null;
+    if (kept !== null) storage?.removeItem(PAGE_KEY);
   } catch {
-    // Blocked: today's page.
+    // Blocked: only the address says.
   }
-  return kept === "new" ? "new" : "today";
-}
-
-/** Keep the page chosen, for the next visit. */
-export function savePage(page: Page, storage: Pick<Storage, "setItem"> | undefined = safeStorage()): void {
-  try {
-    storage?.setItem(PAGE_KEY, page === "new" ? "new" : "old");
-  } catch {
-    // Private mode or storage full: the choice holds for this visit.
-  }
-}
-
-/** The page this visit opens on (`pageOf`); a choice in the URL is kept, as a click would be. */
-export function choosePage(search: string, storage: Storage | undefined = safeStorage()): Page {
-  const page = pageOf(search, storage);
-  const asked = new URLSearchParams(search).get("ui");
-  if (asked === "new" || asked === "old") savePage(page, storage);
-  return page;
+  return new URLSearchParams(search).get("ui") === "old" || kept === "old";
 }
 
 /** The theme on the root now (index.html sets it before anything draws). */
 export function currentTheme(root: HTMLElement = document.documentElement): ThemeName {
   const name = root.dataset.theme;
-  return isTheme(name) ? name : initialTheme(pageOf(location.search));
+  return isTheme(name) ? name : initialTheme();
 }
 
 type Listener = (name: ThemeName) => void;
@@ -270,8 +254,7 @@ export function setTheme(
   applyTheme(name, root);
 }
 
-/** Show a theme without keeping it: switching pages with no choice made shows that page's
- * default. */
+/** Show a theme without keeping it. */
 export function applyTheme(name: ThemeName, root: HTMLElement = document.documentElement): void {
   if (root.dataset.theme === name) return;
   root.dataset.theme = name;
