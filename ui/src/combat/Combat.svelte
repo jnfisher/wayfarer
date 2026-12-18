@@ -5,6 +5,7 @@
   // by side and the MegaMud table, over a window (since reset, the last hour, the last day).
   // It asks the brain itself; App keeps the answers.
   import { untrack } from "svelte";
+  import { fitText } from "../lib/fit";
   import Sources from "./Sources.svelte";
   import Elements from "./Elements.svelte";
   import Taken from "./Taken.svelte";
@@ -185,44 +186,44 @@
       <div class="tiles">
         <div class="tile" data-tile="round">
           <span class="k">Damage / round</span>
-          <b>{head.perRound !== undefined ? head.perRound.toFixed(1) : "–"}</b>
+          <b use:fitText>{head.perRound !== undefined ? head.perRound.toFixed(1) : "–"}</b>
           <span class="dim">{roundMedian !== undefined ? `median ${roundMedian} · ` : ""}{whole(head.rounds)} rounds</span>
         </div>
         <div class="tile" data-tile="damage">
           <span class="k">Damage</span>
-          <b>{whole(head.total)}</b>
+          <b use:fitText>{whole(head.total)}</b>
           <span class="dim">seen; estimates apart</span>
         </div>
         <div class="tile" data-tile="spells">
           <span class="k">Spell share</span>
-          <b>{Math.round(head.spellShare * 100)}%</b>
+          <b use:fitText>{Math.round(head.spellShare * 100)}%</b>
           <span class="dim">casts, weapon spells, weaves</span>
         </div>
         <div class="tile" data-tile="mana">
           <span class="k">Damage / mana</span>
-          <b>{head.perMana !== undefined ? head.perMana.toFixed(2) : "–"}</b>
+          <b use:fitText>{head.perMana !== undefined ? head.perMana.toFixed(2) : "–"}</b>
           <span class="dim">the spells with mana</span>
         </div>
         <div class="tile" data-tile="casts">
           <span class="k">Casts</span>
-          <b>{whole(head.casts)}</b>
+          <b use:fitText>{whole(head.casts)}</b>
           <span class="dim"
             >{head.castMiss !== undefined ? `${Math.round(head.castMiss * 100)}% failed or resisted` : "none tried"}</span
           >
         </div>
         <div class="tile" data-tile="swings">
           <span class="k">Swings</span>
-          <b>{whole(c.swings)}</b>
+          <b use:fitText>{whole(c.swings)}</b>
           <span class="dim">{perCent(c.accuracy_per_mille)} landed · {perCent(c.crit_rate_per_mille)} crit</span>
         </div>
         <div class="tile" data-tile="kills">
           <span class="k">Kills</span>
-          <b>{whole(head.kills)}</b>
+          <b use:fitText>{whole(head.kills)}</b>
           <span class="dim">{whole(head.spellKills)} by spell · {whole(c.flees)} fled</span>
         </div>
         <div class="tile" data-tile="taken">
           <span class="k">Taken</span>
-          <b>{whole(head.taken)}</b>
+          <b use:fitText>{whole(head.taken)}</b>
           <span class="dim">{c.lowest_hp !== undefined ? `lowest HP ${c.lowest_hp}` : "from monsters"}</span>
         </div>
       </div>
@@ -321,6 +322,7 @@
     gap: 8px;
   }
   .tile {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     background: var(--surface-panel);
@@ -335,7 +337,10 @@
   }
   .tile b {
     font-family: var(--font-mono);
-    font-size: var(--size-large);
+    /* Long values (a total in the millions) shrink to the tile's width: a mono digit is
+       about 0.62em wide. */
+    font-size: min(var(--size-large), calc(100cqi / (var(--chars, 1) * 0.62)));
+    white-space: nowrap;
     color: var(--text-strong);
     font-weight: 600;
   }

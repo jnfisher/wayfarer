@@ -297,6 +297,22 @@ describe("the party's log", () => {
     expect(partyLog(members.slice(0, 1), { e: [strike] }, {})[0].who).toBe("Elsabet");
   });
 
+  it("keeps a member's own blows with their amounts, and leaves its misses out", () => {
+    const events = {
+      e: [
+        ev(1, 1000, "you_hit", "You surprise stab big red dragon hatchling for 212 damage!", { dmg: 212, surprise: "surprise" }),
+        ev(2, 1100, "you_miss", "You swing at big red dragon hatchling!"),
+        ev(3, 1200, "you_hit", "You slash big red dragon hatchling for 31 damage!", { dmg: 31 }),
+      ],
+    };
+    const log = partyLog(members, events, {});
+    expect(log.map((e) => [e.id, e.who, e.kind])).toEqual([
+      [1, "Elsabet", "hit"],
+      [3, "Elsabet", "hit"],
+    ]);
+    expect(log[0]).toMatchObject({ text: "You surprise stab big red dragon hatchling", chips: [{ amount: 212 }] });
+  });
+
   it("keeps the newest lines only", () => {
     const events = { e: Array.from({ length: 10 }, (_, i) => ev(i + 1, i, "exp_gain", `You gain ${i} experience.`)) };
     expect(partyLog(members, events, {}, new Map(), 3).map((e) => e.id)).toEqual([8, 9, 10]);

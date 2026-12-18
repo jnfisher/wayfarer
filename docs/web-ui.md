@@ -83,7 +83,8 @@ screen in Play. Below the cards, for the character in focus:
   exits; and **Map · M**, the map panel on the character. The bar looks the same in every room.
 - **The party's log**: the last lines that matter from every member of the focused
   character's party (the character alone, out of one), by the time they arrived, newest at the
-  bottom: kills and exp, the blows each member took, its casts with their amounts as chips (an
+  bottom: kills and exp, the blows each member took, the blows it landed (misses left out) and
+  its casts with their amounts as chips (an
   element's mark on each where the combat numbers know the spell's element), heals, loot,
   deaths, and the brain's notices (flees among them). Each member's own lines are its own; a
   line the whole room sees (a monster's death, coins dropped, a spell's strike that names no
@@ -458,7 +459,8 @@ picture never rearranges as the character moves.
   lower right corner to size it. **Pin** docks it on the right and the view makes room: drag
   its left edge to size it. Which, where and how big are kept in the browser
   (`wayfarer.mapPanel`). **Esc** (the button, or the key in the panel) closes a card first,
-  then the panel.
+  then the panel; `Esc` with the focus elsewhere (an input line, a card) closes it too, but
+  not in a terminal in Keys mode, where `Esc` goes to the game.
 - **The sheet** is asked for once (`map_sheet_request`) and kept while the brain's world pack
   is the same (`brain_info`'s hash); a move changes only the character's marks (its
   `character`'s `map`), so nothing is fetched or laid out as it walks. A sheet of 15,000 rooms
@@ -637,6 +639,9 @@ in a pane's `⋯` on that character.
   | Travel and the bot | Search for a hidden exit up to, Leave a passed-by stop alone for, Start the bot on entering the realm, Ask the server which rules it plays, Tries to reach a stop, Stops passed by before the bot checks where it is, Quiet time that clears a stop, Leaving the realm |
   | Monster rules | The monster rules list (below) |
 
+- **The lists kept with the bot** show where they belong: under Healing and blessings, the
+  blessings the character keeps up and on whom, with **Change in Blessings · Alt+B**; under
+  Party, who leads, follows, guards and attacks last, with **Change in Parties · Alt+P**.
 - **A summary in words** heads each section, from the values in force: "Rests below 60% until
   90%, where it stands. Flees below 30% through up to 6 rooms. Hangs up below 10%. Plays
   bold." The right-hand column has the first sentence of every section (a click opens it)

@@ -21,13 +21,15 @@
     sectionCounts,
     sectionItems,
     sectionSummary,
+    blessingLines,
+    partyLines,
     type Extra as ExtraSpec,
     type SectionId,
     type SectionItem,
     type SettingsMessage,
     type Shown,
   } from "../lib/settings";
-  import type { CharacterState, CollectItem, MonsterRuleKind, SessionInfo, SettingChange, SettingRow } from "../proto";
+  import type { Blessings, CharacterState, CollectItem, PartyStatus, MonsterRuleKind, SessionInfo, SettingChange, SettingRow } from "../proto";
 
   let {
     sessions,
@@ -44,6 +46,9 @@
     onattackspell,
     onareaspell,
     oncollect,
+    blessings,
+    parties,
+    onpanel,
   }: {
     sessions: SessionInfo[];
     focusedId: string | undefined;
@@ -64,7 +69,15 @@
     onattackspell: (session: string, spell: string | null) => void;
     onareaspell: (session: string, spell: string | null) => void;
     oncollect: (session: string, items: CollectItem[]) => void;
+    /** The brain's last `blessings` and `parties`: shown under their sections, changed in their panels. */
+    blessings?: Blessings[];
+    parties?: PartyStatus[];
+    /** Open the Blessings or Parties panel. */
+    onpanel?: (panel: "blessings" | "parties") => void;
   } = $props();
+  const nameOf = (id: string) => sessions.find((s) => s.id === id)?.name ?? id;
+  const blessed = $derived(blessingLines(blessings?.find((b) => b.session === focusedId)));
+  const party = $derived(focusedId ? partyLines(parties, focusedId, nameOf) : undefined);
 
   /** The file being edited. */
   let layer = $state<string>("character");
@@ -346,7 +359,45 @@
             empty={onlySet ? "This file sets nothing in this section." : "No essential setting here: All shows the rest."}
             onset={setLine}
             item={sectionItem}
-          />
+          >
+            {#if spec.id === "healing" && !onlySet}
+              <div class="kept">
+                <div class="kept-head">
+                  <b>Blessings it keeps up</b>
+                  <button onclick={() => onpanel?.("blessings")} title="Tick the blessings each character keeps up (Alt+B)"
+                    >Change in Blessings · Alt+B</button
+                  >
+                </div>
+                {#if blessings === undefined}
+                  <p class="dim">Not known yet.</p>
+                {:else if blessed.length === 0}
+                  <p class="dim">None ticked.</p>
+                {:else}
+                  <ul>
+                    {#each blessed as line (line)}<li>{line}</li>{/each}
+                  </ul>
+                {/if}
+              </div>
+            {:else if spec.id === "party" && !onlySet}
+              <div class="kept">
+                <div class="kept-head">
+                  <b>Its party</b>
+                  <button onclick={() => onpanel?.("parties")} title="Make parties, leaders, guards (Alt+P)"
+                    >Change in Parties · Alt+P</button
+                  >
+                </div>
+                {#if parties === undefined}
+                  <p class="dim">Not known yet.</p>
+                {:else if !party}
+                  <p class="dim">In no party.</p>
+                {:else}
+                  <ul>
+                    {#each party as line (line)}<li>{line}</li>{/each}
+                  </ul>
+                {/if}
+              </div>
+            {/if}
+          </Section>
         {/if}
       </main>
       <aside class="side">
@@ -678,5 +729,31 @@
   .small {
     font-size: var(--size-small);
     margin: 0;
+  }
+  .kept {
+    border: var(--border-panel) var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-panel);
+    padding: 8px 12px;
+  }
+  .kept-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .kept-head button {
+    font: inherit;
+    font-size: var(--size-small);
+    color: var(--accent);
+    background: transparent;
+    border: var(--border-panel) var(--line);
+    border-radius: var(--radius-small);
+    padding: 1px 8px;
+    cursor: pointer;
+  }
+  .kept ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
   }
 </style>

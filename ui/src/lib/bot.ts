@@ -427,7 +427,7 @@ export function paneControls(
         ? bot.journey
           ? `Going to ${bot.journey.name}. ✕ drops it and the bot stays on (F10)`
           : `Looping ${bot.task?.loop_name}. ✕ drops it and the bot stays on (F10)`
-        : "Go on with the route (F9)",
+        : `Go on with ${label ?? "the route"} (F9)`,
     ...both((alone) => {
       if (!route) return [...unboss(alone), { msg: "open_route" }];
       if (lit === "route") return [];

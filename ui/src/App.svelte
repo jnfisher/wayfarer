@@ -694,6 +694,24 @@
         return;
       }
     }
+    if (
+      mapOpen &&
+      e.key === "Escape" &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.shiftKey &&
+      e.target instanceof Element &&
+      // Inside the map its own Esc closes a card first; a terminal (Keys) sends Esc to the
+      // game; a text box of its own leaves the box first.
+      !e.target.closest("section[aria-label='Map'], .xterm") &&
+      !inOtherTextField(e.target)
+    ) {
+      // The map closes with Esc wherever the focus is, as its Esc button says.
+      e.preventDefault();
+      mapOpen = false;
+      return;
+    }
     if (e.key === PAUSE_ALL_KEY && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       pressPauseAll();
@@ -963,6 +981,9 @@
         onattackspell={(id, spell) => client.setAttackSpell(id, spell)}
         onareaspell={(id, spell) => client.setAreaSpell(id, spell)}
         oncollect={(id, items) => client.setCollectItems(id, items)}
+        blessings={brain.attached ? blessings : undefined}
+        parties={brain.attached ? parties : undefined}
+        onpanel={(p) => pressPanel(p)}
       />
     {:else if view === "combat"}
       <Combat
