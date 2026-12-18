@@ -1,5 +1,8 @@
 <script lang="ts">
-  // The Combat view (C-173, docs/web-ui.md "Combat"): one character's fighting. Its sources as
+  // The Combat view (C-173, docs/web-ui.md "Combat"): one character's fighting, the one
+  // chosen in the pills (All, a party or a character in no party, then a member: the views'
+  // own choice, shared with Damage and kept apart from Play's focus unless "Follow Play" is
+  // on, lib/scope.ts); on All, every group side by side over the window. Its sources as
   // rows (a spell's casts, lines, mana and damage per mana beside a sword's swings), its damage
   // by element, what it took and from whom, each monster, a histogram, the run, the party side
   // by side and the MegaMud table, over a window (since reset, the last hour, the last day).
@@ -18,11 +21,16 @@
   import { detailKey, median, partyLine, WINDOWS, type CombatDetailMessage } from "../lib/combat-zoom";
   import { fightsKey, UNSEEN_NOTE, whole, type FightsMessage } from "../lib/damage";
   import type { GatewayClient } from "../lib/gateway";
-  import { partySessions, type Names } from "../lib/parties";
+  import type { Names } from "../lib/parties";
+  import GroupPills from "../scope/GroupPills.svelte";
+  import MemberPills from "../scope/MemberPills.svelte";
+  import Overview from "../scope/Overview.svelte";
+  import { ALL, combatCharacter, combatSince, scopeGroups, shownScope, type Scope, type ScopeGroup } from "../lib/scope";
   import { age, perCent, STATS_REFRESH_MS, startedAt, type Stats } from "../lib/stats";
-  import type { CharacterState, CombatWindow, PartyStatus } from "../proto";
+  import type { CharacterState, CombatWindow, PartyStatus, SessionInfo } from "../proto";
 
   let {
+    sessions,
     parties,
     names,
     characters,
@@ -33,11 +41,18 @@
     stats,
     live,
     offline,
-    onfocus,
+    scope = { group: ALL },
+    follow = true,
+    window = $bindable("reset"),
+    onscope = () => {},
+    onfollow = () => {},
+    onplay = () => {},
   }: {
+    sessions: SessionInfo[];
     parties: PartyStatus[];
     names: Names;
     characters: Record<string, CharacterState> | null;
+    /** Play's focused character: what "Follow Play" shows, and who a party shows first. */
     focusedId: string | undefined;
     client: GatewayClient;
     /** The brain's last `combat_detail` per session and window ({@link detailKey}). */
@@ -48,15 +63,30 @@
     /** Connected with a brain attached: requests can go. */
     live: boolean;
     offline: string | null;
-    /** Show another character: focus it. */
-    onfocus: (id: string) => void;
+    /** The views' own choice (App keeps it, shared with Damage). */
+    scope?: Scope;
+    follow?: boolean;
+    window?: CombatWindow;
+    /** A pill pressed: App keeps the choice and turns "Follow Play" off. */
+    onscope?: (s: Scope) => void;
+    onfollow?: (on: boolean) => void;
+    /** Show a character in Play. */
+    onplay?: (id: string) => void;
   } = $props();
 
+  const groups = $derived(scopeGroups(sessions, parties, names));
+  const sc = $derived(shownScope(scope, follow, groups, focusedId));
+  const group = $derived<ScopeGroup | undefined>(groups.find((g) => g.key === sc.group));
+  /** The one character shown: the member chosen, else Play's focus in the group, else its
+   * leader; none on All. */
+  const shownId = $derived(combatCharacter(sc, groups, focusedId));
+
   const isLive = $derived(live);
-  /** The party of the focused character, a party of one when it is in none. */
-  const party = $derived(focusedId ? partySessions(parties, focusedId) : []);
-  const partyKey = $derived(party.join(","));
-  let window = $state<CombatWindow>("reset");
+  /** The group shown, a party of one for a character in none; on All, everyone, for the
+   * overview's windows since each reset. */
+  const party = $derived(group ? group.members : []);
+  const asking = $derived(group ? party : window === "reset" ? groups.flatMap((g) => g.members) : []);
+  const partyKey = $derived(asking.join(","));
   let chosenHist = $state<string | undefined>(undefined);
 
   // Every member's numbers for the window, asked again when it changes and every minute.
@@ -70,9 +100,9 @@
     return () => clearInterval(timer);
   });
   // The focused character's runs, when it changes, when a run starts or ends, and every minute.
-  const runKey = $derived(focusedId ? (characters?.[focusedId]?.run?.run_started_at ?? "none") : "");
+  const runKey = $derived(shownId ? (characters?.[shownId]?.run?.run_started_at ?? "none") : "");
   $effect(() => {
-    const id = focusedId;
+    const id = shownId;
     void runKey;
     if (!isLive || !id) return;
     const ask = () => client.requestStats(id);
@@ -81,13 +111,13 @@
     return () => clearInterval(timer);
   });
 
-  const detail = $derived(focusedId ? details[detailKey(focusedId, window)] : undefined);
+  const detail = $derived(shownId ? details[detailKey(shownId, window)] : undefined);
   const c = $derived(detail?.stats);
   // The fights over the same window, for each monster's fights: asked from the window's true
   // start, again every minute.
   const since = $derived(c?.since);
   $effect(() => {
-    const id = focusedId;
+    const id = shownId;
     const s = since;
     if (!isLive || !id || !s) return;
     const ask = () => client.requestFights(id, false, s);
@@ -96,7 +126,7 @@
     return () => clearInterval(timer);
   });
   const fought = $derived.by(() => {
-    const f = focusedId ? fights[fightsKey(focusedId, false)] : undefined;
+    const f = shownId ? fights[fightsKey(shownId, false)] : undefined;
     return f && since && f.since === since ? f : undefined;
   });
 
@@ -116,18 +146,29 @@
         ? `Fights it was in, from the fights record: only the newest ${fought.longer_rows.length} of the ${fought.longer} longer fights are listed, so a count may be short (+)`
         : "Fights it was in, from the fights record over the same window",
   );
-  const run = $derived(focusedId ? characters?.[focusedId]?.run : undefined);
+  /** Each group's window start on All: the last hour or day, or since the earliest of its
+   * members' combat resets, once their numbers are in. As a derived, so the overview asks
+   * again when the window or a reset changes. */
+  const resetsKey = $derived(
+    window === "reset" ? groups.flatMap((g) => g.members).map((id) => `${id}=${details[detailKey(id, "reset")]?.stats?.since ?? ""}`).join(",") : "",
+  );
+  const overviewSince = $derived.by(() => {
+    const w = window;
+    const known = Object.fromEntries(resetsKey.split(",").map((p) => p.split("=")));
+    return (g: ScopeGroup, now: number) => combatSince(w, now, g.members.map((id) => known[id] || undefined));
+  });
+  const run = $derived(shownId ? characters?.[shownId]?.run : undefined);
 
   function reset(part: "run" | "combat") {
-    if (!focusedId) return;
-    client.resetStats(focusedId, part);
-    if (part === "combat") client.requestCombatDetail(focusedId, window);
-    else client.requestStats(focusedId);
+    if (!shownId) return;
+    client.resetStats(shownId, part);
+    if (part === "combat") client.requestCombatDetail(shownId, window);
+    else client.requestStats(shownId);
   }
 
   /** Refresh: ask now for what the view otherwise asks every minute, for the focused character. */
   function refresh() {
-    const id = focusedId;
+    const id = shownId;
     if (!id) return;
     client.requestStats(id);
     client.requestCombatDetail(id, window);
@@ -138,18 +179,17 @@
 <div class="combat">
   <header class="top">
     <span class="name">Combat</span>
-    <div class="seg" role="tablist" aria-label="Whose numbers">
-      {#each party as id (id)}
-        <button
-          role="tab"
-          aria-selected={id === focusedId}
-          class:on={id === focusedId}
-          title={party.length > 1 ? "Show this member (focuses it)" : "In no party"}
-          onclick={() => onfocus(id)}
-          >{names[id] ?? id}{#if characters?.[id]?.level !== undefined}<span class="lvl"> · L{characters?.[id]?.level}</span>{/if}</button
-        >
-      {/each}
-    </div>
+    <GroupPills
+      {groups}
+      scope={sc}
+      {follow}
+      {characters}
+      {names}
+      {shownId}
+      {onscope}
+      {onfollow}
+      {onplay}
+    />
     <span class="spacer"></span>
     <div class="seg" role="group" aria-label="Window">
       {#each WINDOWS as w (w.window)}
@@ -170,13 +210,32 @@
       >
     {/if}
   </header>
+  {#if group?.party}
+    <MemberPills {group} selected={shownId} withParty={false} {characters} {names} {onscope} {onplay} />
+  {/if}
 
   {#if offline}
     <p class="empty">{offline}</p>
-  {:else if !focusedId}
+  {:else if groups.length === 0}
     <p class="empty">No character.</p>
   {:else if !live}
     <p class="empty">No brain attached: the combat numbers are the brain's.</p>
+  {:else if !group || !shownId}
+    <Overview
+      {groups}
+      {characters}
+      {names}
+      {client}
+      {fights}
+      {live}
+      units="round"
+      windowLabel={WINDOWS.find((w) => w.window === window)?.label ?? ""}
+      sinceOf={overviewSince}
+      everyMs={STATS_REFRESH_MS}
+      {onscope}
+      {onplay}
+    />
+    <p class="foot">{UNSEEN_NOTE}</p>
   {:else}
     {#if !detail}
       <p class="empty">Asking the brain…</p>
@@ -239,10 +298,10 @@
       </div>
     {/if}
     <div class="two">
-      <Run {run} stats={stats[focusedId]} onreset={() => reset("run")} onrefresh={refresh} />
+      <Run {run} stats={stats[shownId]} onreset={() => reset("run")} onrefresh={refresh} />
       <div class="col">
         {#if party.length > 1}
-          <Party {lines} current={focusedId} onpick={onfocus} />
+          <Party {lines} current={shownId} onpick={(id) => onscope({ group: group?.key ?? ALL, member: id })} />
         {/if}
         {#if c}
           <Table {c} />
@@ -308,10 +367,6 @@
     background: var(--surface-raised);
     color: var(--text-strong);
     font-weight: 600;
-  }
-  .lvl {
-    color: var(--text-dim);
-    font-weight: 400;
   }
   .since {
     font-size: var(--size-small);

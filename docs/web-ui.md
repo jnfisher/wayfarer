@@ -335,6 +335,30 @@ hang-up (`health.hangup`, [brain.md](brain.md) "Flee") the pane shows `closed` t
 dead, it connects with the bot left stopped, so it does not hang up again, and sends
 `sysop goto silvermere` at the first prompt ([brain.md](brain.md) "Sysop goto").
 
+## Whose numbers: Damage and Combat
+
+Damage and Combat choose whose fights they show themselves, apart from Play's focus, and share
+the choice: moving between the two stays on the same group. It is kept between page loads.
+
+- **All**, one pill per party (`Aria's party`) and one per character in no party, in that
+  order; a party's members are a second row. A dot marks a pill whose character is fighting
+  now (`in_combat`).
+- **Follow Play**: on, the views show the group of the character focused in Play (as they did
+  before they had pills); pressing a pill turns it off. `Alt+1` to `Alt+6` focus a character
+  as on Command, and with Follow Play off also move the pills to it. The map keeps following
+  Play.
+- **Play ↗**, beside the pills, and a double click on a pill show that character in Play (a
+  party's: its leader), putting its pane on screen.
+- A party that breaks up or a character that joins one moves the choice with the member; a
+  group with nobody left shows All.
+- **All** shows one card, **Every group**: for each party and each character in no party, the
+  damage per round (per second with that unit) over the rounds it fought, rounds to clear a
+  room on average, the fights, and the members' exp per hour (their runs, whatever the
+  window), the members beneath with their damage per round and share; a total row adds them
+  up (the groups fight apart). Names show that group or member; **Play ↗** shows it in Play.
+  The window is the view's: in Damage each group's own run or last ten minutes; in Combat the
+  last hour or day, or since the earliest combat reset of the group's members.
+
 ## Damage
 
 How the party fights (`docs/plan/12-combat-numbers.md` "Fights, and units"). Many fights end
@@ -342,12 +366,13 @@ in one round, so damage per second across a fight is noise: the view counts **pe
 default. **per second** is the same number over the round's length (5 s, from the brain's
 answer); the shares, the rounds and the fights do not change with it.
 
-**Across the top.** Whose fights: **Party**, the party of the character in focus (as on
-Command; `Alt+1` to `Alt+6` focus a character here too, and so change the party shown), or
-one member's own; a character in no party is a party of one and shows its name alone. Which:
+**Whose fights** (shared with Combat, "Whose numbers" below): **All**, then one pill per
+party and one per character in no party, a dot on any whose character is fighting now. A
+party's members are a second row, **Party** first for the whole party. Which:
 **This fight** (the meter on the fight going on, or the last one over; the rest of the view on
 the last ten minutes), **Last 10 min**, or **This run** (from the start of the earliest
-member's run; every fight kept, with no run). The view asks the brain every 15 s (5 s on This
+member's run; every fight kept, with no run), and the units: both apply to every pill and are
+kept between page loads. The view asks the brain every 15 s (5 s on This
 fight) and each member's run time every minute while it shows. A party fight is the members'
 rows joined ([brain.md](brain.md) "The fights record").
 
@@ -390,9 +415,10 @@ How one character fights (`docs/plan/12-combat-numbers.md` "The model"), laid ou
 spell's damage is as clear as a sword's. `Alt+S` opens it on the focused character. It
 holds every number of the old page's stats tab and combat zoom (C-173).
 
-**Across the top.** The members of the focused character's party (a character in no party
-alone), each with its level: a click focuses that member, and `Alt+1` to `Alt+6` focus one
-here too. The window: **since reset** (the combat numbers' own
+**Across the top.** The same pills as Damage; a party's members, each with its level, are
+the second row (no **Party** pill: Combat is one character at a time). A party shows the
+member chosen, else Play's focused character when it is in the party, else the leader. The
+window: **since reset** (the combat numbers' own
 **Reset combat**, beside, zeroes them; the run goes on), **last hour** or **last 24 h**,
 with since when the numbers really run (later than asked when they were reset in the
 window). Every member's numbers are asked for the window, and again every minute.

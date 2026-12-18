@@ -28,6 +28,7 @@ import type { FightRow, MemberDamage, PartyStatus, TimeSpent } from "../src/prot
 afterEach(cleanup);
 
 const names = { elsabet: "Elsabet", waychecka: "Waychecka" };
+const SESSIONS = (["elsabet", "waychecka"] as const).map((id) => ({ id, name: names[id], server: "local", state: "realm" as const, last_seq: 0 }));
 
 /** Elsabet: an earthquake that hit the room, and a fury; Waychecka: swings. */
 const ELSABET: MemberDamage = {
@@ -360,7 +361,10 @@ describe("the view", () => {
 
   it("asks for the party's fights and draws them, the estimate marked and the unseen said once", async () => {
     const c = client();
+    const onscope = vi.fn();
     const props = {
+      onscope,
+      sessions: SESSIONS,
       parties: PARTY,
       names,
       characters: {},
@@ -393,8 +397,10 @@ describe("the view", () => {
     // Per second: the total is a fifth.
     await fireEvent.click(screen.getByRole("button", { name: "per second" }));
     expect(screen.getByText("8")).toBeTruthy();
-    // One member alone.
+    // One member alone: the pill asks App, which keeps the choice and hands it back.
     await fireEvent.click(screen.getByRole("tab", { name: "Waychecka" }));
+    expect(onscope).toHaveBeenCalledWith({ group: "party p", member: "waychecka" });
+    await view.rerender({ ...props, follow: false, scope: { group: "party p", member: "waychecka" } });
     expect(c.requestFights).toHaveBeenLastCalledWith("waychecka", false, undefined);
   });
 
@@ -413,6 +419,7 @@ describe("the view", () => {
       marks: [],
     });
     render(Damage, {
+      sessions: SESSIONS,
       parties: [],
       names,
       characters: {},

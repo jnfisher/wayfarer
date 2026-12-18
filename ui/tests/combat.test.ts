@@ -352,6 +352,7 @@ describe("the view", () => {
     { party: { id: "p", name: "p", leader: "elsabet", followers: ["waychecka"] }, members: [] } as unknown as PartyStatus,
   ];
   const names = { elsabet: "Elsabet", waychecka: "Waychecka" };
+const SESSIONS = (["elsabet", "waychecka"] as const).map((id) => ({ id, name: names[id], server: "local", state: "realm" as const, last_seq: 0 }));
 
   function client() {
     return {
@@ -364,8 +365,9 @@ describe("the view", () => {
 
   it("asks for the party's numbers over the window and draws the focused character's", async () => {
     const c = client();
-    const onfocus = vi.fn();
+    const onscope = vi.fn();
     const props = {
+      sessions: SESSIONS,
       parties: PARTY,
       names,
       characters: {},
@@ -376,7 +378,7 @@ describe("the view", () => {
       stats: {},
       live: true,
       offline: null,
-      onfocus,
+      onscope,
     };
     const view = render(Combat, props);
     expect(c.requestCombatDetail).toHaveBeenCalledWith("elsabet", "reset");
@@ -405,15 +407,16 @@ describe("the view", () => {
     // Another window asks again.
     await fireEvent.click(screen.getByRole("button", { name: "last hour" }));
     expect(c.requestCombatDetail).toHaveBeenCalledWith("elsabet", "hour");
-    // A member's tab focuses it.
+    // A member's tab shows it, Play's focus left as it is.
     await fireEvent.click(screen.getByRole("tab", { name: "Waychecka" }));
-    expect(onfocus).toHaveBeenCalledWith("waychecka");
+    expect(onscope).toHaveBeenCalledWith({ group: "party p", member: "waychecka" });
   });
 
   it("resets the combat numbers and asks for them again", async () => {
     const c = client();
     const detail: CombatDetailMessage = { type: "combat_detail", session: "elsabet", window: "reset", stats: STATS, hists: [] };
     render(Combat, {
+      sessions: SESSIONS,
       parties: [],
       names,
       characters: {},
@@ -424,7 +427,6 @@ describe("the view", () => {
       stats: {},
       live: true,
       offline: null,
-      onfocus: () => {},
     });
     await fireEvent.click(screen.getByRole("button", { name: "Reset combat" }));
     expect(c.resetStats).toHaveBeenCalledWith("elsabet", "combat");
@@ -434,6 +436,7 @@ describe("the view", () => {
     const c = client();
     const detail: CombatDetailMessage = { type: "combat_detail", session: "elsabet", window: "reset", stats: STATS, hists: [] };
     render(Combat, {
+      sessions: SESSIONS,
       parties: PARTY,
       names,
       characters: {},
@@ -444,7 +447,6 @@ describe("the view", () => {
       stats: {},
       live: true,
       offline: null,
-      onfocus: () => {},
     });
     c.requestStats.mockClear();
     c.requestCombatDetail.mockClear();
