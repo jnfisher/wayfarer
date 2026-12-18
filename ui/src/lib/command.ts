@@ -406,7 +406,7 @@ export interface LogEvent extends ReaderEvent {
   at?: number;
 }
 
-export type LogKind = "kill" | "exp" | "taken" | "cast" | "heal" | "loot" | "death" | "flee" | "notice" | "warning";
+export type LogKind = "kill" | "exp" | "taken" | "hit" | "cast" | "heal" | "loot" | "death" | "flee" | "notice" | "warning";
 
 export interface LogChip {
   amount: number;
@@ -438,6 +438,10 @@ const KEEP: Record<string, LogKind> = {
   spell_cast_on_you: "taken",
   shield_stings_you: "taken",
   took_damage: "taken",
+  // The member's own blows, with their amounts (its round's damage; misses are left out).
+  you_hit: "hit",
+  opportunist_you: "hit",
+  weave_you: "hit",
   spell_cast_you: "cast",
   you_cast_generic: "cast",
   spell_strike: "cast",
@@ -500,7 +504,7 @@ export function logEntryOf(e: LogEvent, who: string | undefined, elements: Map<s
   const dmg = num(f.dmg);
   const chips: LogChip[] = [];
   let text = e.line.trim();
-  if (kind === "taken") {
+  if (kind === "taken" || kind === "hit") {
     if (dmg === null) return null;
     chips.push({ amount: dmg });
     text = withoutAmount(text, dmg);
@@ -529,7 +533,7 @@ function noteKind(n: DevNote): LogKind {
 
 /**
  * The party's log: the last lines that matter from every member, by arrival, newest last. Each
- * member's own lines (its casts and their amounts, the blows it took, its heals, exp, loot and
+ * member's own lines (its blows and casts with their amounts, the blows it took, its heals, exp, loot and
  * death) and the brain's notices about it; a line the whole room sees (a monster's death, a
  * strike that names no caster, coins dropped) once, from whichever member's screen it came
  * first. A strike names its member only when the log has one member. An event the log does not

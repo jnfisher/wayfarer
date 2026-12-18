@@ -1,7 +1,7 @@
 // The settings view's numbers: the brain's `settings` answer, and how its rows are checked
 // before they are sent back (the brain checks them again, with the HP lines in order).
 
-import type { SettingChange, SettingRow, SettingValue, ToClient } from "../proto";
+import type { Blessings, PartyStatus, SettingChange, SettingRow, SettingValue, ToClient } from "../proto";
 
 export type SettingsMessage = Extract<ToClient, { type: "settings" }>;
 
@@ -554,5 +554,34 @@ export function placeTags(tags: { key: string; value: number; text: string; side
     (used[`${place.side}${place.lane}`] ??= []).push(span);
     out[t.key] = place;
   }
+  return out;
+}
+
+/**
+ * The blessings a character keeps up, for the settings view's Healing and blessings section
+ * (they are kept with the bot and changed in the Blessings panel): one line per ticked spell,
+ * with the other characters it is kept on. Empty when none is ticked.
+ */
+export function blessingLines(b: Blessings | undefined): string[] {
+  if (!b) return [];
+  return b.spells
+    .filter((s) => s.chosen || s.others.some((o) => o.chosen))
+    .map((s) => {
+      const on = [...(s.chosen ? ["itself"] : []), ...s.others.filter((o) => o.chosen).map((o) => o.name)];
+      return `${s.name}: on ${on.join(", ")}`;
+    });
+}
+
+/**
+ * The character's party, for the settings view's Party section (kept with the bot and changed
+ * in the Parties panel): who leads, who follows, who guards whom and who attacks last.
+ * Undefined when it is in no party.
+ */
+export function partyLines(parties: PartyStatus[] | undefined, id: string, name: (id: string) => string): string[] | undefined {
+  const p = parties?.find((x) => x.party.leader === id || x.party.followers.includes(id))?.party;
+  if (!p) return undefined;
+  const out = [`${name(p.leader)} leads; ${p.followers.map(name).join(", ") || "no one"} ${p.followers.length === 1 ? "follows" : "follow"}`];
+  for (const g of p.guards ?? []) out.push(`${name(g.guard)} guards ${name(g.ward)}`);
+  if (p.attack_last) out.push(`${name(p.attack_last)} attacks last`);
   return out;
 }

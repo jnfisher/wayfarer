@@ -146,14 +146,22 @@
   /* The one control: four segments in a frame, exactly one lit. */
   .seg {
     display: inline-flex;
-    flex: none;
+    /* Shrinks to its box (a Command card is narrow): only the route's name gives way. */
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
     border: var(--border-panel) var(--line);
     border-radius: var(--radius-small);
     overflow: hidden;
   }
   .segment {
     display: inline-flex;
+    flex: none;
     align-items: center;
+  }
+  .segment.route {
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .segment + .segment {
     border-left: var(--border-panel) var(--line);
@@ -162,8 +170,37 @@
     border: none;
     color: var(--text-dim);
     max-width: 26ch;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* In a narrow box (a Command card) the route takes a row of its own under Off, Stay and
+     Boss, and a long loop name wraps there rather than leaving the card. */
+  @container controls (max-width: 360px) {
+    .seg {
+      flex-wrap: wrap;
+      width: 100%;
+    }
+    .segment.route {
+      order: 1;
+      flex: 1 1 100%;
+      justify-content: space-between;
+      border-left: none;
+      border-top: var(--border-panel) var(--line);
+    }
+    .segment.boss {
+      flex: 1 1 auto;
+    }
+    .segment.route button:not(.drop) {
+      max-width: none;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .segment.route button.drop {
+      flex: none;
+      overflow: visible;
+      padding: 1px 8px;
+    }
   }
   .segment button.drop {
     padding: 1px 6px 1px 0;

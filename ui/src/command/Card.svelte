@@ -333,6 +333,7 @@
     color: var(--text-dim);
   }
   .controls {
+    container: controls / inline-size;
     position: relative;
     display: flex;
     flex-wrap: wrap;
