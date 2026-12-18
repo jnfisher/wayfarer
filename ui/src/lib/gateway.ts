@@ -101,9 +101,9 @@ export interface GatewayEvents {
   mapView?(view: MapView): void;
   /** The loops of the area around a character, for the map panel. */
   loops?(loops: Loops): void;
-  /** A character's last runs, for the stats tab. */
+  /** A character's last runs, for the Combat view and Command's attacks. */
   stats?(stats: Stats): void;
-  /** The spells a character lacks and where to buy them, for the tile's errand menu. */
+  /** The spells a character lacks and where to buy them, for the pane's errand menu. */
   spellPlan?(plan: SpellPlan): void;
   /** A character's weapons scored against a monster set, for the gear planner. */
   gearPlan?(plan: GearPlanMessage): void;
@@ -123,7 +123,7 @@ export interface GatewayEvents {
   mapSheet?(sheet: MapSheet): void;
   /** A marked exit's card (C-163), for the new map panel. */
   mapExit?(card: MapExitCard): void;
-  /** Every party and how its members stand, for the Parties panel and the tiles' chips. */
+  /** Every party and how its members stand, for the Parties panel and the panes' chips. */
   parties?(parties: PartyStatus[]): void;
   /** Each character's lasting spells, ticked and on, for the Blessings panel. */
   blessings?(characters: Blessings[]): void;
@@ -141,7 +141,7 @@ export interface GatewayOptions {
   tokens?: TokenStore;
   /** Asked when the gateway refuses for the token. Return the token, or null to give up. */
   askToken?(reason: string): string | null;
-  /** How many chunks to backfill a new tile with, and the page size for catching up. */
+  /** How many chunks to backfill a new terminal with, and the page size for catching up. */
   historyChunks?: number;
   /** Reconnect backoff: the first delay, doubling up to `maxRetryMs`. */
   minRetryMs?: number;
@@ -697,7 +697,7 @@ export class GatewayClient {
       if (sync.lastSeq === null) {
         this.backfill(info.id, sync, info.last_seq);
       } else if (info.last_seq < sync.lastSeq) {
-        // The log was replaced (a fresh data directory): start the tile over.
+        // The log was replaced (a fresh data directory): start the terminal over.
         this.opts.events.reset?.(info.id);
         this.backfill(info.id, sync, info.last_seq);
       } else if (info.last_seq > sync.lastSeq) {

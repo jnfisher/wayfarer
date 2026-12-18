@@ -14,7 +14,7 @@ try {
   const page = await browser.newPage({ viewport: { width, height } });
   page.on("console", (msg) => console.log(`page: ${msg.text()}`));
   await page.goto(url);
-  await page.waitForSelector(".tile .xterm-screen");
+  await page.waitForSelector("header.top");
   await page.evaluate(() => document.fonts.ready);
   // Let the backfill and the replay land.
   await page.waitForTimeout(2000);

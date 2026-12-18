@@ -1,6 +1,6 @@
 <script lang="ts">
   // A character's terminal (C-167): 80 columns of the VGA font fitted to the box, rows to fill
-  // its height, scrollback and selection. Used by today's tiles and the new page's panes; the
+  // its height, scrollback and selection. Used by the Play view's panes; the
   // xterm itself is the session's for the life of the page (lib/terminals.ts), so moving it
   // between them keeps everything it shows.
   import { onMount } from "svelte";

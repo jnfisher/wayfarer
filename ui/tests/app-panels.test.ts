@@ -40,7 +40,7 @@ beforeEach(() => {
   );
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   history.replaceState(null, "", "/");
-  // Today's page measures its terminals' font; jsdom has none to load.
+  // The terminals measure their font; jsdom has none to load.
   Object.defineProperty(document, "fonts", { value: { load: () => Promise.resolve([]) }, configurable: true });
 });
 afterEach(() => {

@@ -1,18 +1,13 @@
-// @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import CombatZoom from "../src/CombatZoom.svelte";
+import { describe, expect, it } from "vitest";
 import {
   bin,
   binWidth,
-  detailKey,
   foeLines,
   histChoices,
   median,
   partyLine,
-  type CombatDetailMessage,
 } from "../src/lib/combat-zoom";
-import type { CombatStats, CombatWindow } from "../src/proto";
+import type { CombatStats } from "../src/proto";
 
 const base: CombatStats = {
   since: "2026-11-20T10:00:00Z",
@@ -53,22 +48,6 @@ const sasha: CombatStats = {
     { name: "fire lizard", kills: 2, exp: 800, rounds: 6, dealt: 500, taken: 90, blows: 12, hits: 6, elements: [] },
   ],
 };
-
-function message(session: string, window: CombatWindow, stats?: CombatStats): CombatDetailMessage {
-  return {
-    type: "combat_detail",
-    session,
-    window,
-    stats,
-    hists: stats
-      ? [
-          { kind: "taken", values: [[3, 10], [40, 2]] },
-          { kind: "round", values: [[0, 20], [100, 50], [110, 30], [310, 1]] },
-          { kind: "backstab", values: [[80, 10], [150, 30]] },
-        ]
-      : [],
-  };
-}
 
 describe("the combat zoom helpers", () => {
   it("bins damage into bars of a round width, none left out between", () => {
@@ -124,73 +103,5 @@ describe("the combat zoom helpers", () => {
       few: false,
     });
     expect(partyLine("r", "Rocco", undefined)).toMatchObject({ round: "", bsHit: "", kills: "", few: true });
-  });
-});
-
-describe("the combat zoom", () => {
-  afterEach(cleanup);
-  const party = [
-    { id: "r", name: "Rocco" },
-    { id: "s", name: "Sasha" },
-  ];
-
-  it("asks for every party member's numbers, and again for another window", async () => {
-    const onrequest = vi.fn();
-    render(CombatZoom, { party, initial: "s", details: {}, onrequest, onclose: () => {} });
-    expect(onrequest.mock.calls).toEqual([
-      ["r", "reset"],
-      ["s", "reset"],
-    ]);
-    expect(screen.getByText("Asking the brain...")).toBeTruthy();
-    onrequest.mockClear();
-    await fireEvent.click(screen.getByRole("button", { name: "last hour" }));
-    expect(onrequest.mock.calls).toEqual([
-      ["r", "hour"],
-      ["s", "hour"],
-    ]);
-  });
-
-  it("shows the histogram, the attacks, the monsters and the party", async () => {
-    const details = {
-      [detailKey("s", "reset")]: message("s", "reset", sasha),
-      [detailKey("r", "reset")]: message("r", "reset", { ...base, kills: 3 }),
-    };
-    const { container } = render(CombatZoom, {
-      party,
-      initial: "s",
-      details,
-      onrequest: () => {},
-      onclose: () => {},
-    });
-    expect(container.querySelector(".tab")!.textContent).toBe("combat · Sasha");
-    const hist = container.querySelector(".hist")!;
-    expect(hist.getAttribute("data-hist")).toBe("round");
-    expect(container.textContent).toContain("101 in all, median 100");
-    expect(container.querySelectorAll("[data-attack]")).toHaveLength(2);
-    expect(container.querySelector('[data-foe="salamander"]')!.textContent).toContain("1,500");
-    expect(container.textContent).toContain("took 200 blows");
-    expect(container.querySelector('[data-party="Sasha"]')!.classList.contains("on")).toBe(true);
-    // Another histogram.
-    const select = screen.getByRole("combobox", { name: "Histogram" }) as HTMLSelectElement;
-    await fireEvent.change(select, { target: { value: "backstab" } });
-    expect(container.querySelector(".hist")!.getAttribute("data-hist")).toBe("backstab");
-    // Another party member.
-    await fireEvent.click(screen.getByRole("button", { name: "Rocco" }));
-    expect(container.querySelector(".tab")!.textContent).toBe("combat · Rocco");
-  });
-
-  it("says when nothing was counted in the window, and closes", async () => {
-    const onclose = vi.fn();
-    render(CombatZoom, {
-      party: [{ id: "s", name: "Sasha" }],
-      initial: "s",
-      details: { [detailKey("s", "reset")]: message("s", "reset") },
-      onrequest: () => {},
-      onclose,
-    });
-    expect(screen.getByText("Nothing counted in this window.")).toBeTruthy();
-    expect(screen.queryByText(/the party/)).toBeNull();
-    await fireEvent.click(screen.getByRole("button", { name: "close" }));
-    expect(onclose).toHaveBeenCalledOnce();
   });
 });

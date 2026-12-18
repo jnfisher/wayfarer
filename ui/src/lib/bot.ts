@@ -1,53 +1,12 @@
-// The bot's controls on a tile (docs/web-ui.md, "The bot"): the buttons in the header, the
-// narration line under it, and what F9 and F10 do. The glyphs are the VGA font's own (code page
-// 437 has ► and ■ but no pause sign, so pause is ║).
+// The bot's controls (docs/web-ui.md, "The pane's controls"): the narration line, what F9 and
+// F10 do, the connection button, the errands, and the pane's row of controls as data.
 
 import type { Bot, BotAction, Place, SessionAction } from "../proto";
 import { followerErrands } from "./parties";
 
-export interface BotButton {
-  action: BotAction;
-  label: string;
-  title: string;
-}
-
-/** Cells one button takes in the header: `[►]`. */
-export const BUTTON_CELLS = 3;
-
-const START: BotButton = { action: "start", label: "►", title: "Start the bot here: fight what comes, rest when low (F9)" };
-const PAUSE: BotButton = { action: "pause", label: "║", title: "Pause the loop or Go to; ► goes on with it (F9)" };
-const OFF: BotButton = { action: "pause", label: "║", title: "Turn the bot off: you play (F9)" };
-const RESUME: BotButton = { action: "resume", label: "►", title: "Go on with the loop or Go to (F9)" };
-const STOP: BotButton = { action: "stop", label: "■", title: "Drop the loop or Go to: the bot plays where it is (F10)" };
-const DROP: BotButton = { action: "stop", label: "■", title: "Drop the loop or Go to: the bot stays off (F10)" };
-
 /** The bot is on a loop or a Go to (a journey): ║ keeps it, ■ drops it. */
 export function hasRoute(bot: Bot | undefined): boolean {
   return !!(bot?.task || bot?.journey);
-}
-
-/**
- * The buttons for the bot's state (docs/web-ui.md "The bot"): ► when off; ║ when on, and ■ beside
- * either while it has a loop or a Go to to drop. None without a bot.
- */
-export function botButtons(bot: Bot | undefined): BotButton[] {
-  const route = hasRoute(bot);
-  switch (bot?.state) {
-    case "stopped":
-      return [START];
-    case "running":
-      return route ? [PAUSE, STOP] : [OFF];
-    case "paused":
-      return route ? [RESUME, DROP] : [RESUME];
-    default:
-      return [];
-  }
-}
-
-/** Cells the buttons take, with the ` ═ ` after them; 0 without a bot. */
-export function botWidth(bot: Bot | undefined): number {
-  const n = botButtons(bot).length;
-  return n === 0 ? 0 : n * BUTTON_CELLS + 3;
 }
 
 /** The line under the header while the bot is running or paused; null otherwise. */
@@ -80,7 +39,7 @@ export interface LinkButton {
 }
 
 /**
- * The tile's connection button: connect when the session is closed or lost, log off while it is
+ * The connection button: connect when the session is closed or lost, log off while it is
  * connected in any way. None while it is connecting.
  */
 export function linkButton(state: string): LinkButton | null {
@@ -96,13 +55,6 @@ export function linkButton(state: string): LinkButton | null {
     default:
       return null;
   }
-}
-
-/** Cells the connection button takes, with the space before it (and connect's `▾`); 0 when
- * there is none. */
-export function linkWidth(state: string): number {
-  const b = linkButton(state);
-  return b ? b.label.length + 3 + (b.action === "connect" ? 1 : 0) : 0;
 }
 
 /** What the connect menu's recovery does (C-093). */
@@ -131,13 +83,6 @@ export interface ErrandItem {
   label: string;
   title: string;
   disabled: boolean;
-}
-
-/** Cells the boss fight toggle `[-]` (`[☠]` when on, C-100; only with a bot) and the errand
- * menu button `[▼]` (with a brain) take, each with the space before it. */
-export function menuWidth(state: string, hasBrain: boolean, hasBot = hasBrain): number {
-  if (state !== "realm") return 0;
-  return (hasBrain ? 4 : 0) + (hasBot ? 4 : 0);
 }
 
 /** The boss fight toggle's title: what it does now (C-100). */
@@ -174,7 +119,7 @@ export function combatTitle(on: boolean, held: boolean): string {
 }
 
 /**
- * The entries of a tile's errand menu: pick up all, equip all, train and recover the death pile
+ * The errands in a pane's menu: pick up all, equip all, train and recover the death pile
  * (not while an errand is on), and cancel while one is. With the bot running they go too (C-079):
  * its loop or Go to stops, and it keeps running beside the errand, fighting what comes.
  */
@@ -232,7 +177,7 @@ export function errandItems(
 // ---------------------------------------------------------------------------------------------
 // The pane's controls (C-168, docs/web-ui.md "The pane's controls"): the new page's second row
 // asks "what is the bot doing?" with one control of four states, exactly one lit, and "how does
-// it behave?" with two switches. Everything else of today's tile is in the `⋯` menu. This is the
+// it behave?" with two switches. Everything else is in the `⋯` menu. This is the
 // row as data; `play/PaneHeader.svelte` draws it and sends what each click says.
 
 /** The four states of the one control. */

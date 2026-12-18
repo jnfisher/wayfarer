@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The new page's top bar (C-166, docs/web-ui.md "The new page"): the name, the views (Command
+  // The top bar (C-166, docs/web-ui.md "The top bar"): the name, the views (Command
   // and Play, C-170), the party's exp per hour with a line of the last hour, Pause all and the
-  // menu. The menu opens every panel today's bar opens, the theme switcher and the way back.
+  // menu. The menu opens every panel and the theme switcher.
   import { MENU, rate, sparkline, VIEWS, type ExpHistory, type MenuItem, type View } from "../lib/shell";
   import { currentTheme, onThemeChange, setTheme, THEMES, type ThemeName } from "../lib/theme";
   import type { ConnectionStatus } from "../lib/gateway";

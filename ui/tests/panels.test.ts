@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The new page's panels (C-175): Parties, Blessings, the gear planner, Stats, Accounts, Dev and
+// The panels (C-175): Parties, Blessings, the gear planner, Accounts, Dev and
 // Help open over the view from the menu and their keys, one at a time, in one frame.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Panel from "../src/shell/Panel.svelte";
 import Help from "../src/Help.svelte";
 import { MENU, OVER_PANELS, overPanelOf, togglePanel } from "../src/lib/shell";
-import { NEW_KEY_ROWS } from "../src/lib/keys";
+import { KEY_ROWS } from "../src/lib/keys";
 import type { SessionInfo } from "../src/proto";
 
 afterEach(cleanup);
@@ -31,15 +31,15 @@ describe("which panel is open", () => {
 
   it("covers every item of the menu that is not a view or the map", () => {
     const panels = MENU.map((m) => m.item).filter((i) => overPanelOf(i) !== null);
-    expect(panels).toEqual(["parties", "blessings", "gear", "stats", "accounts", "dev", "help"]);
+    expect(panels).toEqual(["parties", "blessings", "gear", "accounts", "dev", "help"]);
     // Map is its own panel, Settings and Monster rules the settings view.
     expect(overPanelOf("map")).toBeNull();
     expect(overPanelOf("settings")).toBeNull();
     expect(overPanelOf("monster-rules")).toBeNull();
     // Each panel's key is the menu's.
     for (const p of OVER_PANELS) expect(MENU.find((m) => m.item === p.panel)!.keys).toBe(p.keys);
-    // The ones about one character: Stats and Dev pick it at their top; the planner has its own.
-    expect(OVER_PANELS.filter((p) => p.character).map((p) => p.panel)).toEqual(["stats", "dev"]);
+    // The one about one character: Dev picks it at its top; the planner has its own.
+    expect(OVER_PANELS.filter((p) => p.character).map((p) => p.panel)).toEqual(["dev"]);
   });
 });
 
@@ -85,16 +85,16 @@ describe("the panel's frame", () => {
   });
 });
 
-describe("the new page's help", () => {
-  it("lists the new page's table, by group, with no box of its own", () => {
-    render(Help, { frame: "page" });
+describe("the help", () => {
+  it("lists the table, by group, with no box of its own", () => {
+    render(Help);
     const help = screen.getByLabelText("wayfarer help");
     expect(screen.queryByRole("dialog")).toBeNull();
     const rows = [...help.querySelectorAll("h3 + table tr")].map((tr) => [
       squash(tr.querySelector("th")!.textContent!),
       squash(tr.querySelector("td")!.textContent!),
     ]);
-    expect(rows).toEqual(NEW_KEY_ROWS.map((r) => [squash(r.keys), squash(r.does)]));
+    expect(rows).toEqual(KEY_ROWS.map((r) => [squash(r.keys), squash(r.does)]));
     const groups = [...help.querySelectorAll("h3")].map((h) => h.textContent);
     expect(groups).toEqual(["Views", "Panels", "The pane", "The input line", "Keys mode", "The map", "The bot"]);
   });

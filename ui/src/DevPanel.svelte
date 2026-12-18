@@ -14,7 +14,7 @@
   import type { CharacterState, SessionInfo } from "./proto";
 
   interface Props {
-    /** The focused tile's session, which the panel follows. */
+    /** The focused character's session, which the panel follows. */
     session: SessionInfo | undefined;
     /** The buffers; not reactive, so `tick` says when they changed. */
     log: DevLog;
@@ -199,7 +199,7 @@
 </div>
 
 <style>
-  /* The dev tab of the drawer (App.svelte). */
+  /* The dev panel, in a panel over the view (App.svelte). */
   .dev {
     flex: 1;
     display: flex;

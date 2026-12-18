@@ -1,4 +1,4 @@
-// The new page's shell (C-166, docs/web-ui.md "The new page"): the roster's groups and rows,
+// The page's shell (C-166, docs/web-ui.md "The top bar"): the roster's groups and rows,
 // Pause all, and the party's exp per hour on the top bar. Plain functions over the state
 // App.svelte keeps, so the tests drive them without Svelte.
 
@@ -174,7 +174,7 @@ export function pauseAllLabel(characters: Record<string, CharacterState>, held: 
   return n > 0 ? `Resume ${n}` : "Pause all";
 }
 
-/** The new page's views (C-170): Command first, where the page opens; Play beside it. */
+/** The views (C-170): Command first, where the page opens; Play beside it. */
 /** `settings` is a full view too (C-174), opened from the menu, Alt+T or a pane's ⋯, with no
  * tab of its own. */
 export type View = "command" | "play" | "damage" | "combat" | "settings";
@@ -192,23 +192,21 @@ export type MenuItem =
   | "blessings"
   | "monster-rules"
   | "gear"
-  | "stats"
   | "settings"
   | "accounts"
   | "dev"
   | "help"
   | "map";
 
-/** The panels the new page opens over the view (C-175), one at a time: today's drawer tabs
- * that have no view of their own, the gear planner and the help. */
-export type OverPanel = "parties" | "blessings" | "gear" | "stats" | "accounts" | "dev" | "help";
+/** The panels the page opens over the view (C-175), one at a time: those with no view of their
+ * own, the gear planner and the help. */
+export type OverPanel = "parties" | "blessings" | "gear" | "accounts" | "dev" | "help";
 
 export const OVER_PANELS: { panel: OverPanel; title: string; keys: string; character: boolean }[] = [
   { panel: "parties", title: "Parties", keys: "Alt+P", character: false },
   { panel: "blessings", title: "Blessings", keys: "Alt+B", character: false },
   // The planner has a character picker of its own in its header.
   { panel: "gear", title: "Gear planner", keys: "Alt+E", character: false },
-  { panel: "stats", title: "Stats", keys: "", character: true },
   { panel: "accounts", title: "Accounts", keys: "Alt+A", character: false },
   { panel: "dev", title: "Dev", keys: "Alt+D", character: true },
   { panel: "help", title: "Help", keys: "?", character: false },
@@ -224,15 +222,13 @@ export function togglePanel(open: OverPanel | null, panel: OverPanel): OverPanel
   return open === panel ? null : panel;
 }
 
-/** The menu, in its order, with each item's key (as today's). */
+/** The menu, in its order, with each item's key. */
 export const MENU: { item: MenuItem; label: string; keys: string }[] = [
   { item: "map", label: "Map", keys: "Alt+M" },
   { item: "parties", label: "Parties", keys: "Alt+P" },
   { item: "blessings", label: "Blessings", keys: "Alt+B" },
   { item: "monster-rules", label: "Monster rules", keys: "" },
   { item: "gear", label: "Gear planner", keys: "Alt+E" },
-  // On the new page Alt+S opens the Combat view (C-173); the stats tab stays in the menu.
-  { item: "stats", label: "Stats", keys: "" },
   { item: "settings", label: "Settings", keys: "Alt+T" },
   { item: "accounts", label: "Accounts", keys: "Alt+A" },
   { item: "dev", label: "Dev", keys: "Alt+D" },

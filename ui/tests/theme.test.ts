@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import ThemeMenu from "../src/ThemeMenu.svelte";
 import {
   CLASSIC_MAP,
   defaultTheme,
   GAME_COLOURS,
   initialTheme,
-  mapColours,
   onThemeChange,
   setTheme,
   STORAGE_KEY,
@@ -228,39 +226,17 @@ describe("choosing a theme", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("the terminal and the map take their colours from the root's tokens", () => {
+  it("the terminal takes its colours from the root's tokens", () => {
     const root = document.documentElement;
     root.style.setProperty("--game-red", "#123456");
     root.style.setProperty("--term-background", "#fbf7ea");
-    root.style.setProperty("--map-route", "#a0285f");
     try {
       const t = terminalTheme(root);
       expect(t.red).toBe("#123456");
       expect(t.background).toBe("#fbf7ea");
       expect(t.green).toBe(VGA_THEME.green);
-      expect(mapColours(root).route).toBe("#a0285f");
-      expect(mapColours(root).loop).toBe(CLASSIC_MAP.loop);
     } finally {
       root.removeAttribute("style");
     }
-  });
-
-  it("the switcher lists the four by name, ticks the current one and switches", async () => {
-    document.documentElement.dataset.theme = "classic";
-    render(ThemeMenu);
-    await fireEvent.click(screen.getByRole("button", { name: "theme" }));
-    const items = screen.getAllByRole("menuitemradio");
-    expect(items.map((b) => b.textContent!.trim())).toEqual([
-      "Modern",
-      "Cartographer Day",
-      "Cartographer Night",
-      "✓ Classic",
-    ]);
-    await fireEvent.click(items[1]);
-    expect(document.documentElement.dataset.theme).toBe("cartographer-day");
-    expect(localStorage.getItem(STORAGE_KEY)).toBe("cartographer-day");
-    expect(screen.queryByRole("menu")).toBeNull();
-    await fireEvent.click(screen.getByRole("button", { name: "theme" }));
-    expect(screen.getByRole("menuitemradio", { checked: true }).textContent!.trim()).toBe("✓ Cartographer Day");
   });
 });

@@ -20,8 +20,6 @@ import {
   mergePatch,
   pruneCharacters,
   saveDevPrefs,
-  toggleDrawer,
-  pressTab,
   trim,
   unknownLines,
   unknownMarkdown,
@@ -378,32 +376,31 @@ describe("the dev panel's text", () => {
   });
 });
 
-describe("the drawer's prefs", () => {
+describe("the dev panel's prefs", () => {
   const store = (value: string | null) => ({ getItem: () => value });
-  const closed = { open: false, panel: "map", tab: "events" };
 
-  it("default to closed on the map, dev on the events tab", () => {
-    expect(loadDevPrefs(undefined)).toEqual(closed);
-    expect(loadDevPrefs(store(null))).toEqual(closed);
-    expect(loadDevPrefs(store("not json"))).toEqual(closed);
-    expect(loadDevPrefs(store('{"open":true,"panel":"nonsense","tab":"nonsense"}'))).toEqual({ ...closed, open: true });
+  it("default to the events tab", () => {
+    expect(loadDevPrefs(undefined)).toEqual({ tab: "events" });
+    expect(loadDevPrefs(store(null))).toEqual({ tab: "events" });
+    expect(loadDevPrefs(store("not json"))).toEqual({ tab: "events" });
+    expect(loadDevPrefs(store('{"tab":"nonsense"}'))).toEqual({ tab: "events" });
     expect(
       loadDevPrefs({
         getItem: () => {
           throw new Error("blocked");
         },
       }),
-    ).toEqual(closed);
+    ).toEqual({ tab: "events" });
   });
 
-  it("read the prefs kept before the map as the dev panel's", () => {
-    expect(loadDevPrefs(store('{"open":true,"tab":"brain"}'))).toEqual({ open: true, panel: "dev", tab: "brain" });
+  it("read the tab kept with the old drawer's state", () => {
+    expect(loadDevPrefs(store('{"open":true,"panel":"map","tab":"brain"}'))).toEqual({ tab: "brain" });
   });
 
   it("round-trip, and a failing store is ignored", () => {
     const kept: Record<string, string> = {};
-    saveDevPrefs({ setItem: (k, v) => (kept[k] = v) }, { open: true, panel: "dev", tab: "brain" });
-    expect(loadDevPrefs({ getItem: (k) => kept[k] ?? null })).toEqual({ open: true, panel: "dev", tab: "brain" });
+    saveDevPrefs({ setItem: (k, v) => (kept[k] = v) }, { tab: "brain" });
+    expect(loadDevPrefs({ getItem: (k) => kept[k] ?? null })).toEqual({ tab: "brain" });
     expect(() =>
       saveDevPrefs(
         {
@@ -411,41 +408,8 @@ describe("the drawer's prefs", () => {
             throw new Error("full");
           },
         },
-        { open: true, panel: "map", tab: "brain" },
+        { tab: "brain" },
       ),
     ).not.toThrow();
-  });
-
-  it("toggle: open on a panel, switch panels, close on the same one", () => {
-    const prefs = loadDevPrefs(undefined);
-    toggleDrawer(prefs, "map");
-    expect(prefs).toMatchObject({ open: true, panel: "map" });
-    toggleDrawer(prefs, "dev");
-    expect(prefs).toMatchObject({ open: true, panel: "dev" });
-    toggleDrawer(prefs, "dev");
-    expect(prefs).toMatchObject({ open: false, panel: "dev" });
-    toggleDrawer(prefs, "map");
-    expect(prefs).toMatchObject({ open: true, panel: "map" });
-  });
-
-  it("gear is a tab: another tab closes the planner and shows its panel", () => {
-    const prefs = loadDevPrefs(undefined);
-    // Gear opens over the tiles; the drawer stays as it was.
-    let gear = pressTab(prefs, false, "gear");
-    expect(gear).toBe(true);
-    expect(prefs.open).toBe(false);
-    // Map: the planner closes and the map shows.
-    gear = pressTab(prefs, gear, "map");
-    expect(gear).toBe(false);
-    expect(prefs).toMatchObject({ open: true, panel: "map" });
-    // Gear, then map again: map stays open (it was showing under the planner).
-    gear = pressTab(prefs, gear, "gear");
-    gear = pressTab(prefs, gear, "map");
-    expect(gear).toBe(false);
-    expect(prefs).toMatchObject({ open: true, panel: "map" });
-    // Without the planner, a tab toggles as before; gear's tab closes the planner.
-    gear = pressTab(prefs, gear, "map");
-    expect(prefs.open).toBe(false);
-    expect(pressTab(prefs, true, "gear")).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
-// Each session's xterm, kept for the life of the page (C-167). A tile on today's page and a
-// pane on the new one show the same terminal: Terminal.svelte borrows it, moving its element
-// into its own box, and gives it back when it goes. So a pane taken off screen, or a switch
-// between the pages, keeps the scrollback, the selection and the sink the text arrives by.
+// Each session's xterm, kept for the life of the page (C-167). A pane shows it: Terminal.svelte
+// borrows it, moving its element into its own box, and gives it back when it goes. So a pane
+// taken off screen, or a switch between the views, keeps the scrollback, the selection and the
+// sink the text arrives by.
 
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";

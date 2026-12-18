@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The new page's shell (C-166): choosing the page, the roster, Pause all and the party's exp
+// The page's shell (C-166): asking for the old page, the roster, Pause all and the party's exp
 // per hour.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -304,7 +304,6 @@ describe("the top bar", () => {
       "Blessings",
       "Monster rules",
       "Gear planner",
-      "Stats",
       "Settings",
       "Accounts",
       "Dev",

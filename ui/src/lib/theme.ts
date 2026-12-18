@@ -5,14 +5,14 @@
 //
 // The terminal keeps the VGA font and the game's sixteen colours in every theme: Classic uses
 // them as they are (`VGA_THEME`); another theme may shift them to stay readable on its own
-// background. xterm.js and the map's canvas cannot read CSS, so `terminalTheme` and
-// `mapColours` read the same tokens back from the root.
+// background. xterm.js and the map's canvas cannot read CSS, so `terminalTheme` (and the map's
+// MapCanvas.svelte) read the same tokens back from the root.
 
 import type { ITheme } from "@xterm/xterm";
 import type { MapColours } from "./map";
 
 /** The terminal's font: the IBM VGA 8x16 declared in app.css, with a system monospace behind
- * it. Every theme draws the game in it, and today's tiles and map too. */
+ * it. Every theme draws the game in it. */
 export const FONT_FAMILY = '"Px437 IBM VGA 8x16", ui-monospace, Menlo, Consolas, monospace';
 export const FONT_NAME = "Px437 IBM VGA 8x16";
 
@@ -79,7 +79,7 @@ const MAP_TOKENS: Record<keyof MapColours, string> = {
 /** Every token a theme defines. A component names a colour, a font or a radius only through
  * these (ui/tests/theme.test.ts holds every theme to the whole list). */
 export const TOKENS = [
-  // Surfaces: the page, a panel or tile, a raised control (a button, the bar), an inset field,
+  // Surfaces: the page, a panel or card, a raised control (a button, the bar), an inset field,
   // an overlay box (help, tips), a hovered row, a best row, the dim behind a dialog.
   "--surface-page",
   "--surface-panel",
@@ -94,7 +94,6 @@ export const TOKENS = [
   "--text",
   "--text-dim",
   "--text-on-raised",
-  "--text-on-raised-accent",
   "--text-on-fill",
   "--text-on-danger",
   // The class badge's text on a light game colour and on a dark one.
@@ -292,7 +291,7 @@ export function terminalTheme(root: HTMLElement = document.documentElement): ITh
   return theme;
 }
 
-/** Classic's map: the VGA colours today's map has always used. */
+/** Classic's map: the VGA colours; the map's fallback for a token a theme lacks. */
 export const CLASSIC_MAP: MapColours = {
   background: "#000000",
   room: "#000000",
@@ -306,13 +305,3 @@ export const CLASSIC_MAP: MapColours = {
   loop: "#ffff55",
   route: "#55ff55",
 };
-
-/** The map canvas' colours for the theme on the root; Classic's for any it lacks. */
-export function mapColours(root: HTMLElement = document.documentElement): MapColours {
-  const style = getComputedStyle(root);
-  const out = { ...CLASSIC_MAP };
-  for (const [key, name] of Object.entries(MAP_TOKENS) as [keyof MapColours, string][]) {
-    out[key] = token(style, name) || CLASSIC_MAP[key];
-  }
-  return out;
-}

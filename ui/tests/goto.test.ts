@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centreOn, goRows, moveChoice, reach, resultText, roomText } from "../src/lib/goto";
-import { metrics, type MapView } from "../src/lib/map";
+import { goRows, moveChoice, reach, resultText, roomText } from "../src/lib/goto";
 import type { Found, FoundRoom } from "../src/proto";
 
 const room = (r: number, name: string, extra: Partial<FoundRoom> = {}): FoundRoom => ({
@@ -111,21 +110,4 @@ describe("the go box's rows", () => {
     expect(moveChoice([], 0, 1)).toBe(-1);
   });
 
-  it("centre the map on a chosen room that is in view", () => {
-    const view = {
-      type: "map_view",
-      session: "aria",
-      center: { map: 1, room: 10 },
-      level: 0,
-      rooms: [
-        { map: 1, room: 10, name: "Gate", x: 0, y: 0, level: 0, spawns: false, visited: true, candidate: true, collides: false },
-        { map: 1, room: 12, name: "Cellar", x: 2, y: -1, level: -1, spawns: false, visited: false, candidate: false, collides: false },
-      ],
-      exits: [],
-    } satisfies MapView;
-    const m = metrics(2);
-    expect(centreOn(view, 2, { map: 1, room: 12 })).toEqual({ panX: -2 * m.pitchX, panY: m.pitchY, level: -1 });
-    expect(centreOn(view, 2, { map: 1, room: 99 })).toBeNull();
-    expect(centreOn(undefined, 2, { map: 1, room: 12 })).toBeNull();
-  });
 });

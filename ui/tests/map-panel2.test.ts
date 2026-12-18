@@ -87,14 +87,9 @@ describe("the new map panel", () => {
     expect(room.classList.contains("unsure")).toBe(true);
   });
 
-  it("shows today's drawing for a pack built before places, and says it needs rebuilding", () => {
+  it("says a pack with no places needs rebuilding", () => {
     mount({ character: { position: { map: 1, room: 10, candidates: 1 } }, missing: "no places" });
-    expect(screen.getByText(/built before rooms had fixed places/)).toBeTruthy();
-    // Today's drawing says the room in its own corner; the header does not say it twice.
-    expect(screen.queryByRole("status", { name: "Believed room" })).toBeNull();
-    // Today's panel, without its fight tick: the walks here do not take it.
-    expect(screen.getByLabelText("Go to")).toBeTruthy();
-    expect(screen.queryByText("fight on the way")).toBeNull();
+    expect(screen.getByText(/no fixed places for its rooms: rebuild it/)).toBeTruthy();
   });
 
   it("says so without a brain or a position", () => {
@@ -105,7 +100,7 @@ describe("the new map panel", () => {
     expect(screen.getByText("position unknown: re-sync or look")).toBeTruthy();
   });
 
-  it("has the go box and the loops, without today's fight tick", () => {
+  it("has the go box and the loops, without a fight tick", () => {
     mount({ sheets: { 1: indexSheet(made) } });
     expect(screen.getByLabelText("Go to")).toBeTruthy();
     expect(screen.getByLabelText("Find a loop")).toBeTruthy();
