@@ -55,6 +55,7 @@
   import AccountsPanel from "./AccountsPanel.svelte";
   import GearPlanner from "./GearPlanner.svelte";
   import { detailKey, type CombatDetailMessage } from "./lib/combat-zoom";
+  import { groupOf, loadKept, saveKept, scopeGroups, type Kept, type Scope } from "./lib/scope";
   import { gearRefusal, type GearDetailMessage, type GearPlanMessage } from "./lib/gear";
   import type { SectionId, SettingsMessage } from "./lib/settings";
   import { planRefusal, type SpellPlan } from "./lib/spells";
@@ -301,6 +302,30 @@
     choosePanes([id]);
     zoomedIn = false;
     focused = i;
+    view = "play";
+  }
+  /** Whose fights Damage and Combat show, their windows and units: their own, shared between
+   * the two, kept apart from Play's focus unless "Follow Play" is on, and kept between page
+   * loads (lib/scope.ts). */
+  const kept = $state<Kept>(loadKept(browserStorage() as Storage | undefined));
+  $effect(() => {
+    saveKept(browserStorage() as Storage | undefined, {
+      scope: { ...kept.scope },
+      follow: kept.follow,
+      when: kept.when,
+      units: kept.units,
+      window: kept.window,
+    });
+  });
+  /** A pill in Damage or Combat: that choice, no longer following Play. */
+  function pickScope(scope: Scope) {
+    kept.scope = scope;
+    kept.follow = false;
+  }
+  /** "Play ↗", or a double click on a pill: Play, focused on that character. */
+  function showInPlay(id: string) {
+    focusPane(id);
+    zoomedIn = false;
     view = "play";
   }
   /** The brain's `fights` answers for the Damage view (C-172), by `fightsKey`. */
@@ -801,6 +826,11 @@
         e.preventDefault();
         if (view === "play") focusPane(id);
         else focusCard(id);
+        // Damage and Combat show that character too, as before they had pills of their own.
+        if ((view === "damage" || view === "combat") && !kept.follow) {
+          const g = groupOf(scopeGroups(sessions, brain.attached ? (parties ?? []) : [], names), id);
+          if (g) kept.scope = g.party ? { group: g.key, member: id } : { group: g.key };
+        }
       }
       return;
     }
@@ -987,6 +1017,7 @@
       />
     {:else if view === "combat"}
       <Combat
+        {sessions}
         parties={brain.attached ? (parties ?? []) : []}
         {names}
         characters={brain.attached ? brain.characters : null}
@@ -997,10 +1028,16 @@
         stats={statsBySession}
         live={status === "open" && !!brain.attached}
         {offline}
-        onfocus={focusCard}
+        scope={kept.scope}
+        follow={kept.follow}
+        bind:window={kept.window}
+        onscope={pickScope}
+        onfollow={(on) => (kept.follow = on)}
+        onplay={showInPlay}
       />
     {:else if view === "damage"}
       <Damage
+        {sessions}
         parties={brain.attached ? (parties ?? []) : []}
         {names}
         characters={brain.attached ? brain.characters : null}
@@ -1010,6 +1047,13 @@
         stats={statsBySession}
         live={status === "open" && !!brain.attached}
         {offline}
+        scope={kept.scope}
+        follow={kept.follow}
+        bind:when={kept.when}
+        bind:units={kept.units}
+        onscope={pickScope}
+        onfollow={(on) => (kept.follow = on)}
+        onplay={showInPlay}
       />
     {:else}
       <Play

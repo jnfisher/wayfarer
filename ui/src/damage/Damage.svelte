@@ -1,8 +1,10 @@
 <script lang="ts">
-  // The Damage view (C-172, docs/web-ui.md "Damage"): how the party fights, in rounds. Who
-  // (the focused character's party, or one member), when (this fight, the last ten minutes,
-  // this run) and the units (per round or per second) across the top; the party meter, damage
-  // per round over time, the fights, rounds to clear a room and where the time goes below.
+  // The Damage view (C-172, docs/web-ui.md "Damage"): how the party fights, in rounds. Whose
+  // (All, a party or a character in no party, or one member: the views' own choice, shared
+  // with Combat and kept apart from Play's focus unless "Follow Play" is on, lib/scope.ts),
+  // when (this fight, the last ten minutes, this run, for every pill) and the units (per round
+  // or per second) across the top; the party meter, damage per round over time, the fights,
+  // rounds to clear a room and where the time goes below; on All, every group side by side.
   // It asks the brain for the fights itself; App keeps the answers.
   import { untrack } from "svelte";
   import Meter from "./Meter.svelte";
@@ -10,6 +12,9 @@
   import Fights from "./Fights.svelte";
   import Rounds from "./Rounds.svelte";
   import TimeGoes from "./TimeGoes.svelte";
+  import GroupPills from "../scope/GroupPills.svelte";
+  import MemberPills from "../scope/MemberPills.svelte";
+  import Overview from "../scope/Overview.svelte";
   import {
     combatShare,
     fightsKey,
@@ -27,11 +32,13 @@
     type When,
   } from "../lib/damage";
   import type { GatewayClient } from "../lib/gateway";
-  import { partySessions, type Names } from "../lib/parties";
+  import type { Names } from "../lib/parties";
+  import { ALL, damageSince, scopeGroups, shownScope, type Scope, type ScopeGroup } from "../lib/scope";
   import { STATS_REFRESH_MS, type Stats } from "../lib/stats";
-  import type { CharacterState, PartyStatus } from "../proto";
+  import type { CharacterState, PartyStatus, SessionInfo } from "../proto";
 
   let {
+    sessions,
     parties,
     names,
     characters,
@@ -41,10 +48,19 @@
     stats,
     live,
     offline,
+    scope = { group: ALL },
+    follow = true,
+    when = $bindable("run"),
+    units = $bindable("round"),
+    onscope = () => {},
+    onfollow = () => {},
+    onplay = () => {},
   }: {
+    sessions: SessionInfo[];
     parties: PartyStatus[];
     names: Names;
     characters: Record<string, CharacterState> | null;
+    /** Play's focused character: what "Follow Play" shows the group of. */
     focusedId: string | undefined;
     client: GatewayClient;
     /** The brain's last `fights` answers, by [`fightsKey`]. */
@@ -53,21 +69,29 @@
     /** Connected with a brain attached: requests can go. */
     live: boolean;
     offline: string | null;
+    /** The views' own choice (App keeps it, shared with Combat). */
+    scope?: Scope;
+    follow?: boolean;
+    when?: When;
+    units?: Units;
+    /** A pill pressed: App keeps the choice and turns "Follow Play" off. */
+    onscope?: (s: Scope) => void;
+    onfollow?: (on: boolean) => void;
+    /** Show a character in Play. */
+    onplay?: (id: string) => void;
   } = $props();
 
+  const groups = $derived(scopeGroups(sessions, parties, names));
+  const sc = $derived(shownScope(scope, follow, groups, focusedId));
+  const group = $derived<ScopeGroup | undefined>(groups.find((g) => g.key === sc.group));
   /** As a derived, so the effects below run again only when it changes. */
   const isLive = $derived(live);
-  /** The party of the focused character, a party of one when it is in none. */
-  const party = $derived(focusedId ? partySessions(parties, focusedId) : []);
+  /** The group shown, a party of one for a character in none; none on All. */
+  const party = $derived(group?.members ?? []);
   /** `party`, or one member's id. */
-  let who = $state<string>("party");
-  let when = $state<When>("run");
-  let units = $state<Units>("round");
-  $effect(() => {
-    if (who !== "party" && !party.includes(who)) who = "party";
-  });
+  const who = $derived(sc.member ?? "party");
 
-  const askedSession = $derived(who === "party" ? focusedId : who);
+  const askedSession = $derived(group ? (who === "party" ? group.leader : who) : undefined);
   const askedParty = $derived(who === "party");
   const key = $derived(askedSession ? fightsKey(askedSession, askedParty) : "");
   // As strings, so a snapshot or a party message that changes neither asks nothing again.
@@ -141,25 +165,33 @@
   });
   const series = $derived(shown ? timeSeries(shown, units, names) : undefined);
   const time = $derived(timeGoes(members.map((id) => stats[id]?.time)));
+  /** Each group's window start on All, over its members' runs ("This fight" shows each
+   * group's last ten minutes, as the view's lower half does). As a derived, so the overview
+   * asks again when the window or a run changes. */
+  const allRunStarts = $derived(Object.entries(characters ?? {}).map(([id, c]) => `${id}=${c?.run?.run_started_at ?? ""}`).join(","));
+  const overviewSince = $derived.by(() => {
+    const w = when;
+    void allRunStarts;
+    const cs = untrack(() => characters);
+    return (g: ScopeGroup, now: number) => damageSince(w, now, g, cs);
+  });
   const windowLabel = $derived(when === "run" ? (since ? "this run" : "every fight kept") : "last 10 min");
 </script>
 
 <div class="damage">
   <header class="top">
     <span class="name">Damage</span>
-    <div class="seg" role="tablist" aria-label="Whose fights">
-      {#if party.length > 1}
-        <button role="tab" aria-selected={who === "party"} class:on={who === "party"} onclick={() => (who = "party")}
-          >Party</button
-        >
-        {#each party as id (id)}
-          <button role="tab" aria-selected={who === id} class:on={who === id} onclick={() => (who = id)}>{names[id] ?? id}</button>
-        {/each}
-      {:else if focusedId}
-        <!-- A character in no party is a party of one. -->
-        <button role="tab" aria-selected="true" class="on" title="In no party">{names[focusedId] ?? focusedId}</button>
-      {/if}
-    </div>
+    <GroupPills
+      {groups}
+      scope={sc}
+      {follow}
+      {characters}
+      {names}
+      shownId={group ? (sc.member ?? group.leader) : undefined}
+      {onscope}
+      {onfollow}
+      {onplay}
+    />
     <span class="spacer"></span>
     <div class="seg" role="group" aria-label="Which fights">
       {#each WHENS as w (w.when)}
@@ -176,13 +208,32 @@
       {/each}
     </div>
   </header>
+  {#if group?.party}
+    <MemberPills {group} selected={sc.member} withParty={true} {characters} {names} {onscope} {onplay} />
+  {/if}
 
   {#if offline}
     <p class="empty">{offline}</p>
-  {:else if !focusedId}
+  {:else if groups.length === 0}
     <p class="empty">No character.</p>
   {:else if !live}
     <p class="empty">No brain attached: the fights are the brain's.</p>
+  {:else if !group}
+    <Overview
+      {groups}
+      {characters}
+      {names}
+      {client}
+      {fights}
+      {live}
+      {units}
+      windowLabel={when === "run" ? "this run" : "last 10 min"}
+      sinceOf={overviewSince}
+      everyMs={when === "fight" ? 5_000 : 15_000}
+      {onscope}
+      {onplay}
+    />
+    <p class="foot">{UNSEEN_NOTE}</p>
   {:else if !shown || !m || !series}
     <p class="empty">Asking the brain…</p>
   {:else}
@@ -220,6 +271,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-wrap: wrap;
   }
   .name {
     font-family: var(--font-display);
