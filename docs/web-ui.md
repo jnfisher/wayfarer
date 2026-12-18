@@ -347,9 +347,11 @@ The new page opens here: one screen to watch everyone. It has no terminals; a **
 on a card opens Play on that character alone.
 
 **Cards.** One per character: its class badge, its name (★ on a party's leader), class and
-level, its number (what `Alt+n` and `n:` name); the HP bar and numbers; the mana bar and numbers
+level with the rule-set badge after them on a 1.20 server (`Warrior 36 1.20`, as the tile's
+header), its number (what `Alt+n` and `n:` name); the HP bar and numbers; the mana bar and numbers
 when the class has mana (a Warrior's card has none); the run's exp per hour and the next level at
-this pace ("L39 in 6 m", left out while it is not known: no run, or no exp yet); the narration
+this pace ("L39 in 6 m", left out while it is not known: no run, or no exp yet); under it the
+total exp and how far through the level, as the tile's header has it (`Exp 1,230 (45%)`); the narration
 line, the bot's own words (the reason on hover); and small tags: "guards Replay1", "guarded by
 Waychecka", "attacks last", the rank. The bars move to their new length over about 300 ms;
 nothing pulses, and there are no toasts, records or streaks.
@@ -504,7 +506,9 @@ window). Every member's numbers are asked for the window, and again every minute
   blows that hit, exp a kill) and its damage by element. Fewer than 30 rounds is dim.
 - **The run**, as today's stats tab has it: exp per hour, exp gained, kills, deaths, flees,
   rests, the exp line, where the time went with how efficient the run is, the coins stashed
-  and where, and the last runs; **Reset run**.
+  and where, and the last runs; **Reset run**, and beside it **Refresh**, which asks the brain
+  now for the focused character's run, its numbers over the window and its fights (they are
+  asked for every minute anyway), as the stats tab's refresh does.
 - **The party**, side by side as in the combat zoom (shown in a party): damage a round, the
   swing's and the backstab's hit rates, the backstab's average, how often monsters hit it,
   and kills; a name shows that member.
@@ -547,8 +551,10 @@ the focused pane, alone or not, as on a tile.
 **The pane's header** has three rows:
 
 1. A dot in the colour of what the bot is doing (running, fighting, resting, paused, off; or
-   the connection, out of the realm), the pane's number, the name, class and level, the HP bar
-   and numbers, the mana bar and numbers when the class has mana, the run's exp per hour, the
+   the connection, out of the realm), the pane's number, the name, class and level, the
+   rule-set badge on a 1.20 server (`1.20`, as the tile's header), the HP bar and numbers, the
+   mana bar and numbers when the class has mana, the run's exp per hour (its hover gives the
+   total exp and how far through the level, `total exp 1,230 (45%)`), the
    party chip (`Leading 4`, `Following Elsabet`, `Separated`; a click leaves the party or
    joins one, as the tile's chip does), **Reader** or **Terminal** (the pane's body, below),
    **Map** (the map panel on this character), **Keys** and `⋯`.
@@ -912,7 +918,8 @@ page; the go box, the loops and the walk bar are the same in both (one set of co
   out); rooms where monsters spawn are dark red; rooms it has visited since the brain started
   are a shade lighter; shops, banks and trainers have a blue frame and, close in, their letter
   (`S`, `B`, `T`; `A` an arena); a **boss lair** is framed red with a **skull**, and hovering
-  it names its bosses. Small triangles in a room's corners are exits up and down. While the
+  it names its bosses. Hovering any room gives its `map:room` (`1:2140`; a lair's after its
+  bosses), never its name: that is on its card. Small triangles in a room's corners are exits up and down. While the
   brain is not sure where the character is, the rooms it may be in are framed yellow. The walk
   under way is a green line, the loop drawn (hovered or picked in the list, else the one the
   bot runs) yellow with its stops numbered, the stop the bot is at in the accent colour and the
@@ -931,10 +938,14 @@ page; the go box, the loops and the walk bar are the same in both (one set of co
   The line under the map says the scale, how many rooms were drawn one by one and how long
   the last frame took. Moving the view by hand stops following the character; **Centre** goes
   back to it and follows it again.
+- **The believed room**: the header names the sheet and level shown, then the room the brain
+  believes the character is in as `map:room` (`1:1217`), with `(1 of 3)` in the warning colour
+  while it cannot tell which of three it is, as today's map says in its corner.
 - **Levels**: the level shown is drawn; the ones above and below show faintly under it. `▼`
   and `▲` step through the sheet's levels, and the line says which is shown and, when it is
   another, which the character is on.
-- **A room's card**, on a click (`map_room_request`): its name and kind, what spawns there,
+- **A room's card**, on a click (`map_room_request`): its name, its `map:room` (the card's
+  title while it is asked for) and kind, what spawns there,
   the shop's wares, the bank, or what the trainer trains, a lair's bosses with when each last
   fell to this character and when it should be up, how far it is or why there is no route,
   and its exits as chips (a marked one yellow, a barred one struck through; click one for its

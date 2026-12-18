@@ -1,13 +1,27 @@
 // The words on the new map's cards (C-171): a room's (`map_room`) and a marked exit's
 // (`map_exit`), as the brain sends them (C-163). No Svelte, so the tests read them directly.
 
-import type { MapBoss, MapCardExit, MapExitCard, MapRoomCard } from "../proto";
+import type { MapBoss, MapCardExit, MapExitCard, MapRoomCard, Position } from "../proto";
 import { agoText, minutesText } from "./map";
 import { DIR_WORDS, DIRS, MARK_GATE, MARK_HIDDEN, MARK_LOCKED, MARK_NONE, MARK_PHRASE } from "./sheet";
 
 /** An exit card's key in the page's store. */
 export function exitCardKey(session: string, map: number, room: number, dir: string): string {
   return `${map} ${room} ${dir} ${session}`;
+}
+
+/** The believed room as the old map's corner said it: `1:2140`, `1:2140 (1 of 3)` while the
+ * brain is unsure, `unknown` without a position. */
+export function positionText(p: Position | undefined): string {
+  if (p?.map == null || p.room == null) return "unknown";
+  return `${p.map}:${p.room}${p.candidates > 1 ? ` (1 of ${p.candidates})` : ""}`;
+}
+
+/** The tip over a room on the new map: its `map:room`, and a boss lair's bosses before it
+ * (`☠ fire giant · 1:2140`; `a boss lair` until its card names them). */
+export function roomTip(map: number, room: number, lair: boolean, bosses: string[] = []): string {
+  const key = `${map}:${room}`;
+  return lair ? `☠ ${bosses.length > 0 ? bosses.join(", ") : "a boss lair"} · ${key}` : key;
 }
 
 /** `Up`, `A locked door`: the first letter raised. */

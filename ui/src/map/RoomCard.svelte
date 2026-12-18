@@ -7,7 +7,7 @@
   interface Props {
     /** The card; undefined while the brain is asked. */
     card: MapRoomCard | undefined;
-    /** `map:room`, until the card comes. */
+    /** `map:room`: the name until the card comes, then beside the room's kind. */
     fallback: string;
     /** The character's name. */
     who: string;
@@ -43,8 +43,10 @@
   <div class="head">
     <div>
       <div class="name">{card?.name ?? fallback}</div>
-      {#if card && kindLine(card)}
-        <div class="kind">{kindLine(card)}</div>
+      {#if card}
+        <div class="kind">
+          <span class="key" title="map:room">{fallback}</span>{#if kindLine(card)}{" · "}<span>{kindLine(card)}</span>{/if}
+        </div>
       {/if}
     </div>
     <button class="x" aria-label="Close" onclick={onclose}>×</button>
@@ -141,6 +143,9 @@
   }
   .kind {
     color: var(--info);
+  }
+  .key {
+    color: var(--text-dim);
   }
   dl {
     display: grid;

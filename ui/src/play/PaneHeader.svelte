@@ -10,6 +10,7 @@
   import { classBadge } from "../lib/classes";
   import { chipFor, chipMenu, followingName, leavesFirst, partySessions, type Names } from "../lib/parties";
   import { fraction, paneChipText, showsMana, stateDot } from "../lib/panes";
+  import { expText, rulesBadge } from "../lib/header";
   import { expPerHour, rate } from "../lib/shell";
   import { planRow, planTotals, type SpellPlan } from "../lib/spells";
   import type { PaneView } from "../lib/reader";
@@ -139,6 +140,8 @@
   }
 
   const num = (n: number | undefined) => (n === undefined ? "--" : String(n));
+  /** The rule-set badge after class and level, as the old header had it (`1.20`). */
+  const rules = $derived(c ? rulesBadge(c) : "");
 </script>
 
 <svelte:window
@@ -159,6 +162,9 @@
       {:else if c?.level !== undefined}
         <span class="cls">L{c.level}</span>
       {/if}
+      {#if rules}
+        <span class="rules" title="The server plays the Quicksilver {rules} rules">{rules}</span>
+      {/if}
       {#if c}
         <span class="bar {hpTone}" title="HP {num(c.hp)}/{num(c.hp_max)}"><span class="fill" style:width="{hp * 100}%"></span></span>
         <span class="nums">{num(c.hp)}/{num(c.hp_max)}</span>
@@ -168,7 +174,7 @@
           >
           <span class="nums mana">{num(c.mana)}/{num(c.mana_max)}</span>
         {/if}
-        <span class="exp" title="Exp per hour for this run"><b>{rate(expPerHour(c))}</b> exp/h</span>
+        <span class="exp" title="Exp per hour for this run · total exp {expText(c)}"><b>{rate(expPerHour(c))}</b> exp/h</span>
       {/if}
     </span>
     {#if chip}
@@ -387,6 +393,11 @@
   }
   .nums.mana {
     color: var(--state-mana);
+  }
+  .rules {
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: var(--size-small);
   }
   .exp {
     color: var(--text-dim);

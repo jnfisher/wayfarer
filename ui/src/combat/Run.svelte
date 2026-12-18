@@ -20,11 +20,14 @@
     run,
     stats,
     onreset,
+    onrefresh,
   }: {
     run: RunStats | undefined;
     stats: Stats | undefined;
     /** End this run and start a new one at zero. */
     onreset: () => void;
+    /** Ask the brain for the numbers now rather than at the next minute. */
+    onrefresh: () => void;
   } = $props();
 
   const spark = $derived(stats ? sparkline(stats.samples) : "");
@@ -51,6 +54,12 @@
       {#if run}since {startedAt(run.run_started_at)} ({age(run.run_started_at)}){:else}no run{/if}
     </span>
     <span class="spacer"></span>
+    <button
+      class="small-btn"
+      data-refresh="run"
+      title="Ask the brain for these numbers now; they are asked for every minute anyway"
+      onclick={onrefresh}>Refresh</button
+    >
     {#if run}
       <button
         class="small-btn"

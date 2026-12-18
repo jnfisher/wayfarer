@@ -76,9 +76,22 @@ describe("the new map panel", () => {
     expect(screen.getByText("Silvermere, level 0")).toBeTruthy();
   });
 
+  it("names the believed room's map:room in the header, with how many it may be while unsure", async () => {
+    const props = { session, character: here, attached: true, mode: "over", sheets: { 1: indexSheet(made) }, roomCards: {}, exitCards: {}, onsheet: vi.fn(), onroomcard: vi.fn(), onexitcard: vi.fn(), onwalk: vi.fn(), onstop: vi.fn(), onclose: vi.fn(), onmode: vi.fn() };
+    const { rerender } = render(MapPanel2, props as never);
+    const room = screen.getByRole("status", { name: "Believed room" });
+    expect(room.textContent).toBe("1:10");
+    expect(room.classList.contains("unsure")).toBe(false);
+    await rerender({ ...props, character: { ...here, position: { map: 1, room: 10, candidates: 3 } } } as never);
+    expect(room.textContent).toBe("1:10 (1 of 3)");
+    expect(room.classList.contains("unsure")).toBe(true);
+  });
+
   it("shows today's drawing for a pack built before places, and says it needs rebuilding", () => {
     mount({ character: { position: { map: 1, room: 10, candidates: 1 } }, missing: "no places" });
     expect(screen.getByText(/built before rooms had fixed places/)).toBeTruthy();
+    // Today's drawing says the room in its own corner; the header does not say it twice.
+    expect(screen.queryByRole("status", { name: "Believed room" })).toBeNull();
     // Today's panel, without its fight tick: the walks here do not take it.
     expect(screen.getByLabelText("Go to")).toBeTruthy();
     expect(screen.queryByText("fight on the way")).toBeNull();
@@ -162,6 +175,8 @@ describe("a room's card", () => {
     card();
     expect(screen.getByText("Large Wooden Room")).toBeTruthy();
     expect(screen.getByText("Boss lair")).toBeTruthy();
+    // Its map:room stays on the card once it has loaded, beside the kind (C-176 row #73).
+    expect(screen.getByTitle("map:room").textContent).toBe("1:11");
     expect(screen.getByText(/last fell to Kasimir 30 m ago · up in 1 h 30 m/)).toBeTruthy();
     expect(screen.getByText("3 rooms from Kasimir")).toBeTruthy();
   });

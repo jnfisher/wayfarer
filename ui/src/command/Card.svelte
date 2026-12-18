@@ -8,6 +8,7 @@
   import { classBadge } from "../lib/classes";
   import { cardNarration, levelLine, type CardAlert, type CardSlot } from "../lib/command";
   import { fraction, showsMana } from "../lib/panes";
+  import { expText, rulesBadge } from "../lib/header";
   import { expPerHour, rate } from "../lib/shell";
   import type { CharacterState } from "../proto";
   import PaneControls from "../play/PaneControls.svelte";
@@ -46,6 +47,8 @@
   const off = $derived(!c?.bot || c.bot.state === "stopped");
   const narration = $derived(alert?.text ?? cardNarration(info, c));
   const num = (n: number | undefined) => (n === undefined ? "--" : String(n));
+  /** The rule-set badge after class and level, as the old header had it (`1.20`). */
+  const rules = $derived(c ? rulesBadge(c) : "");
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -72,7 +75,12 @@
       <span class="name"
         >{info.name}{#if slot.leader}<span class="lead" title="Leads the party">★</span>{/if}</span
       >
-      <span class="cls">{c?.class ?? ""}{c?.level !== undefined ? ` ${c.level}` : ""}</span>
+      <span class="cls"
+        >{c?.class ?? ""}{c?.level !== undefined ? ` ${c.level}` : ""}{#if rules}<span
+            class="rules"
+            title="The server plays the Quicksilver {rules} rules">{" " + rules}</span
+          >{/if}</span
+      >
     </span>
     <span class="num" title="Alt+{slot.index + 1}; {slot.index + 1}: on the input line">{slot.index + 1}</span>
   </div>
@@ -91,6 +99,9 @@
     <div class="exp">
       <span title="Exp per hour for this run"><b>{rate(exp)}</b> exp/h{exp === undefined && off ? " · bot off" : ""}</span>
       {#if level}<span class="level" title="The next level at this run's pace">{level}</span>{/if}
+    </div>
+    <div class="total" title="Total exp, and how far through the level">
+      <span>Exp</span><b data-exp-total>{expText(c)}</b>
     </div>
   {/if}
 
@@ -264,6 +275,22 @@
   }
   .exp b {
     font-family: var(--font-mono);
+    color: var(--text-strong);
+  }
+  .rules {
+    color: var(--accent);
+    font-family: var(--font-mono);
+  }
+  .total {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .total b {
+    font-family: var(--font-mono);
+    font-weight: 400;
     color: var(--text-strong);
   }
   .level {
