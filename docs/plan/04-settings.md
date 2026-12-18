@@ -31,7 +31,7 @@ first seen; `wayfarer settings` shows them and where each came from. Twenty-four
 the brain (`docs/brain.md` "Settings"): the style, the three HP lines, the hidden-exit search
 limit and four of the loop runner's, the six **coin and attack** settings (`docs/brain.md` "Coins and the attack command": which coins to pick up, the heaviest load they may bring, the attack verb), and the seven **spell** settings (`docs/brain.md` "Spells": attack and heal on or off, the most casts at one monster, the mana line for attack spells, the in-combat heal line, and resting for mana). The plan's table below had a small and a big heal and a heal line out of combat; the built slice casts the cheapest heal that covers the missing HP between fights, from `health.rest_below_hp`, so those three are not settings yet. Class presets (the HP lines by class kind, resolved again when the status screen names the class) are built too; the other class presets (a Witchunter bashes, a Thief sneaks) are not. The **settings tab** (`Alt+T`, `docs/web-ui.md` "The settings") is the first form: every
 setting grouped, edited in the character's, the server's or your own file, with the source of each value and a
-reset. The new page's settings view (C-174, `docs/web-ui.md` "The settings view") is the
+reset. The settings view (C-174, `docs/web-ui.md` "The settings") is the
 essentials page: Essentials or All, sections by what the player is trying to do, and the HP and
 mana lines as draggable marks on two rulers. Not built yet: the terminal and desktop forms (a saved file is read again within seconds and the change is a notice, see `docs/brain.md` "Settings"), the remote toggles, the docs page and the MegaMud import, and every
 setting in sections 3 and 4 other than those built.
@@ -58,7 +58,7 @@ where a player in trouble would look first.
 
 The HP lines (hang up, flee, rest below, rest until and the two heal lines) sit on one ruler
 and the mana lines (rest for mana below and until, attack, area and bless above) on another
-(`docs/web-ui.md` "The settings view"). The order the brain enforces, flee < rest below ≤ rest
+(`docs/web-ui.md` "The settings"). The order the brain enforces, flee < rest below ≤ rest
 until, is enforced by the ruler too. No setting trains stats, in any section.
 
 ## 1. Declared once

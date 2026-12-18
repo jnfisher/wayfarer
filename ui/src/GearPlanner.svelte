@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The gear planner (C-060, docs/web-ui.md "Gear planner"): full screen over the tiles, every
+  // The gear planner (C-060, docs/web-ui.md "Gear planner"): full screen over the view, every
   // weapon the character could use scored by attack, bash and smash against a monster set.
   // The planner's inputs live here; the brain's answers come in through App.svelte.
   import {
@@ -47,7 +47,7 @@
 
   interface Props {
     sessions: SessionInfo[];
-    /** The character it opens on: the focused tile's. */
+    /** The character it opens on: the focused one. */
     initial: string | undefined;
     characters: Record<string, CharacterState>;
     attached: boolean | null;

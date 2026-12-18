@@ -1,8 +1,7 @@
 <script lang="ts">
-  // The page's frame (C-166): a bar on top, an optional column on the left (the new page's
-  // roster) and the body. It owns layout only: the state, the gateway connection and the keys
-  // stay in App.svelte. Both pages render through it, so switching between them keeps the body
-  // (the tiles and their terminals) mounted: nobody is logged off and no scrollback is lost.
+  // The page's frame (C-166): a bar on top, an optional column on the left (Play's roster) and
+  // the body. It owns layout only: the state, the gateway connection and the keys stay in
+  // App.svelte.
   import type { Snippet } from "svelte";
 
   let { bar, side, children }: { bar: Snippet; side?: Snippet; children: Snippet } = $props();

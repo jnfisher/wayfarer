@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The new page's roster (C-166, docs/web-ui.md "The new page"): every character, grouped by
+  // The roster (C-166, docs/web-ui.md "Play"): every character, grouped by
   // party with those in none under "On their own"; a small HP bar, exp per hour and one word
   // for what it is doing. A click focuses the character, as Alt+1 to Alt+6 do. With `shown`
   // (the Play view, C-167) each row has a tick that puts the character on screen or takes it off.

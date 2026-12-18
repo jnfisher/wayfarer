@@ -1,17 +1,16 @@
 <script lang="ts">
-  // The new page's map panel (C-171, docs/web-ui.md "The map"): one character's sheet drawn on
+  // The map panel (C-171, docs/web-ui.md "The map"): one character's sheet drawn on
   // fixed places, zoomed smoothly from a few rooms to the whole sheet, a card for a room and for
-  // a marked exit, and the go box, the loops and the walk bar of today's panel (shared with it).
+  // a marked exit, the go box, the loops and the walk bar.
   // A sheet is fetched once and kept; a move of the character changes only its marks.
   import { untrack } from "svelte";
-  import MapPanel from "../MapPanel.svelte";
   import GoBox from "./GoBox.svelte";
   import LoopsList from "./LoopsList.svelte";
   import WalkBar from "./WalkBar.svelte";
   import MapCanvas from "./MapCanvas.svelte";
   import RoomCard from "./RoomCard.svelte";
   import ExitCard from "./ExitCard.svelte";
-  import { drawnLoop as loopToDraw, keyOf, loopBase, runningTask, type Loops, type MapView, type StagedStop } from "../lib/map";
+  import { drawnLoop as loopToDraw, keyOf, loopBase, runningTask, type Loops, type StagedStop } from "../lib/map";
   import type { FoundMessage, GoRow } from "../lib/goto";
   import { lockedTitle } from "../lib/parties";
   import { roomCardKey } from "../lib/command";
@@ -71,9 +70,6 @@
     onfind?: (session: string, query: string) => void;
     goAsked?: number;
     following?: string | null;
-    /** For a world pack built before places: today's drawing, its view and look. */
-    view?: MapView;
-    onlook?: (session: string, room?: RoomKey) => void;
   }
 
   let {
@@ -103,8 +99,6 @@
     onfind,
     goAsked = 0,
     following: leader = null,
-    view: oldView,
-    onlook,
   }: Props = $props();
 
   const who = $derived(session?.name ?? "the character");
@@ -469,13 +463,13 @@
     return c.y > height / 2 ? `left:${left}px;bottom:${Math.max(4, height - c.y + 14)}px` : `left:${left}px;top:${c.y + 14}px`;
   }
 
-  /** The old pack's message: the map is today's drawing until the pack is rebuilt. */
-  const OLD_PACK = "This world pack was built before rooms had fixed places: the map is today's drawing. Rebuild the pack (wayfarer import-world) for the new map.";
   const missingText = $derived(
     missing === "the position is unknown"
       ? "position unknown: re-sync or look"
       : missing === "no world pack"
         ? "No world pack: the brain has no map."
+        : missing === "no places"
+          ? "This world pack has no fixed places for its rooms: rebuild it (wayfarer import-world)."
         : missing
           ? `No map: ${missing}.`
           : "",
@@ -492,8 +486,7 @@
     {#if sheet}
       <span class="where">{sheet.name}, level {view.level}</span>
     {/if}
-    {#if known && missing !== "no places"}
-      <!-- Today's drawing, for an old pack, says it in its own corner. -->
+    {#if known}
       <span class="room" class:unsure={(position?.candidates ?? 0) > 1} role="status" aria-label="Believed room" title="Where the brain believes {who} is: map:room"
         >{positionText(position)}</span
       >
@@ -513,30 +506,6 @@
     <p class="msg">No brain attached: the map needs one (<code>wayfarer brain</code>).</p>
   {:else if !session}
     <p class="msg">No character.</p>
-  {:else if missing === "no places"}
-    <div class="old">
-      <MapPanel
-        {session}
-        view={oldView}
-        {character}
-        {attached}
-        onwalk={(id, map, room, stopShort) => onwalk(id, map, room, stopShort)}
-        {onstop}
-        {loops}
-        {onloops}
-        {onwalkloop}
-        {onrunloop}
-        {onsaveloop}
-        {ondeleteloop}
-        {found}
-        {onfind}
-        {onlook}
-        {goAsked}
-        following={leader}
-        note={OLD_PACK}
-        fightTick={false}
-      />
-    </div>
   {:else if !known}
     <p class="msg">position unknown: re-sync or look</p>
   {:else}
@@ -732,14 +701,6 @@
   .msg.locked {
     margin: 2px 10px;
     color: var(--accent);
-  }
-  .old {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    font-family: var(--font-terminal);
-    line-height: 16px;
   }
   .area {
     position: relative;

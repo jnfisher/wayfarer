@@ -4,10 +4,9 @@
 </script>
 
 <script lang="ts">
-  // The go box (docs/web-ui.md "The map", "Go to"), shared by today's map panel and the new one
-  // (C-171): the field, the recent places while nothing is typed, and what the brain found.
+  // The go box (docs/web-ui.md "The map", "Go to"), in the map panel (C-171): the field, the recent places while nothing is typed, and what the brain found.
   // It walks, looks and stages rooms through its callbacks; the panel around it draws the map.
-  import { untrack, type Snippet } from "svelte";
+  import { untrack } from "svelte";
   import { agoText } from "../lib/map";
   import { FIND_DEBOUNCE_MS, goRows, MIN_QUERY, moveChoice, type FoundMessage, type GoRow } from "../lib/goto";
   import type { CharacterState, FoundRoom, Place, RoomKey, SessionInfo } from "../proto";
@@ -32,8 +31,6 @@
     /** The loop picked in the loops list, which a row's "add to loop" adds to. */
     base?: { name: string } | null;
     onstage?: (row: GoRow) => void;
-    /** More on the field's line, after the box (today's "fight on the way"). */
-    extra?: Snippet;
     placeholder?: string;
   }
 
@@ -49,7 +46,6 @@
     locked = null,
     base = null,
     onstage,
-    extra,
     placeholder = "part of a name (woo, chief) or map:room (1:1217)",
   }: Props = $props();
 
@@ -204,7 +200,6 @@
       autocomplete="off"
     /></label
   >
-  {@render extra?.()}
   <button class="toggle" aria-label="Go list" aria-expanded={goOpen} onclick={toggleGo}>{goOpen ? "▾" : "▸"}</button>
 </div>
 {#if goListed && session}

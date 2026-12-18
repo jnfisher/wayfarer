@@ -1,18 +1,14 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import ThemeMenu from "../src/ThemeMenu.svelte";
 import {
   CLASSIC_MAP,
   defaultTheme,
   GAME_COLOURS,
   initialTheme,
-  mapColours,
   onThemeChange,
-  PAGE_KEY,
-  pageOf,
   setTheme,
   STORAGE_KEY,
   storedTheme,
@@ -161,16 +157,14 @@ describe("choosing a theme", () => {
   });
   afterEach(() => cleanup());
 
-  it("today's page starts in Classic, the new page in Modern", () => {
-    expect(defaultTheme("today")).toBe("classic");
-    expect(defaultTheme("new")).toBe("modern");
-    expect(pageOf("")).toBe("today");
-    expect(pageOf("?ui=new")).toBe("new");
-    expect(initialTheme("today")).toBe("classic");
-    expect(initialTheme("new")).toBe("modern");
+  it("a browser with no theme chosen starts in Modern (C-176)", () => {
+    expect(defaultTheme()).toBe("modern");
+    expect(initialTheme()).toBe("modern");
+    localStorage.setItem(STORAGE_KEY, "classic");
+    expect(initialTheme()).toBe("classic");
   });
 
-  it("a choice made is stored, applied at once and wins for both pages", () => {
+  it("a choice made is stored, applied at once and wins", () => {
     const seen: string[] = [];
     const off = onThemeChange((n) => seen.push(n));
     setTheme("cartographer-night");
@@ -180,15 +174,13 @@ describe("choosing a theme", () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBe("modern");
     expect(seen).toEqual(["cartographer-night"]);
     expect(storedTheme()).toBe("modern");
-    expect(initialTheme("today")).toBe("modern");
-    expect(initialTheme("new")).toBe("modern");
+    expect(initialTheme()).toBe("modern");
   });
 
   it("an unknown stored name falls back to the default", () => {
     localStorage.setItem(STORAGE_KEY, "solarized");
     expect(storedTheme()).toBeNull();
-    expect(initialTheme("today")).toBe("classic");
-    expect(initialTheme("new")).toBe("modern");
+    expect(initialTheme()).toBe("modern");
   });
 
   it("storage that throws is no choice, and a switch still applies", () => {
@@ -200,7 +192,7 @@ describe("choosing a theme", () => {
         throw new Error("denied");
       },
     };
-    expect(initialTheme("today", broken as unknown as Storage)).toBe("classic");
+    expect(initialTheme(broken as unknown as Storage)).toBe("modern");
     setTheme("cartographer-day", document.documentElement, broken);
     expect(document.documentElement.dataset.theme).toBe("cartographer-day");
   });
@@ -209,65 +201,42 @@ describe("choosing a theme", () => {
   it("index.html's early script picks what initialTheme picks", () => {
     const html = readFileSync(join(__dirname, "../index.html"), "utf8");
     const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
-    // [kept theme, kept page, address]
+    // [kept theme, the old page's kept choice, address]: the page and the address no longer count.
     const cases: [string | null, string | null, string][] = [
       [null, null, ""],
       [null, null, "?ui=new"],
       [null, null, "?ui=old"],
-      [null, "new", ""],
-      [null, "new", "?ui=old"],
-      [null, "old", "?ui=new"],
+      [null, "old", ""],
+      ["classic", null, ""],
+      ["classic", "new", "?ui=new"],
       ["cartographer-day", null, ""],
-      ["cartographer-night", null, "?ui=new"],
+      ["cartographer-night", null, "?ui=old"],
       ["nonsense", null, ""],
-      ["nonsense", null, "?ui=new"],
-      ["nonsense", "new", ""],
+      ["nonsense", "old", "?ui=old"],
     ];
     for (const [stored, kept, search] of cases) {
       localStorage.clear();
       if (stored) localStorage.setItem(STORAGE_KEY, stored);
-      if (kept) localStorage.setItem(PAGE_KEY, kept);
+      if (kept) localStorage.setItem("wayfarer.ui", kept);
       document.documentElement.removeAttribute("data-theme");
       window.history.replaceState(null, "", `/${search}`);
       new Function(script)();
-      expect(document.documentElement.dataset.theme, `${stored} ${kept} ${search}`).toBe(initialTheme(pageOf(search)));
+      expect(document.documentElement.dataset.theme, `${stored} ${kept} ${search}`).toBe(initialTheme());
     }
     window.history.replaceState(null, "", "/");
   });
 
-  it("the terminal and the map take their colours from the root's tokens", () => {
+  it("the terminal takes its colours from the root's tokens", () => {
     const root = document.documentElement;
     root.style.setProperty("--game-red", "#123456");
     root.style.setProperty("--term-background", "#fbf7ea");
-    root.style.setProperty("--map-route", "#a0285f");
     try {
       const t = terminalTheme(root);
       expect(t.red).toBe("#123456");
       expect(t.background).toBe("#fbf7ea");
       expect(t.green).toBe(VGA_THEME.green);
-      expect(mapColours(root).route).toBe("#a0285f");
-      expect(mapColours(root).loop).toBe(CLASSIC_MAP.loop);
     } finally {
       root.removeAttribute("style");
     }
-  });
-
-  it("the switcher lists the four by name, ticks the current one and switches", async () => {
-    document.documentElement.dataset.theme = "classic";
-    render(ThemeMenu);
-    await fireEvent.click(screen.getByRole("button", { name: "theme" }));
-    const items = screen.getAllByRole("menuitemradio");
-    expect(items.map((b) => b.textContent!.trim())).toEqual([
-      "Modern",
-      "Cartographer Day",
-      "Cartographer Night",
-      "✓ Classic",
-    ]);
-    await fireEvent.click(items[1]);
-    expect(document.documentElement.dataset.theme).toBe("cartographer-day");
-    expect(localStorage.getItem(STORAGE_KEY)).toBe("cartographer-day");
-    expect(screen.queryByRole("menu")).toBeNull();
-    await fireEvent.click(screen.getByRole("button", { name: "theme" }));
-    expect(screen.getByRole("menuitemradio", { checked: true }).textContent!.trim()).toBe("✓ Cartographer Day");
   });
 });

@@ -301,7 +301,7 @@ describe("numbers", () => {
   });
 
   it("says why nothing is scored, and reads the brain's refusal", () => {
-    expect(missingText(["stats"])).toBe("No stats yet: type `st` in the tile.");
+    expect(missingText(["stats"])).toBe("No stats yet: type `st` in the terminal.");
     expect(missingText(["monsters"])).toMatch(/pick a set/);
     expect(missingText([])).toBeNull();
     expect(gearRefusal("gear plan: the brain has no world pack")).toBe("The brain has no world pack");
@@ -491,7 +491,7 @@ describe("the planner", () => {
 
   it("says plainly when there is nothing to score", () => {
     mount({ plans: { kasimir: plan({ rows: [], missing: ["stats"] }) } });
-    expect(screen.getByText("No stats yet: type `st` in the tile.")).toBeTruthy();
+    expect(screen.getByText("No stats yet: type `st` in the terminal.")).toBeTruthy();
     cleanup();
     mount({ plans: { kasimir: plan({ rows: [], missing: ["monsters"] }) } });
     expect(screen.getByText(/pick a set/)).toBeTruthy();

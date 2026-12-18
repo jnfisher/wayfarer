@@ -3,7 +3,7 @@
 
 import type { AccountCharacter, AccountServer, Accounts, SessionInfo } from "../proto";
 
-/** The web UI lays out six tiles at most; the gateway refuses a save with more. */
+/** The web UI shows six panes at most; the gateway refuses a save with more. */
 export const MAX_CHARACTERS = 6;
 /** What a new row's sign-up details start as. */
 export const DEFAULT_EMAIL = "h@h.com";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The drawer's Parties panel (docs/plan/10-party-play.md §10): one box per party, its leader
+  // The Parties panel (docs/plan/10-party-play.md §10): one box per party, its leader
   // picked and its followers ticked, with each member's live status; a new party; delete. It
   // only edits definitions: the brain forms the parties in the game. **re-sync** has the brain
   // form a stuck party (or all of them) up again at once. The **send** box types one line into
@@ -276,7 +276,7 @@
 </div>
 
 <style>
-  /* The parties tab of the drawer (App.svelte). */
+  /* The Parties panel, over the view (App.svelte). */
   .parties {
     flex: 1;
     display: flex;

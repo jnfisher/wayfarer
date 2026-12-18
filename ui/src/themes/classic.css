@@ -1,5 +1,5 @@
 /* Classic: the VGA palette, the VGA font everywhere, square corners and double-line borders.
-   Today's page looks under it as it did before themes (C-165). It is also the root's values
+   The old page's look, kept as a theme (C-165, C-176). It is also the root's values
    when no theme is set, so every token always has one. */
 :root,
 :root[data-theme="classic"] {
@@ -39,7 +39,6 @@
   --text: var(--game-lightgray);
   --text-dim: var(--game-darkgray);
   --text-on-raised: var(--game-black);
-  --text-on-raised-accent: var(--game-blue);
   --text-on-fill: var(--game-black);
   --text-on-danger: var(--game-white);
   --badge-on-light: var(--game-black);

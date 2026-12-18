@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The drawer's Blessings panel (C-047): one box per character, the lasting spells it knows
+  // The Blessings panel (C-047): one box per character, the lasting spells it knows
   // (bless, barkskin, holy aura), ticked for the bot to keep on, ● when one is on now. The
   // brain casts them between fights; this only edits the ticks. A spell the game lets go on
   // another player (speed, bless) lists the other characters under it, each ticked for the bot
@@ -95,7 +95,7 @@
 </div>
 
 <style>
-  /* The blessings tab of the drawer (App.svelte), laid out as the parties tab is. */
+  /* The Blessings panel, over the view (App.svelte), laid out as Parties is. */
   .blessings {
     flex: 1;
     display: flex;

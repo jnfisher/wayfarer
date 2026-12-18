@@ -1,4 +1,4 @@
-// The input line's rules: a command history per tile or character (Up and Down, like a shell),
+// The input line's rules: a command history per character (Up and Down, like a shell),
 // and for the Play view's one line (C-167) a line to several, the keypad and keys mode.
 
 export class InputHistory {

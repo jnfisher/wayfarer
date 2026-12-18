@@ -1,6 +1,6 @@
 <script lang="ts">
   // The pane's `⋯` menu (C-168, docs/web-ui.md "The pane's controls"): the server's address at
-  // the top, today's errand menu (each greyed when it cannot run), Sysop goto and its towns, Log
+  // the top, the errand menu (each greyed when it cannot run), Sysop goto and its towns, Log
   // off, Show alone, Minimise and Help. It draws `paneMenu`'s items; the header acts on a pick.
   import type { PaneMenuItem, PaneSend } from "../lib/bot";
 

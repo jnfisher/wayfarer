@@ -432,9 +432,9 @@ export function monsterText(m: GearMonster): string {
 export function missingText(missing: string[] | undefined): string | null {
   if (!missing || missing.length === 0) return null;
   if (missing.includes("stats") || missing.includes("class") || missing.includes("race") || missing.includes("level")) {
-    return "No stats yet: type `st` in the tile.";
+    return "No stats yet: type `st` in the terminal.";
   }
-  if (missing.includes("load")) return "No inventory yet: type `i` in the tile, or set a load % under What if.";
+  if (missing.includes("load")) return "No inventory yet: type `i` in the terminal, or set a load % under What if.";
   if (missing.includes("monsters")) {
     return "No loop running and no position for the area around the character: pick a set (an area or names).";
   }

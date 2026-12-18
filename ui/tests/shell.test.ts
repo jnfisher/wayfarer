@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The new page's shell (C-166): choosing the page, the roster, Pause all and the party's exp
+// The page's shell (C-166): asking for the old page, the roster, Pause all and the party's exp
 // per hour.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ import {
   rosterGroups,
   sparkline,
 } from "../src/lib/shell";
-import { choosePage, PAGE_KEY, pageOf, savePage } from "../src/lib/theme";
+import { askedOldPage, PAGE_KEY } from "../src/lib/theme";
 import { KEY_ROWS, PAUSE_ALL_KEY } from "../src/lib/keys";
 import type { BotState, CharacterState, PartyStatus, SessionInfo } from "../src/proto";
 
@@ -51,24 +51,24 @@ const bot = (state: BotState, extra: Partial<NonNullable<CharacterState["bot"]>>
   ...extra,
 });
 
-describe("choosing the page", () => {
+describe("asking for the old page (C-176)", () => {
   beforeEach(() => localStorage.clear());
 
-  it("reads ?ui=new and ?ui=old from the URL and keeps the choice", () => {
-    expect(choosePage("?ui=new", localStorage)).toBe("new");
-    expect(localStorage.getItem(PAGE_KEY)).toBe("new");
-    expect(pageOf("", localStorage)).toBe("new");
-    expect(choosePage("?ui=old", localStorage)).toBe("today");
-    expect(localStorage.getItem(PAGE_KEY)).toBe("old");
-    expect(pageOf("", localStorage)).toBe("today");
+  it("is asked by ?ui=old, and ?ui=new or nothing is the page there is", () => {
+    expect(askedOldPage("?ui=old", localStorage)).toBe(true);
+    expect(askedOldPage("?ui=new", localStorage)).toBe(false);
+    expect(askedOldPage("", localStorage)).toBe(false);
+    expect(askedOldPage("?ui=shiny", localStorage)).toBe(false);
   });
 
-  it("is today's page with nothing asked or kept, and an unknown value changes nothing", () => {
-    expect(choosePage("", localStorage)).toBe("today");
+  it("is asked once by the choice the old page kept, which is then removed", () => {
+    localStorage.setItem(PAGE_KEY, "old");
+    expect(askedOldPage("", localStorage)).toBe(true);
     expect(localStorage.getItem(PAGE_KEY)).toBeNull();
-    savePage("new", localStorage);
-    expect(choosePage("?ui=shiny", localStorage)).toBe("new");
-    expect(localStorage.getItem(PAGE_KEY)).toBe("new");
+    expect(askedOldPage("", localStorage)).toBe(false);
+    localStorage.setItem(PAGE_KEY, "new");
+    expect(askedOldPage("", localStorage)).toBe(false);
+    expect(localStorage.getItem(PAGE_KEY)).toBeNull();
   });
 
   it("works with storage blocked", () => {
@@ -76,12 +76,12 @@ describe("choosing the page", () => {
       getItem: () => {
         throw new Error("blocked");
       },
-      setItem: () => {
+      removeItem: () => {
         throw new Error("blocked");
       },
     } as unknown as Storage;
-    expect(choosePage("?ui=new", blocked)).toBe("new");
-    expect(pageOf("", blocked)).toBe("today");
+    expect(askedOldPage("?ui=old", blocked)).toBe(true);
+    expect(askedOldPage("", blocked)).toBe(false);
   });
 });
 
@@ -291,7 +291,7 @@ describe("the top bar", () => {
     expect(onpauseall).toHaveBeenCalledOnce();
   });
 
-  it("has every panel in its menu, the themes and the way back", async () => {
+  it("has every panel in its menu and the themes", async () => {
     const { onmenu } = mount();
     await fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     const menu = screen.getByRole("menu", { name: "Menu" });
@@ -304,16 +304,14 @@ describe("the top bar", () => {
       "Blessings",
       "Monster rules",
       "Gear planner",
-      "Stats",
       "Settings",
       "Accounts",
       "Dev",
       "Help",
-      "Old page",
     ]);
     expect(within(menu).getAllByRole("menuitemradio")).toHaveLength(4);
-    await fireEvent.click(within(menu).getByRole("menuitem", { name: /Old page/ }));
-    expect(onmenu).toHaveBeenCalledWith("old");
+    await fireEvent.click(within(menu).getByRole("menuitem", { name: /Parties/ }));
+    expect(onmenu).toHaveBeenCalledWith("parties");
     expect(MENU.find((m) => m.item === "parties")!.keys).toBe("Alt+P");
   });
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The drawer's Accounts panel (C-062): the servers and characters in wayfarer.toml, each
+  // The Accounts panel (C-062): the servers and characters in wayfarer.toml, each
   // character's BBS user and password from credentials.toml. Save sends the whole set: the gateway
   // writes both files, connects new characters (making the BBS account if the BBS doesn't know
   // the user, then stopping at the MajorMUD menu), hangs up and logs on again those whose server or
@@ -300,7 +300,7 @@
 </div>
 
 <style>
-  /* The accounts tab of the drawer (App.svelte). */
+  /* The Accounts panel, over the view (App.svelte). */
   .accounts {
     flex: 1;
     display: flex;

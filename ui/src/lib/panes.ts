@@ -7,7 +7,7 @@ import type { CharacterState, PartyStatus, SessionInfo } from "../proto";
 import { partySessions } from "./parties";
 import { rosterGroups } from "./shell";
 
-/** The most panes on screen: today's page shows six tiles. */
+/** The most panes on screen. */
 export const MAX_PANES = 6;
 
 /** The session ids in the roster's order: by party (leader first), then those on their own. */

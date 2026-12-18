@@ -39,8 +39,8 @@ beforeEach(() => {
     },
   );
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
-  history.replaceState(null, "", "/?ui=new");
-  // Today's page measures its terminals' font; jsdom has none to load.
+  history.replaceState(null, "", "/");
+  // The terminals measure their font; jsdom has none to load.
   Object.defineProperty(document, "fonts", { value: { load: () => Promise.resolve([]) }, configurable: true });
 });
 afterEach(() => {
@@ -131,15 +131,29 @@ describe("a panel over the new page's view (C-175)", () => {
     await fireEvent.keyDown(document.activeElement ?? window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+});
 
-  it("does not open a panel again after a trip to the old page and back", async () => {
+describe("the page a browser opens on (C-176)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("is Command on the new page with no ?ui, and says nothing about the old page", async () => {
+    history.replaceState(null, "", "/");
     await start();
-    await fireEvent.keyDown(window, { key: "a", code: "KeyA", altKey: true });
-    expect(screen.getByRole("dialog", { name: "Accounts" })).toBeTruthy();
-    await menu("Old page");
-    await fireEvent.click(screen.getByRole("button", { name: /new look/ }));
-    await tick();
-    expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Command" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("status", { name: "The old page" })).toBeNull();
+  });
+
+  it("says once that the old page is gone on ?ui=old, and Use Classic picks the theme", async () => {
+    history.replaceState(null, "", "/?ui=old");
+    await start();
+    const notice = screen.getByRole("status", { name: "The old page" });
+    expect(notice.textContent).toContain("The old page is gone: its look is the Classic theme.");
+    expect(screen.getByRole("button", { name: "Command" }).getAttribute("aria-current")).toBe("page");
+    // A reload does not say it again.
+    expect(location.search).toBe("");
+    await fireEvent.click(within(notice).getByRole("button", { name: "Use Classic" }));
+    expect(localStorage.getItem("wayfarer.theme")).toBe("classic");
+    expect(document.documentElement.dataset.theme).toBe("classic");
+    expect(screen.queryByRole("status", { name: "The old page" })).toBeNull();
   });
 });

@@ -177,7 +177,9 @@ those sixteen to fit its background, and Classic uses them unchanged.
 
 ## Losing nothing
 
-Every control and panel of today's page has a place in the new one before the old layout goes:
+Every control and panel of today's page has a place in the new one before the old layout goes.
+Done by C-176: [c176-checklist.md](c176-checklist.md) checks every one, row by row; John
+approved it on the live characters (2026-12-18) and the old layout was removed.
 
 | Today | In the new page |
 |---|---|
@@ -195,7 +197,8 @@ Every control and panel of today's page has a place in the new one before the ol
 
 - The new shell is built beside today's page and chosen with a switch in the top bar (and
   `?ui=new`), so every card ships something that can be tried on the live characters while the
-  old page still works. The last card makes it the default and removes the old layout.
+  old page still works. The last card (C-176) made it the default and removed the old layout;
+  `?ui=old` now says once that the old page is gone and that its look is the Classic theme.
 - The protocol grows; nothing is taken from it until the old page is gone.
 - The UI cards run one at a time (they share the shell, the tokens and the generated protocol
   files); the brain, parser and world cards of wave 31 run beside them.

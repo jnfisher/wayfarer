@@ -5,14 +5,14 @@
 //
 // The terminal keeps the VGA font and the game's sixteen colours in every theme: Classic uses
 // them as they are (`VGA_THEME`); another theme may shift them to stay readable on its own
-// background. xterm.js and the map's canvas cannot read CSS, so `terminalTheme` and
-// `mapColours` read the same tokens back from the root.
+// background. xterm.js and the map's canvas cannot read CSS, so `terminalTheme` (and the map's
+// MapCanvas.svelte) read the same tokens back from the root.
 
 import type { ITheme } from "@xterm/xterm";
 import type { MapColours } from "./map";
 
 /** The terminal's font: the IBM VGA 8x16 declared in app.css, with a system monospace behind
- * it. Every theme draws the game in it, and today's tiles and map too. */
+ * it. Every theme draws the game in it. */
 export const FONT_FAMILY = '"Px437 IBM VGA 8x16", ui-monospace, Menlo, Consolas, monospace';
 export const FONT_NAME = "Px437 IBM VGA 8x16";
 
@@ -79,7 +79,7 @@ const MAP_TOKENS: Record<keyof MapColours, string> = {
 /** Every token a theme defines. A component names a colour, a font or a radius only through
  * these (ui/tests/theme.test.ts holds every theme to the whole list). */
 export const TOKENS = [
-  // Surfaces: the page, a panel or tile, a raised control (a button, the bar), an inset field,
+  // Surfaces: the page, a panel or card, a raised control (a button, the bar), an inset field,
   // an overlay box (help, tips), a hovered row, a best row, the dim behind a dialog.
   "--surface-page",
   "--surface-panel",
@@ -94,7 +94,6 @@ export const TOKENS = [
   "--text",
   "--text-dim",
   "--text-on-raised",
-  "--text-on-raised-accent",
   "--text-on-fill",
   "--text-on-danger",
   // The class badge's text on a light game colour and on a dark one.
@@ -176,13 +175,9 @@ export const THEMES: readonly { name: ThemeName; label: string; note: string }[]
 /** Where the choice is kept, for this browser. index.html reads the same key. */
 export const STORAGE_KEY = "wayfarer.theme";
 
-/** Which page is showing: today's tiles, or the new page (C-166, `?ui=new`). */
-export type Page = "today" | "new";
-
-/** Today's page starts in Classic, as it looked before themes, until the new page becomes the
- * default (C-176); the new page starts in Modern. A choice made wins for both. */
-export function defaultTheme(page: Page): ThemeName {
-  return page === "new" ? "modern" : "classic";
+/** A browser with no theme chosen opens in Modern (C-176); Classic stays a theme. */
+export function defaultTheme(): ThemeName {
+  return "modern";
 }
 
 export function isTheme(name: unknown): name is ThemeName {
@@ -200,51 +195,39 @@ export function storedTheme(storage: Pick<Storage, "getItem"> | undefined = safe
   return isTheme(value) ? value : null;
 }
 
-/** The theme a page opens in: the kept choice, else the page's default. */
-export function initialTheme(page: Page, storage = safeStorage()): ThemeName {
-  return storedTheme(storage) ?? defaultTheme(page);
+/** The theme the page opens in: the kept choice, else Modern. */
+export function initialTheme(storage = safeStorage()): ThemeName {
+  return storedTheme(storage) ?? defaultTheme();
 }
 
-/** Where the page chosen last is kept (C-166): `new`, or `old` for today's. index.html reads it
- * too, for the theme a page opens in. */
+/** Where the old page (C-166) kept the page chosen last: `new`, or `old` for the tiles. The
+ * tiles are gone (C-176); the key is read once, for the notice, and removed. */
 export const PAGE_KEY = "wayfarer.ui";
 
-/** The page asked for: `?ui=new` or `?ui=old` in the URL, else the one kept in this browser,
- * else today's (the default until C-176). */
-export function pageOf(search: string, storage: Pick<Storage, "getItem"> | undefined = safeStorage()): Page {
-  const asked = new URLSearchParams(search).get("ui");
-  if (asked === "new") return "new";
-  if (asked === "old") return "today";
+/** The words shown to a browser that asked for the old page. */
+export const OLD_PAGE_NOTICE = "The old page is gone: its look is the Classic theme.";
+
+/** Whether this visit asked for the old page, by `?ui=old` or the choice kept by the old page:
+ * the page then says once that it is gone. The kept choice is removed, so it says so once per
+ * browser; `?ui=new` is the page there is and changes nothing. */
+export function askedOldPage(
+  search: string,
+  storage: Pick<Storage, "getItem" | "removeItem"> | undefined = safeStorage(),
+): boolean {
   let kept: string | null = null;
   try {
     kept = storage?.getItem(PAGE_KEY) ?? null;
+    if (kept !== null) storage?.removeItem(PAGE_KEY);
   } catch {
-    // Blocked: today's page.
+    // Blocked: only the address says.
   }
-  return kept === "new" ? "new" : "today";
-}
-
-/** Keep the page chosen, for the next visit. */
-export function savePage(page: Page, storage: Pick<Storage, "setItem"> | undefined = safeStorage()): void {
-  try {
-    storage?.setItem(PAGE_KEY, page === "new" ? "new" : "old");
-  } catch {
-    // Private mode or storage full: the choice holds for this visit.
-  }
-}
-
-/** The page this visit opens on (`pageOf`); a choice in the URL is kept, as a click would be. */
-export function choosePage(search: string, storage: Storage | undefined = safeStorage()): Page {
-  const page = pageOf(search, storage);
-  const asked = new URLSearchParams(search).get("ui");
-  if (asked === "new" || asked === "old") savePage(page, storage);
-  return page;
+  return new URLSearchParams(search).get("ui") === "old" || kept === "old";
 }
 
 /** The theme on the root now (index.html sets it before anything draws). */
 export function currentTheme(root: HTMLElement = document.documentElement): ThemeName {
   const name = root.dataset.theme;
-  return isTheme(name) ? name : initialTheme(pageOf(location.search));
+  return isTheme(name) ? name : initialTheme();
 }
 
 type Listener = (name: ThemeName) => void;
@@ -270,8 +253,7 @@ export function setTheme(
   applyTheme(name, root);
 }
 
-/** Show a theme without keeping it: switching pages with no choice made shows that page's
- * default. */
+/** Show a theme without keeping it. */
 export function applyTheme(name: ThemeName, root: HTMLElement = document.documentElement): void {
   if (root.dataset.theme === name) return;
   root.dataset.theme = name;
@@ -309,7 +291,7 @@ export function terminalTheme(root: HTMLElement = document.documentElement): ITh
   return theme;
 }
 
-/** Classic's map: the VGA colours today's map has always used. */
+/** Classic's map: the VGA colours; the map's fallback for a token a theme lacks. */
 export const CLASSIC_MAP: MapColours = {
   background: "#000000",
   room: "#000000",
@@ -323,13 +305,3 @@ export const CLASSIC_MAP: MapColours = {
   loop: "#ffff55",
   route: "#55ff55",
 };
-
-/** The map canvas' colours for the theme on the root; Classic's for any it lacks. */
-export function mapColours(root: HTMLElement = document.documentElement): MapColours {
-  const style = getComputedStyle(root);
-  const out = { ...CLASSIC_MAP };
-  for (const [key, name] of Object.entries(MAP_TOKENS) as [keyof MapColours, string][]) {
-    out[key] = token(style, name) || CLASSIC_MAP[key];
-  }
-  return out;
-}

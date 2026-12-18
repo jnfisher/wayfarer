@@ -1,5 +1,5 @@
 // Where each session's terminal text goes. The protocol client can deliver output before a
-// tile's terminal exists (the font is still loading, say); it waits here until one attaches.
+// pane's terminal exists (the font is still loading, say); it waits here until one attaches.
 // Each session's text is passed through a ClearHome on the way. What waits is capped per
 // session (the oldest text goes first): the Command view shows no terminals, so a session can
 // go a long time with nothing attached.
